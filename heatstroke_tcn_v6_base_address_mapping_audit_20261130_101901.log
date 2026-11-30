@@ -1,0 +1,525 @@
+TCN_V6_BASE_ADDRESS_MAPPING_AUDIT
+STAMP=20261130_101901
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_base_address_mapping_audit_20261130_101901.log
+
+========== ETHOSU KERNEL BASELINE ==========
+KERNEL=/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+KERNEL_SHA256=51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+KERNEL_BASELINE_MATCH=1
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc lines 78-175 ---
+   78:   // Get base addresses.
+   79:   TfLiteEvalTensor* tensor;
+   80:   int i = 0;
+   81:   int num_tensors = 0;
+   82:   void* cms_data;
+   83:   uint8_t co_type;
+   84:   int result;
+   85:   const OpData* data = static_cast<const OpData*>(node->user_data);
+   86:   uint64_t* base_addrs = static_cast<uint64_t*>(
+   87:       context->GetScratchBuffer(context, data->base_addr_idx));
+   88:   size_t* base_addrs_size = static_cast<size_t*>(
+   89:       context->GetScratchBuffer(context, data->base_addr_size_idx));
+   90: 
+   91:   const uint8_t* custom_data =
+   92:       static_cast<uint8_t const*>(node->custom_initial_data);
+   93:   auto root = flexbuffers::GetRoot(custom_data, node->custom_initial_data_size);
+   94:   co_type = root.AsInt8();
+   95:   if (co_type != CO_TYPE_ETHOSU) {
+   96:     MicroPrintf("CO_TYPE != ETHOSU");
+   97:     return kTfLiteError;
+   98:   }
+   99: 
+  100:   // Get command stream data address.
+  101:   tensor = context->GetEvalTensor(context, node->inputs->data[0]);
+  102:   cms_data = reinterpret_cast<void*>(tensor->data.uint8);
+  103: 
+  104:   // Get addresses to weights/scratch/input data.
+  105:   for (i = 1; i < node->inputs->size; ++i) {
+  106:     tensor = context->GetEvalTensor(context, node->inputs->data[i]);
+  107:     base_addrs[num_tensors] =
+  108:         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->data.uint8));
+  109:     size_t byte_size = 1;
+  110:     for (int k = 0; k < tensor->dims->size; k++) {
+  111:       byte_size = byte_size * tensor->dims->data[k];
+  112:     }
+  113:     base_addrs_size[num_tensors] = byte_size;
+  114:     num_tensors++;
+  115:   }
+  116: 
+  117:   // Get addresses to output data.
+  118:   for (i = 0; i < node->outputs->size; ++i) {
+  119:     tensor = context->GetEvalTensor(context, node->outputs->data[i]);
+  120:     base_addrs[num_tensors] =
+  121:         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->data.uint8));
+  122:     size_t byte_size = 1;
+  123:     for (int k = 0; k < tensor->dims->size; k++) {
+  124:       byte_size = byte_size * tensor->dims->data[k];
+  125:     }
+  126:     base_addrs_size[num_tensors] = byte_size;
+  127:     num_tensors++;
+  128:   }
+  129: 
+  130:   // When Vela optimizes a tflite file it will assign the tensors like this:
+  131:   //
+  132:   // +-------+------------------------+  +--------+-------------+
+  133:   // | INPUT | Description            |  | OUTPUT | Description |
+  134:   // +-------+------------------------+  +--------+-------------+
+  135:   // |     0 | Ethos-U command stream |  |   0..m | Outputs     |
+  136:   // |     1 | TFLM model             |  +--------+-------------+
+  137:   // |     2 | TFLM arena             |
+  138:   // |     3 | Ethos-U fast scratch   |
+  139:   // |  4..n | Inputs                 |
+  140:   // +-------+------------------------+
+  141:   //
+  142:   // This code will assign the NPU base addresses like this:
+  143:   //
+  144:   // +--------------+----------------------+
+  145:   // | Base address | Description          |
+  146:   // +--------------+----------------------+
+  147:   // |            0 | TFLM model           |
+  148:   // |            1 | TFLM arena           |
+  149:   // |            2 | Ethos-U fast scratch |
+  150:   // |         3..n | Input tensors        |
+  151:   // |         n..m | Output tensors       |
+  152:   // +--------------+----------------------+
+  153:   //
+  154:   // The number of base address will be limited to 8.
+  155:   //
+  156:   // NOTE! The command stream produced by Vela will access the IFM and OFM
+  157:   // buffers using base address 1. This means that it is not possible to point
+  158:   // the input and output tensors outside of the TFLM arena.
+  159:   num_tensors = std::min(num_tensors, 8);
+  160: 
+  161:   const uint32_t tcn_v6_call_index = ++tcn_v6_npu_invocation_index;
+  162:   const int64_t tcn_v6_reserve_start_ms = k_uptime_get();
+  163:   struct ethosu_driver *drv = ethosu_reserve_driver();
+  164:   const uint32_t tcn_v6_reserve_ms = (uint32_t)(k_uptime_get() - tcn_v6_reserve_start_ms);
+  165:   const uint32_t tcn_v6_irq_before = tcn_v6_ethosu_irq_count_get();
+  166:   const int64_t tcn_v6_invoke_start_ms = k_uptime_get();
+  167:   result = ethosu_invoke_v3(
+  168:       drv, cms_data, data->cms_data_size, base_addrs,
+  169:       base_addrs_size, num_tensors,
+  170:       GetMicroContext(context)->external_context());
+  171:   const uint32_t tcn_v6_invoke_ms = (uint32_t)(k_uptime_get() - tcn_v6_invoke_start_ms);
+  172:   const uint32_t tcn_v6_irq_after = tcn_v6_ethosu_irq_count_get();
+  173:   const uint32_t tcn_v6_irq_delta = tcn_v6_irq_after - tcn_v6_irq_before;
+  174:   const int64_t tcn_v6_release_start_ms = k_uptime_get();
+  175:   ethosu_release_driver(drv);
+
+========== DRIVER SOURCE CANDIDATES ==========
+DRIVER_FILES_FOUND=1
+HEADER_FILES_FOUND=1
+
+FILE_SHA256=227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+
+FILE=/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c
+LINE_COUNT=808
+KEYWORD_HITS=48
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 51-73 ---
+   51: #define MASK_16_BYTE_ALIGN (0xF)
+   52: #define OPTIMIZER_CONFIG_LENGTH_32_BIT_WORD 2
+   53: #define DRIVER_ACTION_LENGTH_32_BIT_WORD 1
+   54: #define ETHOSU_FOURCC ('1' << 24 | 'P' << 16 | 'O' << 8 | 'C') // "Custom Operator Payload 1"
+   55: 
+   56: #define SCRATCH_BASE_ADDR_INDEX 1
+   57: #define FAST_MEMORY_BASE_ADDR_INDEX 2
+   58: 
+   59: /******************************************************************************
+   60:  * Types
+   61:  ******************************************************************************/
+   62: 
+   63: // Driver actions
+   64: enum DRIVER_ACTION_e
+   65: {
+   66:     RESERVED         = 0,
+   67:     OPTIMIZER_CONFIG = 1,
+   68:     COMMAND_STREAM   = 2,
+   69:     NOP              = 5,
+   70: };
+   71: 
+   72: // Custom operator payload data struct
+   73: struct cop_data_s
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 311-338 ---
+  311:     }
+  312: 
+  313:     return 0;
+  314: }
+  315: 
+  316: static int handle_command_stream(struct ethosu_driver *drv, const uint8_t *cmd_stream, const int cms_length)
+  317: {
+  318:     uint32_t cms_bytes = cms_length * BYTES_IN_32_BITS;
+  319: 
+  320:     LOG_INFO("handle_command_stream: cmd_stream=%p, cms_length %d", cmd_stream, cms_length);
+  321: 
+  322:     if (0 != ((ptrdiff_t)cmd_stream & MASK_16_BYTE_ALIGN))
+  323:     {
+  324:         LOG_ERR("Command stream addr %p not aligned to 16 bytes", cmd_stream);
+  325:         return -1;
+  326:     }
+  327: 
+  328:     // Verify minimum 16 byte alignment for base address'
+  329:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  330:     {
+  331:         if (0 != (drv->job.base_addr[i] & MASK_16_BYTE_ALIGN))
+  332:         {
+  333:             LOG_ERR("Base addr %d: 0x%" PRIx64 "not aligned to 16 bytes", i, drv->job.base_addr[i]);
+  334:             return -1;
+  335:         }
+  336:     }
+  337: 
+  338:     // DEPRECATION WARNING:
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 349-363 ---
+  349:     //
+  350:     // NOTE: It is required that any base pointer marked for cache flush/clean is aligned to the
+  351:     // cache line size.
+  352: 
+  353:     // Flush/clean the cache for base pointers marked in the mask
+  354:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  355:     {
+  356:         if (drv->basep_flush_mask & (1 << i))
+  357:         {
+  358:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  359:         }
+  360:     }
+  361: 
+  362:     // Request power gating disabled during inference run
+  363:     if (ethosu_request_power(drv))
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 370-380 ---
+  370: 
+  371:     // Inference begin callback
+  372:     ethosu_inference_begin(drv, drv->job.user_arg);
+  373: 
+  374:     // Execute the command stream
+  375:     ethosu_dev_run_command_stream(&drv->dev, cmd_stream, cms_bytes, drv->job.base_addr, drv->job.num_base_addr);
+  376: 
+  377:     return 0;
+  378: }
+  379: 
+  380: /******************************************************************************
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 396-421 ---
+  396: 
+  397: /******************************************************************************
+  398:  * Functions API
+  399:  ******************************************************************************/
+  400: 
+  401: void ethosu_set_basep_cache_mask(struct ethosu_driver *drv, uint8_t flush_mask, uint8_t invalidate_mask)
+  402: {
+  403:     drv->basep_flush_mask      = flush_mask;
+  404:     drv->basep_invalidate_mask = invalidate_mask;
+  405: }
+  406: 
+  407: int ethosu_init(struct ethosu_driver *drv,
+  408:                 void *const base_address,
+  409:                 const void *fast_memory,
+  410:                 const size_t fast_memory_size,
+  411:                 uint32_t secure_enable,
+  412:                 uint32_t privilege_enable)
+  413: {
+  414:     LOG_INFO("Initializing NPU: base_address=%p, fast_memory=%p, fast_memory_size=%zu, secure=%" PRIu32
+  415:              ", privileged=%" PRIu32,
+  416:              base_address,
+  417:              fast_memory,
+  418:              fast_memory_size,
+  419:              secure_enable,
+  420:              privilege_enable);
+  421: 
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 443-456 ---
+  443:     drv->fast_memory_size      = fast_memory_size;
+  444:     drv->power_request_counter = 0;
+  445: 
+  446:     // Set default cache flush/clean and invalidate base pointer masks to invalidate the scratch
+  447:     // base pointer where Vela for TFLM is placing the scratch buffer (tensor arena)
+  448:     ethosu_set_basep_cache_mask(drv, (1 << SCRATCH_BASE_ADDR_INDEX), (1 << SCRATCH_BASE_ADDR_INDEX));
+  449: 
+  450:     // Initialize the device and set requested security state and privilege mode
+  451:     if (!ethosu_dev_init(&drv->dev, base_address, secure_enable, privilege_enable))
+  452:     {
+  453:         LOG_ERR("Failed to initialize Ethos-U device");
+  454:         return -1;
+  455:     }
+  456: 
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 557-571 ---
+  557:         // fall through
+  558:     case ETHOSU_JOB_DONE:
+  559:         // Invalidate cache for base pointers marked to be invalidated, typically the
+  560:         // scratch tensor base pointer containing the tensor arena.
+  561:         // NOTE: Requires the base pointers to be cache line size aligned.
+  562:         for (int i = 0; i < drv->job.num_base_addr; i++)
+  563:         {
+  564:             if (drv->basep_invalidate_mask & (1 << i))
+  565:             {
+  566:                 ethosu_invalidate_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  567:             }
+  568:         }
+  569: 
+  570:         // Wait for interrupt in blocking mode. In non-blocking mode
+  571:         // the interrupt has already triggered
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 632-649 ---
+  632: }
+  633: 
+  634: int ethosu_invoke_async(struct ethosu_driver *drv,
+  635:                         const void *custom_data_ptr,
+  636:                         const int custom_data_size,
+  637:                         uint64_t *const base_addr,
+  638:                         const size_t *base_addr_size,
+  639:                         const int num_base_addr,
+  640:                         void *user_arg)
+  641: {
+  642:     assert(custom_data_ptr != NULL);
+  643:     assert(base_addr != NULL);
+  644:     assert(base_addr_size != NULL);
+  645: 
+  646:     const struct cop_data_s *data_ptr = custom_data_ptr;
+  647:     const struct cop_data_s *data_end = (struct cop_data_s *)((ptrdiff_t)custom_data_ptr + custom_data_size);
+  648: 
+  649:     // Make sure an inference is not already running
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 654-666 ---
+  654:     }
+  655: 
+  656:     drv->job.state            = ETHOSU_JOB_IDLE;
+  657:     drv->job.custom_data_ptr  = custom_data_ptr;
+  658:     drv->job.custom_data_size = custom_data_size;
+  659:     drv->job.base_addr        = base_addr;
+  660:     drv->job.base_addr_size   = base_addr_size;
+  661:     drv->job.num_base_addr    = num_base_addr;
+  662:     drv->job.user_arg         = user_arg;
+  663: 
+  664:     // First word in custom_data_ptr should contain "Custom Operator Payload 1"
+  665:     if (data_ptr->word != ETHOSU_FOURCC)
+  666:     {
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 676-696 ---
+  676:     }
+  677: 
+  678:     data_ptr++;
+  679: 
+  680:     // Adjust base address to fast memory area
+  681:     if (drv->fast_memory != 0 && num_base_addr > FAST_MEMORY_BASE_ADDR_INDEX)
+  682:     {
+  683:         if (base_addr_size[FAST_MEMORY_BASE_ADDR_INDEX] > drv->fast_memory_size)
+  684:         {
+  685:             LOG_ERR("Fast memory area too small. fast_memory_size=%zu, base_addr_size=%zu",
+  686:                     drv->fast_memory_size,
+  687:                     base_addr_size[FAST_MEMORY_BASE_ADDR_INDEX]);
+  688:             goto err;
+  689:         }
+  690: 
+  691:         base_addr[FAST_MEMORY_BASE_ADDR_INDEX] = drv->fast_memory;
+  692:     }
+  693: 
+  694:     // Parse Custom Operator Payload data
+  695:     while (data_ptr < data_end)
+  696:     {
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 704-720 ---
+  704:             {
+  705:                 goto err;
+  706:             }
+  707:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD + OPTIMIZER_CONFIG_LENGTH_32_BIT_WORD;
+  708:             break;
+  709:         case COMMAND_STREAM:
+  710:             // Vela only supports putting one COMMAND_STREAM per op
+  711:             LOG_DEBUG("COMMAND_STREAM");
+  712:             const uint8_t *command_stream = (const uint8_t *)(data_ptr + 1);
+  713:             int cms_length                = (data_ptr->reserved << 16) | data_ptr->length;
+  714: 
+  715:             if (handle_command_stream(drv, command_stream, cms_length) < 0)
+  716:             {
+  717:                 goto err;
+  718:             }
+  719:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD + cms_length;
+  720:             break;
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c lines 734-753 ---
+  734:     LOG_ERR("Failed to invoke inference.");
+  735:     ethosu_reset_job(drv);
+  736:     return -1;
+  737: }
+  738: 
+  739: int ethosu_invoke_v3(struct ethosu_driver *drv,
+  740:                      const void *custom_data_ptr,
+  741:                      const int custom_data_size,
+  742:                      uint64_t *const base_addr,
+  743:                      const size_t *base_addr_size,
+  744:                      const int num_base_addr,
+  745:                      void *user_arg)
+  746: {
+  747:     if (ethosu_invoke_async(
+  748:             drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr, user_arg) < 0)
+  749:     {
+  750:         return -1;
+  751:     }
+  752: 
+  753:     return ethosu_wait(drv, true);
+
+FILE_SHA256=9e835128b0d1f0d38f0b31d12bf9acfa7b78ad7415f380003ad2b5400d95fe67
+
+FILE=/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h
+LINE_COUNT=412
+KEYWORD_HITS=29
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h lines 69-81 ---
+   69: {
+   70:     volatile enum ethosu_job_state state;
+   71:     volatile enum ethosu_job_result result;
+   72:     const void *custom_data_ptr;
+   73:     int custom_data_size;
+   74:     const uint64_t *base_addr;
+   75:     const size_t *base_addr_size;
+   76:     int num_base_addr;
+   77:     void *user_arg;
+   78: };
+   79: 
+   80: struct ethosu_driver
+   81: {
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h lines 85-96 ---
+   85:     void *semaphore;
+   86:     uint64_t fast_memory;
+   87:     size_t fast_memory_size;
+   88:     uint32_t power_request_counter;
+   89:     bool reserved;
+   90:     uint8_t basep_flush_mask;
+   91:     uint8_t basep_invalidate_mask;
+   92: };
+   93: 
+   94: struct ethosu_driver_version
+   95: {
+   96:     uint8_t major;
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h lines 225-235 ---
+  225:  * @param address   Address to be remapped.
+  226:  * @param index     -1 command stream, 0-n base address index
+  227:  *
+  228:  * @return Remapped address
+  229:  */
+  230: uint64_t ethosu_address_remap(uint64_t address, int index);
+  231: 
+  232: /**
+  233:  * Select configuration for region access.
+  234:  *
+  235:  * Default implementation uses NPU_QCONFIG and NPU_REGIONCFG_n defines.
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h lines 247-274 ---
+  247: 
+  248: /**
+  249:  * Set cache mask for cache flush/clean and invalidation per base pointer.
+  250:  *
+  251:  * @param drv               Pointer to driver handle
+  252:  * @param flush_mask        Base pointer cache flush mask (bit 0 == basep 0)
+  253:  * @param invalidate_mask   Base pointer cache invalidation mask (bit 0 == basep 0)
+  254:  */
+  255: void ethosu_set_basep_cache_mask(struct ethosu_driver *drv, uint8_t flush_mask, uint8_t invalidate_mask);
+  256: 
+  257: /**
+  258:  * Initialize the Ethos-U driver.
+  259:  *
+  260:  * @param drv               Pointer to driver handle
+  261:  * @param base_address      NPU register base address
+  262:  * @param fast_memory       Fast memory area, used for Ethos-U65 with spilling
+  263:  * @param fast_memory_size  Size in bytes of fast memory area
+  264:  * @param secure_enable     Configure NPU in secure- or non-secure mode
+  265:  * @param privilege_enable  Configure NPU in privileged- or non-privileged mode
+  266:  * @return 0 on success, else negative error code
+  267:  */
+  268: int ethosu_init(struct ethosu_driver *drv,
+  269:                 void *const base_address,
+  270:                 const void *fast_memory,
+  271:                 const size_t fast_memory_size,
+  272:                 uint32_t secure_enable,
+  273:                 uint32_t privilege_enable);
+  274: 
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h lines 324-363 ---
+  324:  * Invoke command stream.
+  325:  *
+  326:  * @param drv               Pointer to driver handle
+  327:  * @param custom_data_ptr   Custom data payload
+  328:  * @param custom_data_size  Size in bytes of custom data
+  329:  * @param base_addr         Array of base address pointers
+  330:  * @param base_addr_size    Size in bytes of each address in base_addr
+  331:  * @param num_base_addr     Number of elements in base_addr array
+  332:  * @param user_arg          User argument, will be passed to
+  333:  *                          ethosu_inference_begin() and ethosu_inference_end()
+  334:  * @return 0 on success, else negative error code
+  335:  */
+  336: int ethosu_invoke_v3(struct ethosu_driver *drv,
+  337:                      const void *custom_data_ptr,
+  338:                      const int custom_data_size,
+  339:                      uint64_t *const base_addr,
+  340:                      const size_t *base_addr_size,
+  341:                      const int num_base_addr,
+  342:                      void *user_arg);
+  343: 
+  344: #define ethosu_invoke(drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr)                \
+  345:     ethosu_invoke_v3(drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr, 0)
+  346: 
+  347: /**
+  348:  * Invoke command stream using async interface.
+  349:  * Must be followed by call(s) to ethosu_wait() upon successful return.
+  350:  *
+  351:  * @see ethosu_invoke_v3 for documentation.
+  352:  */
+  353: int ethosu_invoke_async(struct ethosu_driver *drv,
+  354:                         const void *custom_data_ptr,
+  355:                         const int custom_data_size,
+  356:                         uint64_t *const base_addr,
+  357:                         const size_t *base_addr_size,
+  358:                         const int num_base_addr,
+  359:                         void *user_arg);
+  360: 
+  361: /**
+  362:  * Wait for inference to complete (block=true)
+  363:  * Poll status or finish up if inference is complete (block=false)
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h lines 385-408 ---
+  385: void ethosu_release_driver(struct ethosu_driver *drv);
+  386: 
+  387: /**
+  388:  * Static inline for backwards-compatibility.
+  389:  *
+  390:  * @see ethosu_invoke_v3 for documentation.
+  391:  */
+  392: static inline int ethosu_invoke_v2(const void *custom_data_ptr,
+  393:                                    const int custom_data_size,
+  394:                                    uint64_t *const base_addr,
+  395:                                    const size_t *base_addr_size,
+  396:                                    const int num_base_addr)
+  397: {
+  398:     struct ethosu_driver *drv = ethosu_reserve_driver();
+  399:     if (!drv)
+  400:     {
+  401:         return -1;
+  402:     }
+  403:     int result = ethosu_invoke_v3(drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr, 0);
+  404:     ethosu_release_driver(drv);
+  405:     return result;
+  406: }
+  407: 
+  408: #ifdef __cplusplus
+
+========== VELA MODEL ==========
+VELA=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/tflite_int8mask_cast_gather_audit_20261124_151459/vela/symmetric394_int8mask_cast_vela.tflite
+VELA_BYTES=9684208
+VELA_SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+========== AUDIT CONCLUSION MARKERS ==========
+READ_ONLY_AUDIT=YES
+SDK_SOURCE_MODIFIED=NO
+MODEL_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+OSPI1_MODIFIED=NO
+
+AUDIT_RESULT=PASS
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_base_address_mapping_audit_20261130_101901.log
