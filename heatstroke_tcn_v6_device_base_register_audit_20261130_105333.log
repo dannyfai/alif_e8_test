@@ -1,0 +1,1758 @@
+TCN_V6_DEVICE_BASE_REGISTER_AUDIT
+SDK_ROOT= /home/user/sdk-alif
+MODEL= /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/tflite_int8mask_cast_gather_audit_20261124_151459/vela/symmetric394_int8mask_cast_vela.tflite
+
+========== PROTECTED FILE HASHES ==========
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+SHA256: 51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+EXPECTED: 51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+MATCH: 1
+FILE: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c
+SHA256: 227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+EXPECTED: 227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+MATCH: 1
+FILE: /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/tflite_int8mask_cast_gather_audit_20261124_151459/vela/symmetric394_int8mask_cast_vela.tflite
+SHA256: 0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+EXPECTED: 0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+MATCH: 1
+
+========== SOURCE SCAN ==========
+SOURCE_FILES_SCANNED: 5159
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c ---
+
+LINES 29-118
+   29: 		.base = CONFIG_FLASH_BASE_ADDRESS,
+   30: 		.limit = CONFIG_FLASH_BASE_ADDRESS + (CONFIG_FLASH_SIZE * 1024) - 1,
+   31: 	}};
+   32: 
+   33: 
+   34: static bool area_needs_invalidate_or_flush(const void *p, size_t bytes)
+   35: {
+   36: 	if (bytes == 0) {
+   37: 		return false;
+   38: 	}
+   39: 
+   40: 	uintptr_t base = (uintptr_t)p;
+   41: 	uintptr_t limit = base + bytes - 1;
+   42: 	size_t nn_flush_size = ARRAY_SIZE(no_need_to_invalidate_or_flush_areas);
+   43: 
+   44: 	for (size_t i = 0; i < nn_flush_size; i++) {
+   45: 		if (base >= no_need_to_invalidate_or_flush_areas[i].base &&
+   46: 		    limit <= no_need_to_invalidate_or_flush_areas[i].limit) {
+   47: 			return false;
+   48: 		}
+   49: 	}
+   50: 
+   51: 	return true;
+   52: }
+   53: 
+   54: bool __attribute__((weak)) ethosu_area_needs_invalidate_dcache(const void *p, size_t bytes)
+   55: {
+   56: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   57: 	if (!p) {
+   58: 		return true;
+   59: 	}
+   60: 
+   61: 	return area_needs_invalidate_or_flush(p, bytes);
+   62: }
+   63: 
+   64: bool __attribute__((weak)) ethosu_area_needs_flush_dcache(const void *p, size_t bytes)
+   65: {
+   66: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   67: 	if (!p) {
+   68: 		return true;
+   69: 	}
+   70: 
+   71: 	return area_needs_invalidate_or_flush(p, bytes);
+   72: }
+   73: 
+   74: uint64_t ethosu_address_remap(uint64_t address, int index)
+   75: {
+   76: 	(void)index;
+   77: 
+   78: 	/* Double cast to avoid build warning about pointer/integer size mismatch */
+   79: 	return local_to_global((void *) (uint32_t) address);
+   80: }
+   81: 
+   82: void ethosu_flush_dcache(uint32_t *p, size_t bytes)
+   83: {
+   84: 	if (p && ethosu_area_needs_flush_dcache(p, bytes)) {
+   85: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+   86: 			/*
+   87: 			 * For small ranges, do what we were told, but if excessively big,
+   88: 			 * faster to do a full cache operation
+   89: 			 */
+   90: 			SCB_CleanDCache_by_Addr(p, bytes);
+   91: 		} else {
+   92: 			SCB_CleanDCache();
+   93: 		}
+   94: 	} else {
+   95: 		__DSB();
+   96: 	}
+   97: }
+   98: 
+   99: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  100: {
+  101: 	if (p && ethosu_area_needs_invalidate_dcache(p, bytes)) {
+  102: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+  103: 			/*
+  104: 			 * For small ranges, do what we were told, but if excessively big,
+  105: 			 * faster to do a full cache operation
+  106: 			 */
+  107: 			SCB_InvalidateDCache_by_Addr(p, bytes);
+  108: 		} else {
+  109: 			/*
+  110: 			 * Not safe to globally invalidate without cleaning
+  111: 			 * unless we know there are no write-back areas in the system
+  112: 			 */
+  113: 			SCB_CleanInvalidateDCache();
+  114: 		}
+  115: 	} else {
+  116: 		__DSB();
+  117: 	}
+  118: }
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h ---
+
+LINES 185-275
+  185:  * @returns 0 on success, else negative error code
+  186:  */
+  187: int ethosu_mutex_unlock(void *mutex);
+  188: 
+  189: /**
+  190:  * Take semaphore.
+  191:  *
+  192:  * @param sem       Pointer to semaphore handle
+  193:  * @param timeout   Timeout value (unit impl. defined)
+  194:  * @returns 0 on success else negative error code
+  195:  */
+  196: int ethosu_semaphore_take(void *sem, uint64_t timeout);
+  197: 
+  198: /**
+  199:  * Give semaphore.
+  200:  *
+  201:  * @param sem       Pointer to semaphore handle
+  202:  * @returns 0 on success, else negative error code
+  203:  */
+  204: int ethosu_semaphore_give(void *sem);
+  205: 
+  206: /**
+  207:  * Callback invoked just before the inference is started.
+  208:  *
+  209:  * @param drv       Pointer to driver handle
+  210:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  211:  */
+  212: void ethosu_inference_begin(struct ethosu_driver *drv, void *user_arg);
+  213: 
+  214: /**
+  215:  * Callback invoked just after the inference has completed.
+  216:  *
+  217:  * @param drv       Pointer to driver handle
+  218:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  219:  */
+  220: void ethosu_inference_end(struct ethosu_driver *drv, void *user_arg);
+  221: 
+  222: /**
+  223:  * Remapping command stream and base pointer addresses.
+  224:  *
+  225:  * @param address   Address to be remapped.
+  226:  * @param index     -1 command stream, 0-n base address index
+  227:  *
+  228:  * @return Remapped address
+  229:  */
+  230: uint64_t ethosu_address_remap(uint64_t address, int index);
+  231: 
+  232: /**
+  233:  * Select configuration for region access.
+  234:  *
+  235:  * Default implementation uses NPU_QCONFIG and NPU_REGIONCFG_n defines.
+  236:  *
+  237:  * @param address   Address of region.
+  238:  * @param index     -1 command stream, 0-n base address index
+  239:  *
+  240:  * @return Configuration to use
+  241:  */
+  242: unsigned int ethosu_config_select(uint64_t address, int index);
+  243: 
+  244: /******************************************************************************
+  245:  * Prototypes
+  246:  ******************************************************************************/
+  247: 
+  248: /**
+  249:  * Set cache mask for cache flush/clean and invalidation per base pointer.
+  250:  *
+  251:  * @param drv               Pointer to driver handle
+  252:  * @param flush_mask        Base pointer cache flush mask (bit 0 == basep 0)
+  253:  * @param invalidate_mask   Base pointer cache invalidation mask (bit 0 == basep 0)
+  254:  */
+  255: void ethosu_set_basep_cache_mask(struct ethosu_driver *drv, uint8_t flush_mask, uint8_t invalidate_mask);
+  256: 
+  257: /**
+  258:  * Initialize the Ethos-U driver.
+  259:  *
+  260:  * @param drv               Pointer to driver handle
+  261:  * @param base_address      NPU register base address
+  262:  * @param fast_memory       Fast memory area, used for Ethos-U65 with spilling
+  263:  * @param fast_memory_size  Size in bytes of fast memory area
+  264:  * @param secure_enable     Configure NPU in secure- or non-secure mode
+  265:  * @param privilege_enable  Configure NPU in privileged- or non-privileged mode
+  266:  * @return 0 on success, else negative error code
+  267:  */
+  268: int ethosu_init(struct ethosu_driver *drv,
+  269:                 void *const base_address,
+  270:                 const void *fast_memory,
+  271:                 const size_t fast_memory_size,
+  272:                 uint32_t secure_enable,
+  273:                 uint32_t privilege_enable);
+  274: 
+  275: /**
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device.h ---
+
+LINES 13-103
+   13:  * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   14:  * See the License for the specific language governing permissions and
+   15:  * limitations under the License.
+   16:  */
+   17: 
+   18: #ifndef ETHOSU_DEVICE_H
+   19: #define ETHOSU_DEVICE_H
+   20: 
+   21: /******************************************************************************
+   22:  * Includes
+   23:  ******************************************************************************/
+   24: #include "ethosu_types.h"
+   25: 
+   26: #include <stdbool.h>
+   27: #include <stdint.h>
+   28: 
+   29: #ifdef __cplusplus
+   30: extern "C" {
+   31: #endif
+   32: 
+   33: /******************************************************************************
+   34:  * Prototypes
+   35:  ******************************************************************************/
+   36: 
+   37: /**
+   38:  * Initialize the device.
+   39:  */
+   40: bool ethosu_dev_init(struct ethosu_device *dev, void *base_address, uint32_t secure_enable, uint32_t privilege_enable);
+   41: 
+   42: /**
+   43:  * Initialize AXI settings for device.
+   44:  */
+   45: enum ethosu_error_codes ethosu_dev_axi_init(struct ethosu_device *dev);
+   46: 
+   47: /**
+   48:  * Execute a given command stream on NPU.
+   49:  * \param[in] cmd_stream_ptr   Pointer to the command stream
+   50:  * \param[in] cms_length       Command stream length
+   51:  * \param[in] base_addr        Pointer to array of base addresses
+   52:  *                             - 0: weight tensor
+   53:  *                             - 1: scratch tensor
+   54:  *                             - All input tensors
+   55:  *                             - All output tensors
+   56:  * \param[in] num_base_addr    Number of base addresses.
+   57:  */
+   58: void ethosu_dev_run_command_stream(struct ethosu_device *dev,
+   59:                                    const uint8_t *cmd_stream_ptr,
+   60:                                    uint32_t cms_length,
+   61:                                    const uint64_t *base_addr,
+   62:                                    int num_base_addr);
+   63: 
+   64: /**
+   65:  * Print information on NPU error status
+   66:  */
+   67: void ethosu_dev_print_err_status(struct ethosu_device *dev);
+   68: 
+   69: /**
+   70:  *  Interrupt handler on device layer
+   71:  * \return                     true if NPU status is OK, otherwise false
+   72:  */
+   73: bool ethosu_dev_handle_interrupt(struct ethosu_device *dev);
+   74: 
+   75: /**
+   76:  * Get hardware information from NPU
+   77:  * \param[out] hwinfo          Pointer to the hardware info struct to be filled in.
+   78:  */
+   79: void ethosu_dev_get_hw_info(struct ethosu_device *dev, struct ethosu_hw_info *hwinfo);
+   80: 
+   81: /**
+   82:  * Verify that requested security state and privilege mode are active
+   83:  * \return                     32 bit status value
+   84:  */
+   85: bool ethosu_dev_verify_access_state(struct ethosu_device *dev);
+   86: 
+   87: /**
+   88:  * Performs a NPU soft reset and waits for the NPU to become ready
+   89:  * \return                     \ref ethosu_error_codes
+   90:  */
+   91: enum ethosu_error_codes ethosu_dev_soft_reset(struct ethosu_device *dev);
+   92: 
+   93: /**
+   94:  * Enable/disable clock and power using clock/power q interface.
+   95:  * \param[in] clock_q          Clock q ENABLE/DISABLE \ref clock_q_request.
+   96:  * \param[in] power_q          Power q ENABLE/DISABLE \ref power_q_request.
+   97:  * \return                     \ref ethosu_error_codes
+   98:  */
+   99: enum ethosu_error_codes ethosu_dev_set_clock_and_power(struct ethosu_device *dev,
+  100:                                                        enum ethosu_clock_q_request clock_q,
+  101:                                                        enum ethosu_power_q_request power_q);
+  102: 
+  103: /**
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c ---
+
+LINES 19-109
+   19: /******************************************************************************
+   20:  * Includes
+   21:  ******************************************************************************/
+   22: 
+   23: #include "ethosu_interface.h"
+   24: 
+   25: #include "ethosu_device.h"
+   26: #include "ethosu_log.h"
+   27: 
+   28: #ifdef ETHOSU55
+   29: #include "ethosu_config_u55.h"
+   30: #else
+   31: #include "ethosu_config_u65.h"
+   32: #endif
+   33: 
+   34: #include <assert.h>
+   35: #include <inttypes.h>
+   36: #include <stdbool.h>
+   37: #include <stddef.h>
+   38: #include <stdio.h>
+   39: #include <stdlib.h>
+   40: 
+   41: /******************************************************************************
+   42:  * Defines
+   43:  ******************************************************************************/
+   44: 
+   45: #define ETHOSU_PRODUCT_U55 0
+   46: #define ETHOSU_PRODUCT_U65 1
+   47: 
+   48: #define BASEP_OFFSET 4
+   49: 
+   50: #ifdef ETHOSU65
+   51: #define ADDRESS_BITS 40
+   52: #else
+   53: #define ADDRESS_BITS 32
+   54: #endif
+   55: 
+   56: #define ADDRESS_MASK ((1ull << ADDRESS_BITS) - 1)
+   57: 
+   58: #define NPU_CMD_PWR_CLK_MASK (0xC)
+   59: 
+   60: /******************************************************************************
+   61:  * Functions
+   62:  ******************************************************************************/
+   63: 
+   64: uint64_t __attribute__((weak)) ethosu_address_remap(uint64_t address, int index)
+   65: {
+   66:     (void)(index);
+   67:     return address;
+   68: }
+   69: 
+   70: unsigned int __attribute__((weak)) ethosu_config_select(uint64_t address, int index)
+   71: {
+   72:     (void)(address);
+   73:     assert(index >= -1 && index <= 7);
+   74:     switch (index)
+   75:     {
+   76:     case -1:
+   77:         return NPU_QCONFIG;
+   78:     default:
+   79:     case 0:
+   80:         return NPU_REGIONCFG_0;
+   81:     case 1:
+   82:         return NPU_REGIONCFG_1;
+   83:     case 2:
+   84:         return NPU_REGIONCFG_2;
+   85:     case 3:
+   86:         return NPU_REGIONCFG_3;
+   87:     case 4:
+   88:         return NPU_REGIONCFG_4;
+   89:     case 5:
+   90:         return NPU_REGIONCFG_5;
+   91:     case 6:
+   92:         return NPU_REGIONCFG_6;
+   93:     case 7:
+   94:         return NPU_REGIONCFG_7;
+   95:     }
+   96: }
+   97: 
+   98: bool ethosu_dev_init(struct ethosu_device *dev, void *base_address, uint32_t secure_enable, uint32_t privilege_enable)
+   99: {
+  100:     dev->reg        = (volatile struct NPU_REG *)base_address;
+  101:     dev->secure     = secure_enable;
+  102:     dev->privileged = privilege_enable;
+  103: 
+  104: #ifdef ETHOSU55
+  105:     if (dev->reg->CONFIG.product != ETHOSU_PRODUCT_U55)
+  106: #else
+  107:     if (dev->reg->CONFIG.product != ETHOSU_PRODUCT_U65)
+  108: #endif
+  109:     {
+
+LINES 113-226
+  113: 
+  114:     // Make sure the NPU is in a known state
+  115:     if (ethosu_dev_soft_reset(dev) != ETHOSU_SUCCESS)
+  116:     {
+  117:         return false;
+  118:     }
+  119: 
+  120:     return true;
+  121: }
+  122: 
+  123: enum ethosu_error_codes ethosu_dev_axi_init(struct ethosu_device *dev)
+  124: {
+  125:     struct axi_limit0_r l0 = {0};
+  126:     struct axi_limit1_r l1 = {0};
+  127:     struct axi_limit2_r l2 = {0};
+  128:     struct axi_limit3_r l3 = {0};
+  129: 
+  130:     l0.max_beats                = AXI_LIMIT0_MAX_BEATS_BYTES;
+  131:     l0.memtype                  = AXI_LIMIT0_MEM_TYPE;
+  132:     l0.max_outstanding_read_m1  = AXI_LIMIT0_MAX_OUTSTANDING_READS - 1;
+  133:     l0.max_outstanding_write_m1 = AXI_LIMIT0_MAX_OUTSTANDING_WRITES - 1;
+  134: 
+  135:     l1.max_beats                = AXI_LIMIT1_MAX_BEATS_BYTES;
+  136:     l1.memtype                  = AXI_LIMIT1_MEM_TYPE;
+  137:     l1.max_outstanding_read_m1  = AXI_LIMIT1_MAX_OUTSTANDING_READS - 1;
+  138:     l1.max_outstanding_write_m1 = AXI_LIMIT1_MAX_OUTSTANDING_WRITES - 1;
+  139: 
+  140:     l2.max_beats                = AXI_LIMIT2_MAX_BEATS_BYTES;
+  141:     l2.memtype                  = AXI_LIMIT2_MEM_TYPE;
+  142:     l2.max_outstanding_read_m1  = AXI_LIMIT2_MAX_OUTSTANDING_READS - 1;
+  143:     l2.max_outstanding_write_m1 = AXI_LIMIT2_MAX_OUTSTANDING_WRITES - 1;
+  144: 
+  145:     l3.max_beats                = AXI_LIMIT3_MAX_BEATS_BYTES;
+  146:     l3.memtype                  = AXI_LIMIT3_MEM_TYPE;
+  147:     l3.max_outstanding_read_m1  = AXI_LIMIT3_MAX_OUTSTANDING_READS - 1;
+  148:     l3.max_outstanding_write_m1 = AXI_LIMIT3_MAX_OUTSTANDING_WRITES - 1;
+  149: 
+  150:     dev->reg->AXI_LIMIT0.word = l0.word;
+  151:     dev->reg->AXI_LIMIT1.word = l1.word;
+  152:     dev->reg->AXI_LIMIT2.word = l2.word;
+  153:     dev->reg->AXI_LIMIT3.word = l3.word;
+  154: 
+  155:     return ETHOSU_SUCCESS;
+  156: }
+  157: 
+  158: void ethosu_dev_run_command_stream(struct ethosu_device *dev,
+  159:                                    const uint8_t *cmd_stream_ptr,
+  160:                                    uint32_t cms_length,
+  161:                                    const uint64_t *base_addr,
+  162:                                    int num_base_addr)
+  163: {
+  164:     assert(num_base_addr <= NPU_REG_BASEP_ARRLEN);
+  165: 
+  166:     struct cmd_r cmd;
+  167:     struct regioncfg_r rcfg = {0};
+  168:     uint64_t qbase          = ethosu_address_remap((uintptr_t)cmd_stream_ptr, -1);
+  169:     assert(qbase <= ADDRESS_MASK);
+  170:     LOG_DEBUG("QBASE=0x%016llx, QSIZE=%" PRIu32 ", cmd_stream_ptr=%p", qbase, cms_length, cmd_stream_ptr);
+  171: 
+  172:     dev->reg->QBASE.word[0] = qbase & 0xffffffff;
+  173: #ifdef ETHOSU65
+  174:     dev->reg->QBASE.word[1] = qbase >> 32;
+  175: #endif
+  176:     dev->reg->QSIZE.word   = cms_length;
+  177:     dev->reg->QCONFIG.word = ethosu_config_select(qbase, -1);
+  178: 
+  179:     for (int i = 0; i < num_base_addr; i++)
+  180:     {
+  181:         uint64_t addr = ethosu_address_remap(base_addr[i], i);
+  182:         assert(addr <= ADDRESS_MASK);
+  183:         LOG_DEBUG("BASEP%d=0x%016llx", i, addr);
+  184:         dev->reg->BASEP[i].word[0] = addr & 0xffffffff;
+  185: #ifdef ETHOSU65
+  186:         dev->reg->BASEP[i].word[1] = addr >> 32;
+  187: #endif
+  188:         rcfg.word |= ethosu_config_select(addr, i) << (i * 2);
+  189:     }
+  190: 
+  191:     dev->reg->REGIONCFG.word = rcfg.word;
+  192: 
+  193:     cmd.word                        = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  194:     cmd.transition_to_running_state = 1;
+  195: 
+  196:     dev->reg->CMD.word = cmd.word;
+  197:     LOG_DEBUG("CMD=0x%08" PRIx32, cmd.word);
+  198: }
+  199: 
+  200: void ethosu_dev_print_err_status(struct ethosu_device *dev)
+  201: {
+  202:     LOG_ERR("NPU status=0x%08" PRIx32 ", qread=%" PRIu32 ", cmd_end_reached=%u",
+  203:             dev->reg->STATUS.word,
+  204:             dev->reg->QREAD.word,
+  205:             dev->reg->STATUS.cmd_end_reached);
+  206: }
+  207: 
+  208: bool ethosu_dev_handle_interrupt(struct ethosu_device *dev)
+  209: {
+  210:     struct cmd_r cmd;
+  211: 
+  212:     // Clear interrupt
+  213:     cmd.word           = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  214:     cmd.clear_irq      = 1;
+  215:     dev->reg->CMD.word = cmd.word;
+  216: 
+  217:     // If a fault has occured, the NPU needs to be reset
+  218:     if (dev->reg->STATUS.bus_status || dev->reg->STATUS.cmd_parse_error || dev->reg->STATUS.wd_fault ||
+  219:         dev->reg->STATUS.ecc_fault || !dev->reg->STATUS.cmd_end_reached)
+  220:     {
+  221:         return false;
+  222:     }
+  223: 
+  224:     return true;
+  225: }
+  226: 
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c ---
+
+LINES 9-203
+    9:  *
+   10:  * www.apache.org/licenses/LICENSE-2.0
+   11:  *
+   12:  * Unless required by applicable law or agreed to in writing, software
+   13:  * distributed under the License is distributed on an AS IS BASIS, WITHOUT
+   14:  * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   15:  * See the License for the specific language governing permissions and
+   16:  * limitations under the License.
+   17:  */
+   18: 
+   19: /******************************************************************************
+   20:  * Includes
+   21:  ******************************************************************************/
+   22: #include "ethosu85_interface.h"
+   23: 
+   24: #include "ethosu_config_u85.h"
+   25: #include "ethosu_device.h"
+   26: #include "ethosu_log.h"
+   27: 
+   28: #include <assert.h>
+   29: #include <inttypes.h>
+   30: #include <stdbool.h>
+   31: #include <stddef.h>
+   32: #include <stdio.h>
+   33: #include <stdlib.h>
+   34: 
+   35: /******************************************************************************
+   36:  * Defines
+   37:  ******************************************************************************/
+   38: 
+   39: #define ETHOSU_PRODUCT_U85 2
+   40: 
+   41: #define BASEP_OFFSET 4
+   42: 
+   43: #define ADDRESS_BITS 40
+   44: 
+   45: #define ADDRESS_MASK ((1ull << ADDRESS_BITS) - 1)
+   46: 
+   47: #define NPU_CMD_PWR_CLK_MASK (0xC)
+   48: #define NPU_MAC_PWR_RAMP_CYCLES_MASK (0x3F)
+   49: 
+   50: /******************************************************************************
+   51:  * Functions
+   52:  ******************************************************************************/
+   53: 
+   54: uint64_t __attribute__((weak)) ethosu_address_remap(uint64_t address, int index)
+   55: {
+   56:     (void)(index);
+   57:     return address;
+   58: }
+   59: 
+   60: unsigned int __attribute__((weak)) ethosu_config_select(uint64_t address, int index)
+   61: {
+   62:     (void)(address);
+   63:     assert(index >= -1 && index <= 7);
+   64:     switch (index)
+   65:     {
+   66:     case -1:
+   67:         return NPU_QCONFIG;
+   68:     default:
+   69:     case 0:
+   70:         return NPU_REGIONCFG_0;
+   71:     case 1:
+   72:         return NPU_REGIONCFG_1;
+   73:     case 2:
+   74:         return NPU_REGIONCFG_2;
+   75:     case 3:
+   76:         return NPU_REGIONCFG_3;
+   77:     case 4:
+   78:         return NPU_REGIONCFG_4;
+   79:     case 5:
+   80:         return NPU_REGIONCFG_5;
+   81:     case 6:
+   82:         return NPU_REGIONCFG_6;
+   83:     case 7:
+   84:         return NPU_REGIONCFG_7;
+   85:     }
+   86: }
+   87: 
+   88: bool ethosu_dev_init(struct ethosu_device *dev, void *base_address, uint32_t secure_enable, uint32_t privilege_enable)
+   89: {
+   90:     dev->reg        = (volatile struct NPU_REG *)base_address;
+   91:     dev->secure     = secure_enable;
+   92:     dev->privileged = privilege_enable;
+   93: 
+   94:     if (dev->reg->CONFIG.product != ETHOSU_PRODUCT_U85)
+   95:     {
+   96:         LOG_ERR("Failed to initialize device. Driver has not been compiled for this product");
+   97:         return false;
+   98:     }
+   99: 
+  100:     // Make sure the NPU is in a known state
+  101:     if (ethosu_dev_soft_reset(dev) != ETHOSU_SUCCESS)
+  102:     {
+  103:         return false;
+  104:     }
+  105: 
+  106:     return true;
+  107: }
+  108: 
+  109: enum ethosu_error_codes ethosu_dev_axi_init(struct ethosu_device *dev)
+  110: {
+  111:     struct axi_sram_r axi_s = {0};
+  112:     struct axi_ext_r axi_e  = {0};
+  113: 
+  114:     // Configure MEM_ATTR array. These are user configurable,
+  115:     // and each region will be set to use one of the entries
+  116:     // as its config.
+  117:     dev->reg->MEM_ATTR[0].word = NPU_MEM_ATTR_0;
+  118:     dev->reg->MEM_ATTR[1].word = NPU_MEM_ATTR_1;
+  119:     dev->reg->MEM_ATTR[2].word = NPU_MEM_ATTR_2;
+  120:     dev->reg->MEM_ATTR[3].word = NPU_MEM_ATTR_3;
+  121: 
+  122:     // Set AXI limits on SRAM AXI interfaces
+  123:     axi_s.max_outstanding_read_m1  = AXI_LIMIT_SRAM_MAX_OUTSTANDING_READ_M1 - 1;
+  124:     axi_s.max_outstanding_write_m1 = AXI_LIMIT_SRAM_MAX_OUTSTANDING_WRITE_M1 - 1;
+  125:     axi_s.max_beats                = AXI_LIMIT_SRAM_MAX_BEATS;
+  126:     dev->reg->AXI_SRAM.word        = axi_s.word;
+  127: 
+  128:     // Set AXI limits on EXT AXI interface(s)
+  129:     axi_e.max_outstanding_read_m1  = AXI_LIMIT_EXT_MAX_OUTSTANDING_READ_M1 - 1;
+  130:     axi_e.max_outstanding_write_m1 = AXI_LIMIT_EXT_MAX_OUTSTANDING_WRITE_M1 - 1;
+  131:     axi_e.max_beats                = AXI_LIMIT_EXT_MAX_BEATS;
+  132:     dev->reg->AXI_EXT.word         = axi_e.word;
+  133: 
+  134:     return ETHOSU_SUCCESS;
+  135: }
+  136: 
+  137: void ethosu_dev_run_command_stream(struct ethosu_device *dev,
+  138:                                    const uint8_t *cmd_stream_ptr,
+  139:                                    uint32_t cms_length,
+  140:                                    const uint64_t *base_addr,
+  141:                                    int num_base_addr)
+  142: {
+  143:     assert(num_base_addr <= NPU_REG_BASEP_ARRLEN);
+  144: 
+  145:     struct cmd_r cmd;
+  146:     struct regioncfg_r rcfg = {0};
+  147:     uint64_t qbase          = ethosu_address_remap((uintptr_t)cmd_stream_ptr, -1);
+  148:     assert(qbase <= ADDRESS_MASK);
+  149:     LOG_DEBUG("QBASE=0x%016llx, QSIZE=%" PRIu32 ", cmd_stream_ptr=%p", qbase, cms_length, cmd_stream_ptr);
+  150: 
+  151:     dev->reg->QBASE.word[0] = qbase & 0xffffffff;
+  152:     dev->reg->QBASE.word[1] = qbase >> 32;
+  153:     dev->reg->QSIZE.word    = cms_length;
+  154:     dev->reg->QCONFIG.word  = ethosu_config_select(qbase, -1);
+  155: 
+  156:     for (int i = 0; i < num_base_addr; i++)
+  157:     {
+  158:         uint64_t addr = ethosu_address_remap(base_addr[i], i);
+  159:         assert(addr <= ADDRESS_MASK);
+  160:         LOG_DEBUG("BASEP%d=0x%016llx", i, addr);
+  161:         dev->reg->BASEP[i].word[0] = addr & 0xffffffff;
+  162:         dev->reg->BASEP[i].word[1] = addr >> 32;
+  163:         rcfg.word |= ethosu_config_select(addr, i) << (i * 2);
+  164:     }
+  165: 
+  166:     dev->reg->REGIONCFG.word = rcfg.word;
+  167: 
+  168:     cmd.word                        = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  169:     cmd.transition_to_running_state = 1;
+  170: 
+  171:     dev->reg->CMD.word = cmd.word;
+  172:     LOG_DEBUG("CMD=0x%08" PRIx32, cmd.word);
+  173: }
+  174: 
+  175: void ethosu_dev_print_err_status(struct ethosu_device *dev)
+  176: {
+  177:     LOG_ERR("NPU status=0x%08" PRIx32 ", qread=%" PRIu32 ", cmd_end_reached=%u",
+  178:             dev->reg->STATUS.word,
+  179:             dev->reg->QREAD.word,
+  180:             dev->reg->STATUS.cmd_end_reached);
+  181: }
+  182: 
+  183: bool ethosu_dev_handle_interrupt(struct ethosu_device *dev)
+  184: {
+  185:     struct cmd_r cmd;
+  186: 
+  187:     // Clear interrupt
+  188:     cmd.word           = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  189:     cmd.clear_irq      = 1;
+  190:     dev->reg->CMD.word = cmd.word;
+  191: 
+  192:     // If a fault has occured, the NPU needs to be reset
+  193:     if (dev->reg->STATUS.bus_status || dev->reg->STATUS.cmd_parse_error || dev->reg->STATUS.branch_fault ||
+  194:         dev->reg->STATUS.ecc_fault || !dev->reg->STATUS.cmd_end_reached)
+  195:     {
+  196:         return false;
+  197:     }
+  198: 
+  199:     return true;
+  200: }
+  201: 
+  202: bool ethosu_dev_verify_access_state(struct ethosu_device *dev)
+  203: {
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c ---
+
+LINES 330-420
+  330:     {
+  331:         if (0 != (drv->job.base_addr[i] & MASK_16_BYTE_ALIGN))
+  332:         {
+  333:             LOG_ERR("Base addr %d: 0x%" PRIx64 "not aligned to 16 bytes", i, drv->job.base_addr[i]);
+  334:             return -1;
+  335:         }
+  336:     }
+  337: 
+  338:     // DEPRECATION WARNING:
+  339:     // It is advised against letting the driver handle flushing/cleaning of the cache, as this will
+  340:     // be done for every invokation. It is up to the application code to ensure cache coherency
+  341:     // before invoking an inference.
+  342:     //
+  343:     // The cache flush call below will flush/clean every base pointer marked in the flush mask.
+  344:     // Typically only the scratch tensor contains RW data shared between the CPU and NPU, and needs
+  345:     // to be flushed/cleaned before invoking an inference.
+  346:     //
+  347:     // It is recommended to not implement/override the default empty ethosu_flush_dcache() weak
+  348:     // function.
+  349:     //
+  350:     // NOTE: It is required that any base pointer marked for cache flush/clean is aligned to the
+  351:     // cache line size.
+  352: 
+  353:     // Flush/clean the cache for base pointers marked in the mask
+  354:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  355:     {
+  356:         if (drv->basep_flush_mask & (1 << i))
+  357:         {
+  358:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  359:         }
+  360:     }
+  361: 
+  362:     // Request power gating disabled during inference run
+  363:     if (ethosu_request_power(drv))
+  364:     {
+  365:         LOG_ERR("Failed to request power");
+  366:         return -1;
+  367:     }
+  368: 
+  369:     drv->job.state = ETHOSU_JOB_RUNNING;
+  370: 
+  371:     // Inference begin callback
+  372:     ethosu_inference_begin(drv, drv->job.user_arg);
+  373: 
+  374:     // Execute the command stream
+  375:     ethosu_dev_run_command_stream(&drv->dev, cmd_stream, cms_bytes, drv->job.base_addr, drv->job.num_base_addr);
+  376: 
+  377:     return 0;
+  378: }
+  379: 
+  380: /******************************************************************************
+  381:  * Weak functions - Interrupt handler
+  382:  ******************************************************************************/
+  383: void __attribute__((weak)) ethosu_irq_handler(struct ethosu_driver *drv)
+  384: {
+  385:     // Prevent race condition where interrupt triggered after a timeout waiting
+  386:     // for semaphore, but before NPU is reset.
+  387:     if (drv->job.result == ETHOSU_JOB_RESULT_TIMEOUT)
+  388:     {
+  389:         return;
+  390:     }
+  391: 
+  392:     drv->job.state  = ETHOSU_JOB_DONE;
+  393:     drv->job.result = ethosu_dev_handle_interrupt(&drv->dev) ? ETHOSU_JOB_RESULT_OK : ETHOSU_JOB_RESULT_ERROR;
+  394:     ethosu_semaphore_give(drv->semaphore);
+  395: }
+  396: 
+  397: /******************************************************************************
+  398:  * Functions API
+  399:  ******************************************************************************/
+  400: 
+  401: void ethosu_set_basep_cache_mask(struct ethosu_driver *drv, uint8_t flush_mask, uint8_t invalidate_mask)
+  402: {
+  403:     drv->basep_flush_mask      = flush_mask;
+  404:     drv->basep_invalidate_mask = invalidate_mask;
+  405: }
+  406: 
+  407: int ethosu_init(struct ethosu_driver *drv,
+  408:                 void *const base_address,
+  409:                 const void *fast_memory,
+  410:                 const size_t fast_memory_size,
+  411:                 uint32_t secure_enable,
+  412:                 uint32_t privilege_enable)
+  413: {
+  414:     LOG_INFO("Initializing NPU: base_address=%p, fast_memory=%p, fast_memory_size=%zu, secure=%" PRIu32
+  415:              ", privileged=%" PRIu32,
+  416:              base_address,
+  417:              fast_memory,
+  418:              fast_memory_size,
+  419:              secure_enable,
+  420:              privilege_enable);
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h ---
+
+LINES 182-272
+  182:  * @returns 0 on success, else negative error code
+  183:  */
+  184: int ethosu_mutex_unlock(void *mutex);
+  185: 
+  186: /**
+  187:  * Take semaphore.
+  188:  *
+  189:  * @param sem       Pointer to semaphore handle
+  190:  * @param timeout   Timeout value (unit impl. defined)
+  191:  * @returns 0 on success else negative error code
+  192:  */
+  193: int ethosu_semaphore_take(void *sem, uint64_t timeout);
+  194: 
+  195: /**
+  196:  * Give semaphore.
+  197:  *
+  198:  * @param sem       Pointer to semaphore handle
+  199:  * @returns 0 on success, else negative error code
+  200:  */
+  201: int ethosu_semaphore_give(void *sem);
+  202: 
+  203: /**
+  204:  * Callback invoked just before the inference is started.
+  205:  *
+  206:  * @param drv       Pointer to driver handle
+  207:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  208:  */
+  209: void ethosu_inference_begin(struct ethosu_driver *drv, void *user_arg);
+  210: 
+  211: /**
+  212:  * Callback invoked just after the inference has completed.
+  213:  *
+  214:  * @param drv       Pointer to driver handle
+  215:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  216:  */
+  217: void ethosu_inference_end(struct ethosu_driver *drv, void *user_arg);
+  218: 
+  219: /**
+  220:  * Remapping command stream and base pointer addresses.
+  221:  *
+  222:  * @param address   Address to be remapped.
+  223:  * @param index     -1 command stream, 0-n base address index
+  224:  *
+  225:  * @return Remapped address
+  226:  */
+  227: uint64_t ethosu_address_remap(uint64_t address, int index);
+  228: 
+  229: /******************************************************************************
+  230:  * Prototypes
+  231:  ******************************************************************************/
+  232: 
+  233: /**
+  234:  * Initialize the Ethos-U driver.
+  235:  *
+  236:  * @param drv               Pointer to driver handle
+  237:  * @param base_address      NPU register base address
+  238:  * @param fast_memory       Fast memory area, used for Ethos-U65 with spilling
+  239:  * @param fast_memory_size  Size in bytes of fast memory area
+  240:  * @param secure_enable     Configure NPU in secure- or non-secure mode
+  241:  * @param privilege_enable  Configure NPU in privileged- or non-privileged mode
+  242:  * @return 0 on success, else negative error code
+  243:  */
+  244: int ethosu_init(struct ethosu_driver *drv,
+  245:                 void *const base_address,
+  246:                 const void *fast_memory,
+  247:                 const size_t fast_memory_size,
+  248:                 uint32_t secure_enable,
+  249:                 uint32_t privilege_enable);
+  250: 
+  251: /**
+  252:  * Deinitialize the Ethos-U driver.
+  253:  *
+  254:  * @param drv       Pointer to driver handle
+  255:  */
+  256: void ethosu_deinit(struct ethosu_driver *drv);
+  257: 
+  258: /**
+  259:  * Soft resets the Ethos-U device.
+  260:  *
+  261:  * @param drv       Pointer to driver handle
+  262:  * @return 0 on success, else negative error code
+  263:  */
+  264: int ethosu_soft_reset(struct ethosu_driver *drv);
+  265: 
+  266: /**
+  267:  * Request to disable Q-channel power gating of the Ethos-U device.
+  268:  * Power requests are ref.counted. Increases count.
+  269:  * (Note: clock gating is made to follow power gating)
+  270:  *
+  271:  * @param drv       Pointer to driver handle
+  272:  * @return 0 on success, else negative error code
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device.h ---
+
+LINES 30-120
+   30: extern "C" {
+   31: #endif
+   32: 
+   33: /******************************************************************************
+   34:  * Types
+   35:  ******************************************************************************/
+   36: struct NPU_REG; // Forward declare, to be implemented by each device
+   37: 
+   38: struct ethosu_device
+   39: {
+   40:     volatile struct NPU_REG *reg; // Register map
+   41:     uint32_t secure;
+   42:     uint32_t privileged;
+   43: };
+   44: 
+   45: /******************************************************************************
+   46:  * Prototypes
+   47:  ******************************************************************************/
+   48: 
+   49: /**
+   50:  * Initialize the device.
+   51:  */
+   52: struct ethosu_device *ethosu_dev_init(void *const base_address, uint32_t secure_enable, uint32_t privilege_enable);
+   53: 
+   54: /**
+   55:  * Deinitialize the device.
+   56:  */
+   57: void ethosu_dev_deinit(struct ethosu_device *dev);
+   58: 
+   59: /**
+   60:  * Initialize AXI settings for device.
+   61:  */
+   62: enum ethosu_error_codes ethosu_dev_axi_init(struct ethosu_device *dev);
+   63: 
+   64: /**
+   65:  * Execute a given command stream on NPU.
+   66:  * \param[in] cmd_stream_ptr   Pointer to the command stream
+   67:  * \param[in] cms_length       Command stream length
+   68:  * \param[in] base_addr        Pointer to array of base addresses
+   69:  *                             - 0: weight tensor
+   70:  *                             - 1: scratch tensor
+   71:  *                             - All input tensors
+   72:  *                             - All output tensors
+   73:  * \param[in] num_base_addr    Number of base addresses.
+   74:  */
+   75: void ethosu_dev_run_command_stream(struct ethosu_device *dev,
+   76:                                    const uint8_t *cmd_stream_ptr,
+   77:                                    uint32_t cms_length,
+   78:                                    const uint64_t *base_addr,
+   79:                                    int num_base_addr);
+   80: 
+   81: /**
+   82:  * Print information on NPU error status
+   83:  */
+   84: void ethosu_dev_print_err_status(struct ethosu_device *dev);
+   85: 
+   86: /**
+   87:  *  Interrupt handler on device layer
+   88:  * \return                     true if NPU status is OK, otherwise false
+   89:  */
+   90: bool ethosu_dev_handle_interrupt(struct ethosu_device *dev);
+   91: 
+   92: /**
+   93:  * Get hardware information from NPU
+   94:  * \param[out] hwinfo          Pointer to the hardware info struct to be filled in.
+   95:  */
+   96: void ethosu_dev_get_hw_info(struct ethosu_device *dev, struct ethosu_hw_info *hwinfo);
+   97: 
+   98: /**
+   99:  * Verify that requested security state and privilege mode are active
+  100:  * \return                     32 bit status value
+  101:  */
+  102: bool ethosu_dev_verify_access_state(struct ethosu_device *dev);
+  103: 
+  104: /**
+  105:  * Performs a NPU soft reset and waits for the NPU to become ready
+  106:  * \return                     \ref ethosu_error_codes
+  107:  */
+  108: enum ethosu_error_codes ethosu_dev_soft_reset(struct ethosu_device *dev);
+  109: 
+  110: /**
+  111:  * Enable/disable clock and power using clock/power q interface.
+  112:  * \param[in] clock_q          Clock q ENABLE/DISABLE \ref clock_q_request.
+  113:  * \param[in] power_q          Power q ENABLE/DISABLE \ref power_q_request.
+  114:  * \return                     \ref ethosu_error_codes
+  115:  */
+  116: enum ethosu_error_codes ethosu_dev_set_clock_and_power(struct ethosu_device *dev,
+  117:                                                        enum ethosu_clock_q_request clock_q,
+  118:                                                        enum ethosu_power_q_request power_q);
+  119: 
+  120: /**
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u55_u65.c ---
+
+LINES 19-109
+   19: /******************************************************************************
+   20:  * Includes
+   21:  ******************************************************************************/
+   22: 
+   23: #include "ethosu_interface.h"
+   24: 
+   25: #include "ethosu_device.h"
+   26: #include "ethosu_log.h"
+   27: 
+   28: #ifdef ETHOSU55
+   29: #include "ethosu_config_u55.h"
+   30: #else
+   31: #include "ethosu_config_u65.h"
+   32: #endif
+   33: 
+   34: #include <assert.h>
+   35: #include <inttypes.h>
+   36: #include <stdbool.h>
+   37: #include <stddef.h>
+   38: #include <stdio.h>
+   39: #include <stdlib.h>
+   40: 
+   41: /******************************************************************************
+   42:  * Defines
+   43:  ******************************************************************************/
+   44: 
+   45: #define ETHOSU_PRODUCT_U55 0
+   46: #define ETHOSU_PRODUCT_U65 1
+   47: 
+   48: #define BASEP_OFFSET 4
+   49: 
+   50: #ifdef ETHOSU65
+   51: #define ADDRESS_BITS 40
+   52: #else
+   53: #define ADDRESS_BITS 32
+   54: #endif
+   55: 
+   56: #define ADDRESS_MASK ((1ull << ADDRESS_BITS) - 1)
+   57: 
+   58: #define NPU_CMD_PWR_CLK_MASK (0xC)
+   59: 
+   60: /******************************************************************************
+   61:  * Functions
+   62:  ******************************************************************************/
+   63: 
+   64: uint64_t __attribute__((weak)) ethosu_address_remap(uint64_t address, int index)
+   65: {
+   66:     (void)(index);
+   67:     return address;
+   68: }
+   69: 
+   70: struct ethosu_device *ethosu_dev_init(void *const base_address, uint32_t secure_enable, uint32_t privilege_enable)
+   71: {
+   72:     struct ethosu_device *dev = malloc(sizeof(struct ethosu_device));
+   73:     if (!dev)
+   74:     {
+   75:         LOG_ERR("Failed to allocate memory for Ethos-U device");
+   76:         return NULL;
+   77:     }
+   78: 
+   79:     dev->reg        = (volatile struct NPU_REG *)base_address;
+   80:     dev->secure     = secure_enable;
+   81:     dev->privileged = privilege_enable;
+   82: 
+   83: #ifdef ETHOSU55
+   84:     if (dev->reg->CONFIG.product != ETHOSU_PRODUCT_U55)
+   85: #else
+   86:     if (dev->reg->CONFIG.product != ETHOSU_PRODUCT_U65)
+   87: #endif
+   88:     {
+   89:         LOG_ERR("Failed to initialize device. Driver has not been compiled for this product");
+   90:         goto err;
+   91:     }
+   92: 
+   93:     // Make sure the NPU is in a known state
+   94:     if (ethosu_dev_soft_reset(dev) != ETHOSU_SUCCESS)
+   95:     {
+   96:         goto err;
+   97:     }
+   98: 
+   99:     return dev;
+  100: 
+  101: err:
+  102:     free(dev);
+  103:     return NULL;
+  104: }
+  105: 
+  106: void ethosu_dev_deinit(struct ethosu_device *dev)
+  107: {
+  108:     free(dev);
+  109: }
+
+LINES 114-225
+  114:     struct axi_limit0_r l0  = {0};
+  115:     struct axi_limit1_r l1  = {0};
+  116:     struct axi_limit2_r l2  = {0};
+  117:     struct axi_limit3_r l3  = {0};
+  118: 
+  119:     dev->reg->QCONFIG.word = NPU_QCONFIG;
+  120: 
+  121:     rcfg.region0             = NPU_REGIONCFG_0;
+  122:     rcfg.region1             = NPU_REGIONCFG_1;
+  123:     rcfg.region2             = NPU_REGIONCFG_2;
+  124:     rcfg.region3             = NPU_REGIONCFG_3;
+  125:     rcfg.region4             = NPU_REGIONCFG_4;
+  126:     rcfg.region5             = NPU_REGIONCFG_5;
+  127:     rcfg.region6             = NPU_REGIONCFG_6;
+  128:     rcfg.region7             = NPU_REGIONCFG_7;
+  129:     dev->reg->REGIONCFG.word = rcfg.word;
+  130: 
+  131:     l0.max_beats                = AXI_LIMIT0_MAX_BEATS_BYTES;
+  132:     l0.memtype                  = AXI_LIMIT0_MEM_TYPE;
+  133:     l0.max_outstanding_read_m1  = AXI_LIMIT0_MAX_OUTSTANDING_READS - 1;
+  134:     l0.max_outstanding_write_m1 = AXI_LIMIT0_MAX_OUTSTANDING_WRITES - 1;
+  135: 
+  136:     l1.max_beats                = AXI_LIMIT1_MAX_BEATS_BYTES;
+  137:     l1.memtype                  = AXI_LIMIT1_MEM_TYPE;
+  138:     l1.max_outstanding_read_m1  = AXI_LIMIT1_MAX_OUTSTANDING_READS - 1;
+  139:     l1.max_outstanding_write_m1 = AXI_LIMIT1_MAX_OUTSTANDING_WRITES - 1;
+  140: 
+  141:     l2.max_beats                = AXI_LIMIT2_MAX_BEATS_BYTES;
+  142:     l2.memtype                  = AXI_LIMIT2_MEM_TYPE;
+  143:     l2.max_outstanding_read_m1  = AXI_LIMIT2_MAX_OUTSTANDING_READS - 1;
+  144:     l2.max_outstanding_write_m1 = AXI_LIMIT2_MAX_OUTSTANDING_WRITES - 1;
+  145: 
+  146:     l3.max_beats                = AXI_LIMIT3_MAX_BEATS_BYTES;
+  147:     l3.memtype                  = AXI_LIMIT3_MEM_TYPE;
+  148:     l3.max_outstanding_read_m1  = AXI_LIMIT3_MAX_OUTSTANDING_READS - 1;
+  149:     l3.max_outstanding_write_m1 = AXI_LIMIT3_MAX_OUTSTANDING_WRITES - 1;
+  150: 
+  151:     dev->reg->AXI_LIMIT0.word = l0.word;
+  152:     dev->reg->AXI_LIMIT1.word = l1.word;
+  153:     dev->reg->AXI_LIMIT2.word = l2.word;
+  154:     dev->reg->AXI_LIMIT3.word = l3.word;
+  155: 
+  156:     return ETHOSU_SUCCESS;
+  157: }
+  158: 
+  159: void ethosu_dev_run_command_stream(struct ethosu_device *dev,
+  160:                                    const uint8_t *cmd_stream_ptr,
+  161:                                    uint32_t cms_length,
+  162:                                    const uint64_t *base_addr,
+  163:                                    int num_base_addr)
+  164: {
+  165:     assert(num_base_addr <= NPU_REG_BASEP_ARRLEN);
+  166: 
+  167:     struct cmd_r cmd;
+  168:     uint64_t qbase = ethosu_address_remap((uintptr_t)cmd_stream_ptr, -1);
+  169:     assert(qbase <= ADDRESS_MASK);
+  170:     LOG_DEBUG("QBASE=0x%016llx, QSIZE=%" PRIu32 ", cmd_stream_ptr=%p", qbase, cms_length, cmd_stream_ptr);
+  171: 
+  172:     dev->reg->QBASE.word[0] = qbase & 0xffffffff;
+  173: #ifdef ETHOSU65
+  174:     dev->reg->QBASE.word[1] = qbase >> 32;
+  175: #endif
+  176:     dev->reg->QSIZE.word = cms_length;
+  177: 
+  178:     for (int i = 0; i < num_base_addr; i++)
+  179:     {
+  180:         uint64_t addr = ethosu_address_remap(base_addr[i], i);
+  181:         assert(addr <= ADDRESS_MASK);
+  182:         LOG_DEBUG("BASEP%d=0x%016llx", i, addr);
+  183:         dev->reg->BASEP[i].word[0] = addr & 0xffffffff;
+  184: #ifdef ETHOSU65
+  185:         dev->reg->BASEP[i].word[1] = addr >> 32;
+  186: #endif
+  187:     }
+  188: 
+  189:     cmd.word                        = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  190:     cmd.transition_to_running_state = 1;
+  191: 
+  192:     dev->reg->CMD.word = cmd.word;
+  193:     LOG_DEBUG("CMD=0x%08" PRIx32, cmd.word);
+  194: }
+  195: 
+  196: void ethosu_dev_print_err_status(struct ethosu_device *dev)
+  197: {
+  198:     LOG_ERR("NPU status=0x%08" PRIx32 ", qread=%" PRIu32 ", cmd_end_reached=%u",
+  199:             dev->reg->STATUS.word,
+  200:             dev->reg->QREAD.word,
+  201:             dev->reg->STATUS.cmd_end_reached);
+  202: }
+  203: 
+  204: bool ethosu_dev_handle_interrupt(struct ethosu_device *dev)
+  205: {
+  206:     struct cmd_r cmd;
+  207: 
+  208:     // Clear interrupt
+  209:     cmd.word           = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  210:     cmd.clear_irq      = 1;
+  211:     dev->reg->CMD.word = cmd.word;
+  212: 
+  213:     // If a fault has occured, the NPU needs to be reset
+  214:     if (dev->reg->STATUS.bus_status || dev->reg->STATUS.cmd_parse_error || dev->reg->STATUS.wd_fault ||
+  215:         dev->reg->STATUS.ecc_fault || !dev->reg->STATUS.cmd_end_reached)
+  216:     {
+  217:         return false;
+  218:     }
+  219: 
+  220:     return true;
+  221: }
+  222: 
+  223: bool ethosu_dev_verify_access_state(struct ethosu_device *dev)
+  224: {
+  225:     if (dev->reg->PROT.active_CSL != (dev->secure ? SECURITY_LEVEL_SECURE : SECURITY_LEVEL_NON_SECURE) ||
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u85.c ---
+
+LINES 8-203
+    8:  *
+    9:  * www.apache.org/licenses/LICENSE-2.0
+   10:  *
+   11:  * Unless required by applicable law or agreed to in writing, software
+   12:  * distributed under the License is distributed on an AS IS BASIS, WITHOUT
+   13:  * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   14:  * See the License for the specific language governing permissions and
+   15:  * limitations under the License.
+   16:  */
+   17: 
+   18: /******************************************************************************
+   19:  * Includes
+   20:  ******************************************************************************/
+   21: #if defined (ETHOSU_ARCH) && defined(ETHOSU85)
+   22: #include "ethosu85_interface.h"
+   23: 
+   24: #include "ethosu_config_u85.h"
+   25: #include "ethosu_device.h"
+   26: #include "ethosu_log.h"
+   27: 
+   28: #include <assert.h>
+   29: #include <inttypes.h>
+   30: #include <stdbool.h>
+   31: #include <stddef.h>
+   32: #include <stdio.h>
+   33: #include <stdlib.h>
+   34: 
+   35: /******************************************************************************
+   36:  * Defines
+   37:  ******************************************************************************/
+   38: 
+   39: #define ETHOSU_PRODUCT_U85 2
+   40: 
+   41: #define BASEP_OFFSET 4
+   42: 
+   43: #define ADDRESS_BITS 40
+   44: 
+   45: #define ADDRESS_MASK ((1ull << ADDRESS_BITS) - 1)
+   46: 
+   47: #define NPU_CMD_PWR_CLK_MASK (0xC)
+   48: 
+   49: /******************************************************************************
+   50:  * Functions
+   51:  ******************************************************************************/
+   52: 
+   53: uint64_t __attribute__((weak)) ethosu_address_remap(uint64_t address, int index)
+   54: {
+   55:     (void)(index);
+   56:     return address;
+   57: }
+   58: 
+   59: struct ethosu_device *ethosu_dev_init(void *const base_address, uint32_t secure_enable, uint32_t privilege_enable)
+   60: {
+   61:     struct ethosu_device *dev = malloc(sizeof(struct ethosu_device));
+   62:     if (!dev)
+   63:     {
+   64:         LOG_ERR("Failed to allocate memory for Ethos-U device");
+   65:         return NULL;
+   66:     }
+   67: 
+   68:     dev->reg        = (volatile struct NPU_REG *)base_address;
+   69:     dev->secure     = secure_enable;
+   70:     dev->privileged = privilege_enable;
+   71: 
+   72:     if (dev->reg->CONFIG.product != ETHOSU_PRODUCT_U85)
+   73:     {
+   74:         LOG_ERR("Failed to initialize device. Driver has not been compiled for this product");
+   75:         goto err;
+   76:     }
+   77: 
+   78:     // Make sure the NPU is in a known state
+   79:     if (ethosu_dev_soft_reset(dev) != ETHOSU_SUCCESS)
+   80:     {
+   81:         goto err;
+   82:     }
+   83: 
+   84:     return dev;
+   85: 
+   86: err:
+   87:     free(dev);
+   88:     return NULL;
+   89: }
+   90: 
+   91: void ethosu_dev_deinit(struct ethosu_device *dev)
+   92: {
+   93:     free(dev);
+   94: }
+   95: 
+   96: enum ethosu_error_codes ethosu_dev_axi_init(struct ethosu_device *dev)
+   97: {
+   98:     struct regioncfg_r rcfg = {0};
+   99:     struct axi_sram_r axi_s = {0};
+  100:     struct axi_ext_r axi_e  = {0};
+  101: 
+  102:     // Configure MEM_ATTR array. These are user configurable,
+  103:     // and each region will be set to use one of the entries
+  104:     // as its config.
+  105:     dev->reg->MEM_ATTR[0].word = NPU_MEM_ATTR_0;
+  106:     dev->reg->MEM_ATTR[1].word = NPU_MEM_ATTR_1;
+  107:     dev->reg->MEM_ATTR[2].word = NPU_MEM_ATTR_2;
+  108:     dev->reg->MEM_ATTR[3].word = NPU_MEM_ATTR_3;
+  109: 
+  110:     // Set MEM_ATTR entry for command stream
+  111:     dev->reg->QCONFIG.word = NPU_QCONFIG;
+  112: 
+  113:     // Set MEM_ATTR entries to use for regions 0-7
+  114:     rcfg.region0             = NPU_REGIONCFG_0;
+  115:     rcfg.region1             = NPU_REGIONCFG_1;
+  116:     rcfg.region2             = NPU_REGIONCFG_2;
+  117:     rcfg.region3             = NPU_REGIONCFG_3;
+  118:     rcfg.region4             = NPU_REGIONCFG_4;
+  119:     rcfg.region5             = NPU_REGIONCFG_5;
+  120:     rcfg.region6             = NPU_REGIONCFG_6;
+  121:     rcfg.region7             = NPU_REGIONCFG_7;
+  122:     dev->reg->REGIONCFG.word = rcfg.word;
+  123: 
+  124:     // Set AXI limits on SRAM AXI interfaces
+  125:     axi_s.max_outstanding_read_m1  = AXI_LIMIT_SRAM_MAX_OUTSTANDING_READ_M1 - 1;
+  126:     axi_s.max_outstanding_write_m1 = AXI_LIMIT_SRAM_MAX_OUTSTANDING_WRITE_M1 - 1;
+  127:     axi_s.max_beats                = AXI_LIMIT_SRAM_MAX_BEATS;
+  128:     dev->reg->AXI_SRAM.word        = axi_s.word;
+  129: 
+  130:     // Set AXI limits on EXT AXI interface(s)
+  131:     axi_e.max_outstanding_read_m1  = AXI_LIMIT_EXT_MAX_OUTSTANDING_READ_M1 - 1;
+  132:     axi_e.max_outstanding_write_m1 = AXI_LIMIT_EXT_MAX_OUTSTANDING_WRITE_M1 - 1;
+  133:     axi_e.max_beats                = AXI_LIMIT_EXT_MAX_BEATS;
+  134:     dev->reg->AXI_EXT.word         = axi_e.word;
+  135: 
+  136:     return ETHOSU_SUCCESS;
+  137: }
+  138: 
+  139: void ethosu_dev_run_command_stream(struct ethosu_device *dev,
+  140:                                    const uint8_t *cmd_stream_ptr,
+  141:                                    uint32_t cms_length,
+  142:                                    const uint64_t *base_addr,
+  143:                                    int num_base_addr)
+  144: {
+  145:     assert(num_base_addr <= NPU_REG_BASEP_ARRLEN);
+  146: 
+  147:     struct cmd_r cmd;
+  148:     uint64_t qbase = ethosu_address_remap((uintptr_t)cmd_stream_ptr, -1);
+  149:     assert(qbase <= ADDRESS_MASK);
+  150:     LOG_DEBUG("QBASE=0x%016llx, QSIZE=%" PRIu32 ", cmd_stream_ptr=%p", qbase, cms_length, cmd_stream_ptr);
+  151: 
+  152:     dev->reg->QBASE.word[0] = qbase & 0xffffffff;
+  153:     dev->reg->QBASE.word[1] = qbase >> 32;
+  154:     dev->reg->QSIZE.word    = cms_length;
+  155: 
+  156:     for (int i = 0; i < num_base_addr; i++)
+  157:     {
+  158:         uint64_t addr = ethosu_address_remap(base_addr[i], i);
+  159:         assert(addr <= ADDRESS_MASK);
+  160:         LOG_DEBUG("BASEP%d=0x%016llx", i, addr);
+  161:         dev->reg->BASEP[i].word[0] = addr & 0xffffffff;
+  162:         dev->reg->BASEP[i].word[1] = addr >> 32;
+  163:     }
+  164: 
+  165:     cmd.word                        = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  166:     cmd.transition_to_running_state = 1;
+  167: 
+  168:     dev->reg->CMD.word = cmd.word;
+  169:     LOG_DEBUG("CMD=0x%08" PRIx32, cmd.word);
+  170: }
+  171: 
+  172: void ethosu_dev_print_err_status(struct ethosu_device *dev)
+  173: {
+  174:     LOG_ERR("NPU status=0x%08" PRIx32 ", qread=%" PRIu32 ", cmd_end_reached=%u",
+  175:             dev->reg->STATUS.word,
+  176:             dev->reg->QREAD.word,
+  177:             dev->reg->STATUS.cmd_end_reached);
+  178: }
+  179: 
+  180: bool ethosu_dev_handle_interrupt(struct ethosu_device *dev)
+  181: {
+  182:     struct cmd_r cmd;
+  183: 
+  184:     // Clear interrupt
+  185:     cmd.word           = dev->reg->CMD.word & NPU_CMD_PWR_CLK_MASK;
+  186:     cmd.clear_irq      = 1;
+  187:     dev->reg->CMD.word = cmd.word;
+  188: 
+  189:     // If a fault has occured, the NPU needs to be reset
+  190:     if (dev->reg->STATUS.bus_status || dev->reg->STATUS.cmd_parse_error || dev->reg->STATUS.branch_fault ||
+  191:         dev->reg->STATUS.ecc_fault || !dev->reg->STATUS.cmd_end_reached)
+  192:     {
+  193:         return false;
+  194:     }
+  195: 
+  196:     return true;
+  197: }
+  198: 
+  199: bool ethosu_dev_verify_access_state(struct ethosu_device *dev)
+  200: {
+  201:     if (dev->reg->PROT.active_CSL != (dev->secure ? SECURITY_LEVEL_SECURE : SECURITY_LEVEL_NON_SECURE) ||
+  202:         dev->reg->PROT.active_CPL != (dev->privileged ? PRIVILEGE_LEVEL_PRIVILEGED : PRIVILEGE_LEVEL_USER))
+  203:     {
+
+--- PRIMARY SYMBOL MATCH: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c ---
+
+LINES 329-419
+  329:         LOG_ERR("Command stream addr %p not aligned to 16 bytes", cmd_stream);
+  330:         return -1;
+  331:     }
+  332: 
+  333:     // Verify 16 byte alignment for base address'
+  334:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  335:     {
+  336:         if (0 != (drv->job.base_addr[i] & MASK_16_BYTE_ALIGN))
+  337:         {
+  338:             LOG_ERR("Base addr %d: 0x%" PRIx64 "not aligned to 16 bytes", i, drv->job.base_addr[i]);
+  339:             return -1;
+  340:         }
+  341:     }
+  342: 
+  343:     // Flush the cache if available on CPU.
+  344:     // The upcasting to uin32_t* is ok since the pointer never is dereferenced.
+  345:     // The base_addr_size is null if invoking from prior to invoke_V2, in that case
+  346:     // the whole cache is being flushed.
+  347: 
+  348:     if (drv->job.base_addr_size != NULL)
+  349:     {
+  350:         ethosu_flush_dcache((uint32_t *)cmd_stream_ptr, cms_bytes);
+  351:         for (int i = 0; i < drv->job.num_base_addr; i++)
+  352:         {
+  353:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  354:         }
+  355:     }
+  356:     else
+  357:     {
+  358:         ethosu_flush_dcache(NULL, 0);
+  359:     }
+  360: 
+  361:     // Request power gating disabled during inference run
+  362:     if (ethosu_request_power(drv))
+  363:     {
+  364:         LOG_ERR("Failed to request power");
+  365:         return -1;
+  366:     }
+  367: 
+  368:     drv->job.state = ETHOSU_JOB_RUNNING;
+  369: 
+  370:     // Inference begin callback
+  371:     ethosu_inference_begin(drv, drv->job.user_arg);
+  372: 
+  373:     // Execute the command stream
+  374:     ethosu_dev_run_command_stream(drv->dev, cmd_stream, cms_bytes, drv->job.base_addr, drv->job.num_base_addr);
+  375: 
+  376:     return 0;
+  377: }
+  378: 
+  379: /******************************************************************************
+  380:  * Weak functions - Interrupt handler
+  381:  ******************************************************************************/
+  382: void __attribute__((weak)) ethosu_irq_handler(struct ethosu_driver *drv)
+  383: {
+  384:     LOG_DEBUG("Got interrupt from Ethos-U");
+  385: 
+  386:     // Prevent race condition where interrupt triggered after a timeout waiting
+  387:     // for semaphore, but before NPU is reset.
+  388:     if (drv->job.result == ETHOSU_JOB_RESULT_TIMEOUT)
+  389:     {
+  390:         return;
+  391:     }
+  392: 
+  393:     drv->job.state  = ETHOSU_JOB_DONE;
+  394:     drv->job.result = ethosu_dev_handle_interrupt(drv->dev) ? ETHOSU_JOB_RESULT_OK : ETHOSU_JOB_RESULT_ERROR;
+  395:     ethosu_semaphore_give(drv->semaphore);
+  396: }
+  397: 
+  398: /******************************************************************************
+  399:  * Functions API
+  400:  ******************************************************************************/
+  401: 
+  402: int ethosu_init(struct ethosu_driver *drv,
+  403:                 void *const base_address,
+  404:                 const void *fast_memory,
+  405:                 const size_t fast_memory_size,
+  406:                 uint32_t secure_enable,
+  407:                 uint32_t privilege_enable)
+  408: {
+  409:     LOG_INFO("Initializing NPU: base_address=%p, fast_memory=%p, fast_memory_size=%zu, secure=%" PRIu32
+  410:              ", privileged=%" PRIu32,
+  411:              base_address,
+  412:              fast_memory,
+  413:              fast_memory_size,
+  414:              secure_enable,
+  415:              privilege_enable);
+  416: 
+  417:     if (!ethosu_mutex)
+  418:     {
+  419:         ethosu_mutex = ethosu_mutex_create();
+
+PRIMARY_SYMBOL_MATCH_COUNT: 23
+
+========== HARDWARE REGISTER / BASE-POINTER REFERENCES ==========
+/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:29: .base = CONFIG_FLASH_BASE_ADDRESS,
+/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:30: .limit = CONFIG_FLASH_BASE_ADDRESS + (CONFIG_FLASH_SIZE * 1024) - 1,
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:11: #define ALIF_MAC154_SHARED_BASE_ADDR (0x501DB000)
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:14: (*(volatile bool *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x00))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:16: #define ALIF_MAC154_SHARED_TX_POWER_DBM (*(volatile int8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x01))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:18: #define ALIF_MAC154_SHARED_LAST_RSSI_DBM (*(volatile int8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x02))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:20: #define ALIF_MAC154_SHARED_SHORT_ID (*(volatile uint16_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x04))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:22: #define ALIF_MAC154_SHARED_LONG_ID ((volatile uint8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x06))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:24: #define ALIF_MAC154_SHARED_PAN_ID (*(volatile uint16_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x18))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:26: #define ALIF_MAC154_SHARED_PRIO_TX (*(volatile uint8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x1a))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:28: #define ALIF_MAC154_SHARED_PRIO_RX (*(volatile uint8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x1b))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:30: #define ALIF_MAC154_SHARED_PRIO_ED (*(volatile uint8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x1c))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:32: #define ALIF_MAC154_SHARED_CCA_MODE (*(volatile uint8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x300))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:34: #define ALIF_MAC154_SHARED_CCA_THR (*(volatile int8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x304))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:37: (*(volatile uint8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x1d))
+/home/user/sdk-alif/modules/hal/alif/ieee802154/src/alif_mac154_shared.h:39: #define ALIF_MAC154_SHARED_CCA_THR_1_1 (*(volatile int8_t *)(ALIF_MAC154_SHARED_BASE_ADDR + 0x21))
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2476: \param [in]      base_address  Section base address
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2481: __STATIC_INLINE void MMU_TTSection(uint32_t *ttb, uint32_t base_address, uint32_t count, uint32_t descriptor_l1)
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2487: offset = base_address >> 20;
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2488: entry  = (base_address & 0xFFF00000) | descriptor_l1;
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2504: \param [in]      base_address  4k base address
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2511: __STATIC_INLINE void MMU_TTPage4k(uint32_t *ttb, uint32_t base_address, uint32_t count, uint32_t descriptor_l1, uint32_t *ttb_l2, uint32_t descriptor_l2 )
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2518: offset = base_address >> 20;
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2526: offset2 = (base_address & 0xff000) >> 12;
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2528: entry2 = (base_address & 0xFFFFF000) | descriptor_l2;
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2540: \param [in]      base_address  64k base address
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2547: __STATIC_INLINE void MMU_TTPage64k(uint32_t *ttb, uint32_t base_address, uint32_t count, uint32_t descriptor_l1, uint32_t *ttb_l2, uint32_t descriptor_l2 )
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2554: offset = base_address >> 20;
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2562: offset2 = (base_address & 0xff000) >> 12;
+/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core_A/Include/core_ca.h:2564: entry2 = (base_address & 0xFFFF0000) | descriptor_l2;
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:74: const uint64_t *base_addr;
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:75: const size_t *base_addr_size;
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:76: int num_base_addr;
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:90: uint8_t basep_flush_mask;
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:91: uint8_t basep_invalidate_mask;
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:235: * Default implementation uses NPU_QCONFIG and NPU_REGIONCFG_n defines.
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:255: void ethosu_set_basep_cache_mask(struct ethosu_driver *drv, uint8_t flush_mask, uint8_t invalidate_mask);
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:261: * @param base_address      NPU register base address
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:269: void *const base_address,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:329: * @param base_addr         Array of base address pointers
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:330: * @param base_addr_size    Size in bytes of each address in base_addr
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:331: * @param num_base_addr     Number of elements in base_addr array
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:339: uint64_t *const base_addr,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:340: const size_t *base_addr_size,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:341: const int num_base_addr,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:344: #define ethosu_invoke(drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr)                \
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:345: ethosu_invoke_v3(drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr, 0)
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:356: uint64_t *const base_addr,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:357: const size_t *base_addr_size,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:358: const int num_base_addr,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:394: uint64_t *const base_addr,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:395: const size_t *base_addr_size,
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:396: const int num_base_addr)
+/home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:403: int result = ethosu_invoke_v3(drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr, 0);
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:79: #define NPU_REG_REGIONCFG 0x003C
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:87: // Register subpage BASE_POINTERS
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:89: #define NPU_REG_BASEP_BASE 0x0080
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:90: #define NPU_REG_BASEP_ARRLEN 0x0008
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:91: #define BASE_POINTERS_REGISTERS_SIZE 0x0100
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3348: // qconfig_r - AXI configuration for the command stream in the range 0-3. Same encoding as for REGIONCFG
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3793: // regioncfg_r - Region memory type configuration. Bits[2*k+1:2*k] give the memory type for REGION[k]
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3794: struct regioncfg_r
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3818: CONSTEXPR regioncfg_r() : word0(0) {}
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3819: CONSTEXPR regioncfg_r(uint32_t init) : word0(init) {}
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3836: regioncfg_r copy() volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3850: CONSTEXPR regioncfg_r &set_region0(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3855: volatile regioncfg_r &set_region0(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3870: CONSTEXPR regioncfg_r &set_region1(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3875: volatile regioncfg_r &set_region1(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3890: CONSTEXPR regioncfg_r &set_region2(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3895: volatile regioncfg_r &set_region2(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3910: CONSTEXPR regioncfg_r &set_region3(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3915: volatile regioncfg_r &set_region3(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3930: CONSTEXPR regioncfg_r &set_region4(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3935: volatile regioncfg_r &set_region4(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3950: CONSTEXPR regioncfg_r &set_region5(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3955: volatile regioncfg_r &set_region5(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3970: CONSTEXPR regioncfg_r &set_region6(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3975: volatile regioncfg_r &set_region6(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3990: CONSTEXPR regioncfg_r &set_region7(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:3995: volatile regioncfg_r &set_region7(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:4535: // basep_r - The driver can use this address to relocate the command stream on region 0. If the region contains data
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:4537: struct basep_r
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:4555: CONSTEXPR basep_r() : word0(0), word1(0) {}
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:4556: CONSTEXPR basep_r(uint64_t init) :
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:4579: basep_r copy() volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:15897: STRUCT regioncfg_r REGIONCFG;   // 0x003C
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:15903: STRUCT basep_r BASEP[8]; // 0x0080
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu55_interface.h:16109: REGIONCFG  = 0;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:79: #define NPU_REG_REGIONCFG 0x003C
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:87: // Register subpage BASE_POINTERS
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:89: #define NPU_REG_BASEP_BASE 0x0080
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:90: #define NPU_REG_BASEP_ARRLEN 0x0008
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:91: #define BASE_POINTERS_REGISTERS_SIZE 0x0100
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3345: // qconfig_r - AXI configuration for the command stream in the range 0-3. Same encoding as for REGIONCFG
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3790: // regioncfg_r - Region memory type configuration. Bits[2*k+1:2*k] give the memory type for REGION[k]
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3791: struct regioncfg_r
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3815: CONSTEXPR regioncfg_r() : word0(0) {}
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3816: CONSTEXPR regioncfg_r(uint32_t init) : word0(init) {}
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3833: regioncfg_r copy() volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3847: CONSTEXPR regioncfg_r &set_region0(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3852: volatile regioncfg_r &set_region0(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3867: CONSTEXPR regioncfg_r &set_region1(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3872: volatile regioncfg_r &set_region1(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3887: CONSTEXPR regioncfg_r &set_region2(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3892: volatile regioncfg_r &set_region2(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3907: CONSTEXPR regioncfg_r &set_region3(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3912: volatile regioncfg_r &set_region3(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3927: CONSTEXPR regioncfg_r &set_region4(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3932: volatile regioncfg_r &set_region4(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3947: CONSTEXPR regioncfg_r &set_region5(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3952: volatile regioncfg_r &set_region5(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3967: CONSTEXPR regioncfg_r &set_region6(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3972: volatile regioncfg_r &set_region6(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3987: CONSTEXPR regioncfg_r &set_region7(NPU_NAMESPACE::mem_attr value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:3992: volatile regioncfg_r &set_region7(NPU_NAMESPACE::mem_attr value) volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:4532: // basep_r - The driver can use this address to relocate the command stream on region 0. If the region contains data
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:4534: struct basep_r
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:4553: CONSTEXPR basep_r() : word0(0), word1(0) {}
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:4554: CONSTEXPR basep_r(uint64_t init) :
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:4577: basep_r copy() volatile
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:16326: STRUCT regioncfg_r REGIONCFG;   // 0x003C
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:16332: STRUCT basep_r BASEP[8]; // 0x0080
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu65_interface.h:16543: REGIONCFG  = 0;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:82: #define NPU_REG_REGIONCFG 0x003C
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:98: // Register subpage BASE_POINTERS
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:100: #define NPU_REG_BASEP_BASE 0x0080
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:101: #define NPU_REG_BASEP_ARRLEN 0x0008
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:102: #define BASE_POINTERS_REGISTERS_SIZE 0x0100
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:3953: // qconfig_r - The AXI configuration for the command stream in the range 0-3. Same encoding as for REGIONCFG
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4321: // regioncfg_r - Specify which MEM_ATTR register applies to each region
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4322: struct regioncfg_r
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4345: CONSTEXPR regioncfg_r() :
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4348: CONSTEXPR regioncfg_r(uint32_t init) :
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4359: regioncfg_r copy()
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4368: CONSTEXPR regioncfg_r& set_region0(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4378: CONSTEXPR regioncfg_r& set_region1(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4388: CONSTEXPR regioncfg_r& set_region2(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4398: CONSTEXPR regioncfg_r& set_region3(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4408: CONSTEXPR regioncfg_r& set_region4(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4418: CONSTEXPR regioncfg_r& set_region5(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4428: CONSTEXPR regioncfg_r& set_region6(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4438: CONSTEXPR regioncfg_r& set_region7(uint32_t value)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4941: // basep_r - AXI base address of the respective region number 0 - 7
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4942: struct basep_r
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4960: CONSTEXPR basep_r() :
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4964: CONSTEXPR basep_r(uint64_t init) :
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:4976: basep_r copy()
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:13482: STRUCT regioncfg_r REGIONCFG; // 0x003C
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:13492: STRUCT basep_r BASEP[8]; // 0x0080
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu85_interface.h:13692: REGIONCFG = 0;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:24: #ifndef NPU_QCONFIG
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:25: #define NPU_QCONFIG 2
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:28: #ifndef NPU_REGIONCFG_0
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:29: #define NPU_REGIONCFG_0 3
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:32: #ifndef NPU_REGIONCFG_1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:33: #define NPU_REGIONCFG_1 0
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:36: #ifndef NPU_REGIONCFG_2
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:37: #define NPU_REGIONCFG_2 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:40: #ifndef NPU_REGIONCFG_3
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:41: #define NPU_REGIONCFG_3 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:44: #ifndef NPU_REGIONCFG_4
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:45: #define NPU_REGIONCFG_4 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:48: #ifndef NPU_REGIONCFG_5
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:49: #define NPU_REGIONCFG_5 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:52: #ifndef NPU_REGIONCFG_6
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:53: #define NPU_REGIONCFG_6 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:56: #ifndef NPU_REGIONCFG_7
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u55.h:57: #define NPU_REGIONCFG_7 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:24: #ifndef NPU_QCONFIG
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:25: #define NPU_QCONFIG 2
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:28: #ifndef NPU_REGIONCFG_0
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:29: #define NPU_REGIONCFG_0 3
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:32: #ifndef NPU_REGIONCFG_1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:33: #define NPU_REGIONCFG_1 2
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:36: #ifndef NPU_REGIONCFG_2
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:37: #define NPU_REGIONCFG_2 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:40: #ifndef NPU_REGIONCFG_3
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:41: #define NPU_REGIONCFG_3 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:44: #ifndef NPU_REGIONCFG_4
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:45: #define NPU_REGIONCFG_4 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:48: #ifndef NPU_REGIONCFG_5
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:49: #define NPU_REGIONCFG_5 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:52: #ifndef NPU_REGIONCFG_6
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:53: #define NPU_REGIONCFG_6 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:56: #ifndef NPU_REGIONCFG_7
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u65.h:57: #define NPU_REGIONCFG_7 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:48: #ifndef NPU_QCONFIG
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:49: #define NPU_QCONFIG 2
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:53: #ifndef NPU_REGIONCFG_0
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:54: #define NPU_REGIONCFG_0 3
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:57: #ifndef NPU_REGIONCFG_1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:58: #define NPU_REGIONCFG_1 0
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:61: #ifndef NPU_REGIONCFG_2
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:62: #define NPU_REGIONCFG_2 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:65: #ifndef NPU_REGIONCFG_3
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:66: #define NPU_REGIONCFG_3 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:69: #ifndef NPU_REGIONCFG_4
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:70: #define NPU_REGIONCFG_4 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:73: #ifndef NPU_REGIONCFG_5
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:74: #define NPU_REGIONCFG_5 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:77: #ifndef NPU_REGIONCFG_6
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:78: #define NPU_REGIONCFG_6 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:81: #ifndef NPU_REGIONCFG_7
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_config_u85.h:82: #define NPU_REGIONCFG_7 1
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device.h:40: bool ethosu_dev_init(struct ethosu_device *dev, void *base_address, uint32_t secure_enable, uint32_t privilege_enable);
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device.h:51: * \param[in] base_addr        Pointer to array of base addresses
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device.h:56: * \param[in] num_base_addr    Number of base addresses.
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device.h:61: const uint64_t *base_addr,
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device.h:62: int num_base_addr);
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:48: #define BASEP_OFFSET 4
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:77: return NPU_QCONFIG;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:80: return NPU_REGIONCFG_0;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:82: return NPU_REGIONCFG_1;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:84: return NPU_REGIONCFG_2;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:86: return NPU_REGIONCFG_3;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:88: return NPU_REGIONCFG_4;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:90: return NPU_REGIONCFG_5;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:92: return NPU_REGIONCFG_6;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:94: return NPU_REGIONCFG_7;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:98: bool ethosu_dev_init(struct ethosu_device *dev, void *base_address, uint32_t secure_enable, uint32_t privilege_enable)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:100: dev->reg        = (volatile struct NPU_REG *)base_address;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:161: const uint64_t *base_addr,
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:162: int num_base_addr)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:164: assert(num_base_addr <= NPU_REG_BASEP_ARRLEN);
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:167: struct regioncfg_r rcfg = {0};
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:179: for (int i = 0; i < num_base_addr; i++)
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:181: uint64_t addr = ethosu_address_remap(base_addr[i], i);
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u55_u65.c:191: dev->reg->REGIONCFG.word = rcfg.word;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:41: #define BASEP_OFFSET 4
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:67: return NPU_QCONFIG;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:70: return NPU_REGIONCFG_0;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:72: return NPU_REGIONCFG_1;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:74: return NPU_REGIONCFG_2;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:76: return NPU_REGIONCFG_3;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:78: return NPU_REGIONCFG_4;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:80: return NPU_REGIONCFG_5;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:82: return NPU_REGIONCFG_6;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:84: return NPU_REGIONCFG_7;
+/home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:88: bool ethosu_dev_init(struct ethosu_device *dev, void *base_address, uint32_t secure_enable, uint32_t privilege_enable)
+REGISTER_REFERENCE_OUTPUT_LIMIT_REACHED
+REGISTER_REFERENCE_COUNT_PRINTED: 240
+
+AUDIT_READ_ONLY=YES
+SDK_SOURCE_MODIFIED=NO
+MODEL_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+OSPI1_MODIFIED=NO
+PYTHON_EXIT_CODE=0
+AUDIT_LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_device_base_register_audit_20261130_105333.log
