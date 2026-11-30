@@ -1,0 +1,1781 @@
+TCN_V6_CACHE_LINKAGE_AND_ORDER_AUDIT
+DATE: 2026-11-30T22:52:59+08:00
+SDK: /home/user/sdk-alif
+BUILD: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cache_linkage_order_audit_20261130_225259.log
+========== EXISTING BUILD ARTIFACTS ==========
+ARTIFACT: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf
+BYTES: 29123356
+SHA256: f5e668d0bfd47b47eb97dc0a39aca845bdca22e269c9be6856e29c1b8b589f82
+ARTIFACT: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.bin
+BYTES: 256824
+SHA256: b43162b08628c68a52a805d6ad91877396a8746139264a1a0b7bf31759393ba4
+MAP_FILE_COUNT: 3
+MAP_FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.map BYTES: 2515960
+MAP_FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr_final.map BYTES: 2515960
+MAP_FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr_pre0.map BYTES: 2516806
+
+========== BUILD CACHE CONFIGURATION ==========
+CONFIG_CACHE_MANAGEMENT=y
+CONFIG_DCACHE=y
+CONFIG_CACHE=y
+CONFIG_DCACHE_LINE_SIZE=32
+CONFIG_ICACHE_LINE_SIZE=32
+CONFIG_SOC_FAMILY_ENSEMBLE=y
+CONFIG_CPU_CORTEX_M55=y
+CONFIG_ICACHE=y
+# CONFIG_DCACHE_LINE_SIZE_DETECT is not set
+# CONFIG_ICACHE_LINE_SIZE_DETECT is not set
+# CONFIG_CACHE_LOG_LEVEL_OFF is not set
+# CONFIG_CACHE_LOG_LEVEL_ERR is not set
+# CONFIG_CACHE_LOG_LEVEL_WRN is not set
+# CONFIG_CACHE_LOG_LEVEL_INF is not set
+# CONFIG_CACHE_LOG_LEVEL_DBG is not set
+CONFIG_CACHE_LOG_LEVEL_DEFAULT=y
+CONFIG_CACHE_LOG_LEVEL=3
+# CONFIG_CACHE_NRF_PATCH_LINEADDR is not set
+
+========== PROTECTED SOURCE FILES ==========
+SOURCE: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c
+SHA256: 227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+SOURCE: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c
+SHA256: f47577a6c6b1276d54b1f427ed134d79a96390e20a0d33074c17b93fdccd45a7
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+SHA256: 51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+
+========== DRIVER FLUSH PATH ==========
+--- lines 338-380 ---
+  338:     // DEPRECATION WARNING:
+  339:     // It is advised against letting the driver handle flushing/cleaning of the cache, as this will
+  340:     // be done for every invokation. It is up to the application code to ensure cache coherency
+  341:     // before invoking an inference.
+  342:     //
+  343:     // The cache flush call below will flush/clean every base pointer marked in the flush mask.
+  344:     // Typically only the scratch tensor contains RW data shared between the CPU and NPU, and needs
+  345:     // to be flushed/cleaned before invoking an inference.
+  346:     //
+  347:     // It is recommended to not implement/override the default empty ethosu_flush_dcache() weak
+  348:     // function.
+  349:     //
+  350:     // NOTE: It is required that any base pointer marked for cache flush/clean is aligned to the
+  351:     // cache line size.
+  352: 
+  353:     // Flush/clean the cache for base pointers marked in the mask
+  354:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  355:     {
+  356:         if (drv->basep_flush_mask & (1 << i))
+  357:         {
+  358:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  359:         }
+  360:     }
+  361: 
+  362:     // Request power gating disabled during inference run
+  363:     if (ethosu_request_power(drv))
+  364:     {
+  365:         LOG_ERR("Failed to request power");
+  366:         return -1;
+  367:     }
+  368: 
+  369:     drv->job.state = ETHOSU_JOB_RUNNING;
+  370: 
+  371:     // Inference begin callback
+  372:     ethosu_inference_begin(drv, drv->job.user_arg);
+  373: 
+  374:     // Execute the command stream
+  375:     ethosu_dev_run_command_stream(&drv->dev, cmd_stream, cms_bytes, drv->job.base_addr, drv->job.num_base_addr);
+  376: 
+  377:     return 0;
+  378: }
+  379: 
+  380: /******************************************************************************
+--- lines 440-452 ---
+  440:     }
+  441: 
+  442:     drv->fast_memory           = (uintptr_t)fast_memory;
+  443:     drv->fast_memory_size      = fast_memory_size;
+  444:     drv->power_request_counter = 0;
+  445: 
+  446:     // Set default cache flush/clean and invalidate base pointer masks to invalidate the scratch
+  447:     // base pointer where Vela for TFLM is placing the scratch buffer (tensor arena)
+  448:     ethosu_set_basep_cache_mask(drv, (1 << SCRATCH_BASE_ADDR_INDEX), (1 << SCRATCH_BASE_ADDR_INDEX));
+  449: 
+  450:     // Initialize the device and set requested security state and privilege mode
+  451:     if (!ethosu_dev_init(&drv->dev, base_address, secure_enable, privilege_enable))
+  452:     {
+
+========== DRIVER WAIT PATH ==========
+  535: {
+  536:     assert(hw != NULL);
+  537:     ethosu_dev_get_hw_info(&drv->dev, hw);
+  538: }
+  539: 
+  540: int ethosu_wait(struct ethosu_driver *drv, bool block)
+  541: {
+  542:     int ret = 0;
+  543: 
+  544:     switch (drv->job.state)
+  545:     {
+  546:     case ETHOSU_JOB_IDLE:
+  547:         LOG_ERR("Inference job not running...");
+  548:         ret = -2;
+  549:         break;
+  550:     case ETHOSU_JOB_RUNNING:
+  551:         if (!block)
+  552:         {
+  553:             // Inference still running, do not block
+  554:             ret = 1;
+  555:             break;
+  556:         }
+  557:         // fall through
+  558:     case ETHOSU_JOB_DONE:
+  559:         // Invalidate cache for base pointers marked to be invalidated, typically the
+  560:         // scratch tensor base pointer containing the tensor arena.
+  561:         // NOTE: Requires the base pointers to be cache line size aligned.
+  562:         for (int i = 0; i < drv->job.num_base_addr; i++)
+  563:         {
+  564:             if (drv->basep_invalidate_mask & (1 << i))
+  565:             {
+  566:                 ethosu_invalidate_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  567:             }
+  568:         }
+  569: 
+  570:         // Wait for interrupt in blocking mode. In non-blocking mode
+  571:         // the interrupt has already triggered
+  572:         ret = ethosu_semaphore_take(drv->semaphore, ETHOSU_SEMAPHORE_WAIT_INFERENCE);
+  573:         if (ret < 0)
+  574:         {
+  575:             drv->job.result = ETHOSU_JOB_RESULT_TIMEOUT;
+  576: 
+  577:             // There's a race where the NPU interrupt can have fired between semaphore
+  578:             // timing out and setting the result above (checked in interrupt handler).
+  579:             // By checking if the job state has been changed (only set to DONE by interrupt
+  580:             // handler), we know if the interrupt handler has run, if so decrement the
+  581:             // semaphore count by one (given in interrupt handler).
+  582:             if (drv->job.state == ETHOSU_JOB_DONE)
+  583:             {
+  584:                 drv->job.result = ETHOSU_JOB_RESULT_TIMEOUT; // Reset back to timeout
+  585:                 ethosu_semaphore_take(drv->semaphore, ETHOSU_SEMAPHORE_WAIT_INFERENCE);
+  586:             }
+  587:         }
+  588: 
+  589:         // Inference done callback - always called even in case of timeout
+  590:         ethosu_inference_end(drv, drv->job.user_arg);
+  591: 
+  592:         // Release power gating disabled requirement
+  593:         ethosu_release_power(drv);
+  594: 
+  595:         // Check NPU and interrupt status
+  596:         if (drv->job.result)
+  597:         {
+  598:             if (drv->job.result == ETHOSU_JOB_RESULT_ERROR)
+  599:             {
+  600:                 LOG_ERR("NPU error(s) occured during inference.");
+  601:                 ethosu_dev_print_err_status(&drv->dev);
+  602:             }
+  603:             else
+  604:             {
+  605:                 LOG_ERR("NPU inference timed out.");
+  606:             }
+  607: 
+  608:             // Reset the NPU
+  609:             (void)ethosu_soft_reset(drv);
+  610: 
+  611:             ret = -1;
+  612:         }
+  613:         else
+  614:         {
+  615:             LOG_DEBUG("Inference finished successfully...");
+  616:             ret = 0;
+  617:         }
+  618: 
+  619:         // Reset internal job (state resets to IDLE)
+  620:         ethosu_reset_job(drv);
+  621:         break;
+  622: 
+  623:     default:
+  624:         LOG_ERR("Unexpected job state");
+  625:         ethosu_reset_job(drv);
+
+========== DRIVER INVOKE PATH ==========
+  634: int ethosu_invoke_async(struct ethosu_driver *drv,
+  635:                         const void *custom_data_ptr,
+  636:                         const int custom_data_size,
+  637:                         uint64_t *const base_addr,
+  638:                         const size_t *base_addr_size,
+  639:                         const int num_base_addr,
+  640:                         void *user_arg)
+  641: {
+  642:     assert(custom_data_ptr != NULL);
+  643:     assert(base_addr != NULL);
+  644:     assert(base_addr_size != NULL);
+  645: 
+  646:     const struct cop_data_s *data_ptr = custom_data_ptr;
+  647:     const struct cop_data_s *data_end = (struct cop_data_s *)((ptrdiff_t)custom_data_ptr + custom_data_size);
+  648: 
+  649:     // Make sure an inference is not already running
+  650:     if (drv->job.state != ETHOSU_JOB_IDLE)
+  651:     {
+  652:         LOG_ERR("Inference already running, or waiting to be cleared...");
+  653:         return -1;
+  654:     }
+  655: 
+  656:     drv->job.state            = ETHOSU_JOB_IDLE;
+  657:     drv->job.custom_data_ptr  = custom_data_ptr;
+  658:     drv->job.custom_data_size = custom_data_size;
+  659:     drv->job.base_addr        = base_addr;
+  660:     drv->job.base_addr_size   = base_addr_size;
+  661:     drv->job.num_base_addr    = num_base_addr;
+  662:     drv->job.user_arg         = user_arg;
+  663: 
+  664:     // First word in custom_data_ptr should contain "Custom Operator Payload 1"
+  665:     if (data_ptr->word != ETHOSU_FOURCC)
+  666:     {
+  667:         LOG_ERR("Custom Operator Payload: %" PRIu32 " is not correct, expected %x", data_ptr->word, ETHOSU_FOURCC);
+  668:         goto err;
+  669:     }
+  670: 
+  671:     // Custom data length must be a multiple of 32 bits
+  672:     if ((custom_data_size % BYTES_IN_32_BITS) != 0)
+  673:     {
+  674:         LOG_ERR("custom_data_size=0x%x not a multiple of 4", (unsigned)custom_data_size);
+  675:         goto err;
+  676:     }
+  677: 
+  678:     data_ptr++;
+  679: 
+  680:     // Adjust base address to fast memory area
+  681:     if (drv->fast_memory != 0 && num_base_addr > FAST_MEMORY_BASE_ADDR_INDEX)
+  682:     {
+  683:         if (base_addr_size[FAST_MEMORY_BASE_ADDR_INDEX] > drv->fast_memory_size)
+  684:         {
+  685:             LOG_ERR("Fast memory area too small. fast_memory_size=%zu, base_addr_size=%zu",
+  686:                     drv->fast_memory_size,
+  687:                     base_addr_size[FAST_MEMORY_BASE_ADDR_INDEX]);
+  688:             goto err;
+  689:         }
+  690: 
+  691:         base_addr[FAST_MEMORY_BASE_ADDR_INDEX] = drv->fast_memory;
+  692:     }
+  693: 
+  694:     // Parse Custom Operator Payload data
+  695:     while (data_ptr < data_end)
+  696:     {
+  697:         switch (data_ptr->driver_action_command)
+  698:         {
+  699:         case OPTIMIZER_CONFIG:
+  700:             LOG_DEBUG("OPTIMIZER_CONFIG");
+  701:             struct opt_cfg_s const *opt_cfg_p = (const struct opt_cfg_s *)data_ptr;
+  702: 
+  703:             if (handle_optimizer_config(drv, opt_cfg_p) < 0)
+  704:             {
+  705:                 goto err;
+  706:             }
+  707:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD + OPTIMIZER_CONFIG_LENGTH_32_BIT_WORD;
+  708:             break;
+  709:         case COMMAND_STREAM:
+  710:             // Vela only supports putting one COMMAND_STREAM per op
+  711:             LOG_DEBUG("COMMAND_STREAM");
+  712:             const uint8_t *command_stream = (const uint8_t *)(data_ptr + 1);
+  713:             int cms_length                = (data_ptr->reserved << 16) | data_ptr->length;
+  714: 
+  715:             if (handle_command_stream(drv, command_stream, cms_length) < 0)
+  716:             {
+  717:                 goto err;
+  718:             }
+  719:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD + cms_length;
+  720:             break;
+  721:         case NOP:
+  722:             LOG_DEBUG("NOP");
+  723:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD;
+  724:             break;
+  725:         default:
+  726:             LOG_ERR("UNSUPPORTED driver_action_command: %u", data_ptr->driver_action_command);
+  727:             goto err;
+  728:             break;
+  729:         }
+  730:     }
+  731: 
+  732:     return 0;
+  733: err:
+  734:     LOG_ERR("Failed to invoke inference.");
+  735:     ethosu_reset_job(drv);
+  736:     return -1;
+  737: }
+  738: 
+
+--- FILE: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c ---
+SHA256: f47577a6c6b1276d54b1f427ed134d79a96390e20a0d33074c17b93fdccd45a7
+LINE_COUNT: 118
+    1: /* SPDX-License-Identifier: Apache-2.0
+    2:  *
+    3:  * Copyright (C) 2024 Alif Semiconductor.
+    4:  */
+    5: 
+    6: #include <stdint.h>
+    7: #include <soc_memory_map.h>
+    8: #include <cmsis_core.h>
+    9: 
+   10: #define GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE (128 * 1024)
+   11: 
+   12: typedef struct address_range {
+   13: 	uintptr_t base;
+   14: 	uintptr_t limit;
+   15: } address_range_t;
+   16: 
+   17: static const address_range_t no_need_to_invalidate_or_flush_areas[] = {
+   18: 	/* TCM is never cached */
+   19: 	{
+   20: 		.base = DT_REG_ADDR(DT_NODELABEL(itcm)),
+   21: 		.limit = DT_REG_ADDR(DT_NODELABEL(itcm)) + DT_REG_SIZE(DT_NODELABEL(itcm)) - 1,
+   22: 	},
+   23: 	{
+   24: 		.base = DT_REG_ADDR(DT_NODELABEL(dtcm)),
+   25: 		.limit = DT_REG_ADDR(DT_NODELABEL(dtcm)) + DT_REG_SIZE(DT_NODELABEL(dtcm)) - 1,
+   26: 	},
+   27: 	/* MRAM should never change while running */
+   28: 	{
+   29: 		.base = CONFIG_FLASH_BASE_ADDRESS,
+   30: 		.limit = CONFIG_FLASH_BASE_ADDRESS + (CONFIG_FLASH_SIZE * 1024) - 1,
+   31: 	}};
+   32: 
+   33: 
+   34: static bool area_needs_invalidate_or_flush(const void *p, size_t bytes)
+   35: {
+   36: 	if (bytes == 0) {
+   37: 		return false;
+   38: 	}
+   39: 
+   40: 	uintptr_t base = (uintptr_t)p;
+   41: 	uintptr_t limit = base + bytes - 1;
+   42: 	size_t nn_flush_size = ARRAY_SIZE(no_need_to_invalidate_or_flush_areas);
+   43: 
+   44: 	for (size_t i = 0; i < nn_flush_size; i++) {
+   45: 		if (base >= no_need_to_invalidate_or_flush_areas[i].base &&
+   46: 		    limit <= no_need_to_invalidate_or_flush_areas[i].limit) {
+   47: 			return false;
+   48: 		}
+   49: 	}
+   50: 
+   51: 	return true;
+   52: }
+   53: 
+   54: bool __attribute__((weak)) ethosu_area_needs_invalidate_dcache(const void *p, size_t bytes)
+   55: {
+   56: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   57: 	if (!p) {
+   58: 		return true;
+   59: 	}
+   60: 
+   61: 	return area_needs_invalidate_or_flush(p, bytes);
+   62: }
+   63: 
+   64: bool __attribute__((weak)) ethosu_area_needs_flush_dcache(const void *p, size_t bytes)
+   65: {
+   66: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   67: 	if (!p) {
+   68: 		return true;
+   69: 	}
+   70: 
+   71: 	return area_needs_invalidate_or_flush(p, bytes);
+   72: }
+   73: 
+   74: uint64_t ethosu_address_remap(uint64_t address, int index)
+   75: {
+   76: 	(void)index;
+   77: 
+   78: 	/* Double cast to avoid build warning about pointer/integer size mismatch */
+   79: 	return local_to_global((void *) (uint32_t) address);
+   80: }
+   81: 
+   82: void ethosu_flush_dcache(uint32_t *p, size_t bytes)
+   83: {
+   84: 	if (p && ethosu_area_needs_flush_dcache(p, bytes)) {
+   85: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+   86: 			/*
+   87: 			 * For small ranges, do what we were told, but if excessively big,
+   88: 			 * faster to do a full cache operation
+   89: 			 */
+   90: 			SCB_CleanDCache_by_Addr(p, bytes);
+   91: 		} else {
+   92: 			SCB_CleanDCache();
+   93: 		}
+   94: 	} else {
+   95: 		__DSB();
+   96: 	}
+   97: }
+   98: 
+   99: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  100: {
+  101: 	if (p && ethosu_area_needs_invalidate_dcache(p, bytes)) {
+  102: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+  103: 			/*
+  104: 			 * For small ranges, do what we were told, but if excessively big,
+  105: 			 * faster to do a full cache operation
+  106: 			 */
+  107: 			SCB_InvalidateDCache_by_Addr(p, bytes);
+  108: 		} else {
+  109: 			/*
+  110: 			 * Not safe to globally invalidate without cleaning
+  111: 			 * unless we know there are no write-back areas in the system
+  112: 			 */
+  113: 			SCB_CleanInvalidateDCache();
+  114: 		}
+  115: 	} else {
+  116: 		__DSB();
+  117: 	}
+  118: }
+
+========== SDK CACHE FUNCTION OCCURRENCES ==========
+
+MATCH sys_cache_data_flush_range: /home/user/sdk-alif/modules/hal/alif/se_services/zephyr/src/se_service.c:427
+  424: 
+  425: 	global_address = local_to_global(ptr);
+  426: 	__asm__ volatile("dmb 0xF" ::: "memory");
+  427: 	sys_cache_data_flush_range(ptr, size);
+  428: 
+  429: 	if (k_can_yield() && !force_poll) {
+  430: 		int wait = 0;
+  431: 
+
+MATCH sys_cache_data_invd_range: /home/user/sdk-alif/modules/hal/alif/se_services/zephyr/src/se_service.c:499
+  496: 		}
+  497: 	}
+  498: 
+  499: 	sys_cache_data_invd_range(ptr, size);
+  500: 	return 0;
+  501: }
+  502: 
+  503: static int send_msg_to_se(uint32_t *ptr, uint32_t size, uint32_t timeout)
+
+MATCH ethosu_area_needs_invalidate_dcache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:54
+   51: 	return true;
+   52: }
+   53: 
+   54: bool __attribute__((weak)) ethosu_area_needs_invalidate_dcache(const void *p, size_t bytes)
+   55: {
+   56: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   57: 	if (!p) {
+   58: 		return true;
+
+MATCH ethosu_area_needs_flush_dcache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:64
+   61: 	return area_needs_invalidate_or_flush(p, bytes);
+   62: }
+   63: 
+   64: bool __attribute__((weak)) ethosu_area_needs_flush_dcache(const void *p, size_t bytes)
+   65: {
+   66: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   67: 	if (!p) {
+   68: 		return true;
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:74
+   71: 	return area_needs_invalidate_or_flush(p, bytes);
+   72: }
+   73: 
+   74: uint64_t ethosu_address_remap(uint64_t address, int index)
+   75: {
+   76: 	(void)index;
+   77: 
+   78: 	/* Double cast to avoid build warning about pointer/integer size mismatch */
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:82
+   79: 	return local_to_global((void *) (uint32_t) address);
+   80: }
+   81: 
+   82: void ethosu_flush_dcache(uint32_t *p, size_t bytes)
+   83: {
+   84: 	if (p && ethosu_area_needs_flush_dcache(p, bytes)) {
+   85: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+   86: 			/*
+
+MATCH ethosu_area_needs_flush_dcache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:84
+   81: 
+   82: void ethosu_flush_dcache(uint32_t *p, size_t bytes)
+   83: {
+   84: 	if (p && ethosu_area_needs_flush_dcache(p, bytes)) {
+   85: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+   86: 			/*
+   87: 			 * For small ranges, do what we were told, but if excessively big,
+   88: 			 * faster to do a full cache operation
+
+MATCH SCB_CleanDCache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:92
+   89: 			 */
+   90: 			SCB_CleanDCache_by_Addr(p, bytes);
+   91: 		} else {
+   92: 			SCB_CleanDCache();
+   93: 		}
+   94: 	} else {
+   95: 		__DSB();
+   96: 	}
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:99
+   96: 	}
+   97: }
+   98: 
+   99: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  100: {
+  101: 	if (p && ethosu_area_needs_invalidate_dcache(p, bytes)) {
+  102: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+  103: 			/*
+
+MATCH ethosu_area_needs_invalidate_dcache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:101
+   98: 
+   99: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  100: {
+  101: 	if (p && ethosu_area_needs_invalidate_dcache(p, bytes)) {
+  102: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+  103: 			/*
+  104: 			 * For small ranges, do what we were told, but if excessively big,
+  105: 			 * faster to do a full cache operation
+
+MATCH SCB_CleanInvalidateDCache: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:113
+  110: 			 * Not safe to globally invalidate without cleaning
+  111: 			 * unless we know there are no write-back areas in the system
+  112: 			 */
+  113: 			SCB_CleanInvalidateDCache();
+  114: 		}
+  115: 	} else {
+  116: 		__DSB();
+  117: 	}
+
+MATCH sys_cache_data_flush_range: /home/user/sdk-alif/modules/hal/alif/common/src/mram_rw.c:44
+   41: 	}
+   42: 	__asm__ volatile("dmb 0xF" ::: "memory");
+   43: #if defined(CONFIG_CACHE_MANAGEMENT)
+   44: 	sys_cache_data_flush_range(dst, MRAM_UNIT_SECTOR_SIZE);
+   45: #endif
+   46: 	__enable_irq();
+   47: 	return 0;
+   48: }
+
+MATCH sys_cache_data_flush_range: /home/user/sdk-alif/modules/hal/alif/common/src/mram_rw.c:69
+   66: 	((volatile uint64_t *)dst)[1] = 0x0;
+   67: 	__asm__ volatile("dmb 0xF" ::: "memory");
+   68: #if defined(CONFIG_CACHE_MANAGEMENT)
+   69: 	sys_cache_data_flush_range(dst, MRAM_UNIT_SECTOR_SIZE);
+   70: #endif
+   71: 	__enable_irq();
+   72: 	return 0;
+   73: }
+
+MATCH SCB_InvalidateDCache: /home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include/cachel1_armv7.h:219
+  216:   \brief   Invalidate D-Cache
+  217:   \details Invalidates D-Cache
+  218:   */
+  219: __STATIC_FORCEINLINE void SCB_InvalidateDCache (void)
+  220: {
+  221:   #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+  222:     uint32_t ccsidr;
+  223:     uint32_t sets;
+
+MATCH SCB_CleanDCache: /home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include/cachel1_armv7.h:254
+  251:   \brief   Clean D-Cache
+  252:   \details Cleans D-Cache
+  253:   */
+  254: __STATIC_FORCEINLINE void SCB_CleanDCache (void)
+  255: {
+  256:   #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+  257:     uint32_t ccsidr;
+  258:     uint32_t sets;
+
+MATCH SCB_CleanInvalidateDCache: /home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include/cachel1_armv7.h:289
+  286:   \brief   Clean & Invalidate D-Cache
+  287:   \details Cleans and Invalidates D-Cache
+  288:   */
+  289: __STATIC_FORCEINLINE void SCB_CleanInvalidateDCache (void)
+  290: {
+  291:   #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+  292:     uint32_t ccsidr;
+  293:     uint32_t sets;
+
+MATCH SCB_InvalidateDCache: /home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include/core_starmc1.h:3240
+ 3237:   \brief   Invalidate D-Cache
+ 3238:   \details Invalidates D-Cache
+ 3239:   */
+ 3240: __STATIC_FORCEINLINE void SCB_InvalidateDCache (void)
+ 3241: {
+ 3242:   #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+ 3243:     uint32_t ccsidr;
+ 3244:     uint32_t sets;
+
+MATCH SCB_CleanDCache: /home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include/core_starmc1.h:3275
+ 3272:   \brief   Clean D-Cache
+ 3273:   \details Cleans D-Cache
+ 3274:   */
+ 3275: __STATIC_FORCEINLINE void SCB_CleanDCache (void)
+ 3276: {
+ 3277:   #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+ 3278:     uint32_t ccsidr;
+ 3279:     uint32_t sets;
+
+MATCH SCB_CleanInvalidateDCache: /home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include/core_starmc1.h:3310
+ 3307:   \brief   Clean & Invalidate D-Cache
+ 3308:   \details Cleans and Invalidates D-Cache
+ 3309:   */
+ 3310: __STATIC_FORCEINLINE void SCB_CleanInvalidateDCache (void)
+ 3311: {
+ 3312:   #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+ 3313:     uint32_t ccsidr;
+ 3314:     uint32_t sets;
+
+MATCH SCB_CleanDCache: /home/user/sdk-alif/modules/hal/infineon/mtb-template-pse8xxgp/files/COMPONENT_CM55/COMPONENT_NON_SECURE_DEVICE/ns_start_pse84.c:94
+   91: 
+   92: void cy_cache_update(void)
+   93: {
+   94:     SCB_CleanDCache();
+   95:     SCB_InvalidateICache();
+   96: }
+   97: 
+   98: void Cy_RuntimeInit(void)
+
+MATCH SCB_CleanDCache: /home/user/sdk-alif/modules/hal/infineon/mtb-template-cat1/files/templates/cat1c/COMPONENT_MTB/COMPONENT_CM7/startup_cm7.c:311
+  308: #ifdef ENABLE_CM7_DATA_CACHE
+  309: static void cy_cache_update(void)
+  310: {
+  311:     SCB_CleanDCache();
+  312:     SCB_InvalidateICache();
+  313: }
+  314: #endif /* ENABLE_CM7_DATA_CACHE */
+  315: 
+
+MATCH SCB_InvalidateDCache: /home/user/sdk-alif/modules/hal/infineon/mtb-template-cat1/files/templates/cat1c/COMPONENT_MTB/COMPONENT_CM7/startup_cm7.c:456
+  453: #else
+  454:     // Ensure that the undefined valid bits in the cache RAM are set to invalid if cache is disabled, because the application
+  455:     // may call further cache maintenance functions (e.g. SCB_CleanInvalidateDCache) independent of the "cache enabled" state.
+  456:     SCB_InvalidateDCache();
+  457: #endif /* ENABLE_CM7_DATA_CACHE */
+  458: 
+  459:     SystemInit();
+  460: 
+
+MATCH SCB_CleanInvalidateDCache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_GFXSS/vsi/gcnano/VGLite/vg_lite.c:3052
+ 3049: static vg_lite_error_t flush_target(void)
+ 3050: {
+ 3051:     #if (((CY_CPU_CORTEX_M7) && defined (ENABLE_CM7_DATA_CACHE)) || CY_CPU_CORTEX_M55)
+ 3052:     SCB_CleanInvalidateDCache();
+ 3053:     #endif
+ 3054:     vg_lite_error_t error = VG_LITE_SUCCESS;
+ 3055:     vg_lite_context_t *context = GET_CONTEXT();
+ 3056: 
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h:127
+  124:  * @param p         16 byte aligned address
+  125:  * @param bytes     Size of memory block in bytes
+  126:  */
+  127: void ethosu_flush_dcache(uint32_t *p, size_t bytes);
+  128: 
+  129: /**
+  130:  * Invalidate the data cache by address and size. Passing NULL as p argument
+  131:  * expects the whole cache to be invalidated.
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h:138
+  135:  * @param p         16 byte aligned address
+  136:  * @param bytes     Size in bytes
+  137:  */
+  138: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes);
+  139: 
+  140: /**
+  141:  * Minimal mutex implementation for baremetal applications. See
+  142:  * ethosu_driver.c.
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h:209
+  206:  * @param drv       Pointer to driver handle
+  207:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  208:  */
+  209: void ethosu_inference_begin(struct ethosu_driver *drv, void *user_arg);
+  210: 
+  211: /**
+  212:  * Callback invoked just after the inference has completed.
+  213:  *
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h:217
+  214:  * @param drv       Pointer to driver handle
+  215:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  216:  */
+  217: void ethosu_inference_end(struct ethosu_driver *drv, void *user_arg);
+  218: 
+  219: /**
+  220:  * Remapping command stream and base pointer addresses.
+  221:  *
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h:227
+  224:  *
+  225:  * @return Remapped address
+  226:  */
+  227: uint64_t ethosu_address_remap(uint64_t address, int index);
+  228: 
+  229: /******************************************************************************
+  230:  * Prototypes
+  231:  ******************************************************************************/
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h:309
+  306:  * @param base_addr_size    Size in bytes of each address in base_addr
+  307:  * @param num_base_addr     Number of elements in base_addr array
+  308:  * @param user_arg          User argument, will be passed to
+  309:  *                          ethosu_inference_begin() and ethosu_inference_end()
+  310:  * @return 0 on success, else negative error code
+  311:  */
+  312: int ethosu_invoke_v3(struct ethosu_driver *drv,
+  313:                      const void *custom_data_ptr,
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/include/ethosu_driver.h:309
+  306:  * @param base_addr_size    Size in bytes of each address in base_addr
+  307:  * @param num_base_addr     Number of elements in base_addr array
+  308:  * @param user_arg          User argument, will be passed to
+  309:  *                          ethosu_inference_begin() and ethosu_inference_end()
+  310:  * @return 0 on success, else negative error code
+  311:  */
+  312: int ethosu_invoke_v3(struct ethosu_driver *drv,
+  313:                      const void *custom_data_ptr,
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u85.c:53
+   50:  * Functions
+   51:  ******************************************************************************/
+   52: 
+   53: uint64_t __attribute__((weak)) ethosu_address_remap(uint64_t address, int index)
+   54: {
+   55:     (void)(index);
+   56:     return address;
+   57: }
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u85.c:148
+  145:     assert(num_base_addr <= NPU_REG_BASEP_ARRLEN);
+  146: 
+  147:     struct cmd_r cmd;
+  148:     uint64_t qbase = ethosu_address_remap((uintptr_t)cmd_stream_ptr, -1);
+  149:     assert(qbase <= ADDRESS_MASK);
+  150:     LOG_DEBUG("QBASE=0x%016llx, QSIZE=%" PRIu32 ", cmd_stream_ptr=%p", qbase, cms_length, cmd_stream_ptr);
+  151: 
+  152:     dev->reg->QBASE.word[0] = qbase & 0xffffffff;
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u85.c:158
+  155: 
+  156:     for (int i = 0; i < num_base_addr; i++)
+  157:     {
+  158:         uint64_t addr = ethosu_address_remap(base_addr[i], i);
+  159:         assert(addr <= ADDRESS_MASK);
+  160:         LOG_DEBUG("BASEP%d=0x%016llx", i, addr);
+  161:         dev->reg->BASEP[i].word[0] = addr & 0xffffffff;
+  162:         dev->reg->BASEP[i].word[1] = addr >> 32;
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u55_u65.c:64
+   61:  * Functions
+   62:  ******************************************************************************/
+   63: 
+   64: uint64_t __attribute__((weak)) ethosu_address_remap(uint64_t address, int index)
+   65: {
+   66:     (void)(index);
+   67:     return address;
+   68: }
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u55_u65.c:168
+  165:     assert(num_base_addr <= NPU_REG_BASEP_ARRLEN);
+  166: 
+  167:     struct cmd_r cmd;
+  168:     uint64_t qbase = ethosu_address_remap((uintptr_t)cmd_stream_ptr, -1);
+  169:     assert(qbase <= ADDRESS_MASK);
+  170:     LOG_DEBUG("QBASE=0x%016llx, QSIZE=%" PRIu32 ", cmd_stream_ptr=%p", qbase, cms_length, cmd_stream_ptr);
+  171: 
+  172:     dev->reg->QBASE.word[0] = qbase & 0xffffffff;
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_device_u55_u65.c:180
+  177: 
+  178:     for (int i = 0; i < num_base_addr; i++)
+  179:     {
+  180:         uint64_t addr = ethosu_address_remap(base_addr[i], i);
+  181:         assert(addr <= ADDRESS_MASK);
+  182:         LOG_DEBUG("BASEP%d=0x%016llx", i, addr);
+  183:         dev->reg->BASEP[i].word[0] = addr & 0xffffffff;
+  184: #ifdef ETHOSU65
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:132
+  129:  * Flush/clean the data cache by address and size. Passing NULL as p argument
+  130:  * expects the whole cache to be flushed.
+  131:  */
+  132: void __attribute__((weak)) ethosu_flush_dcache(uint32_t *p, size_t bytes)
+  133: {
+  134:   if (p)
+  135:     SCB_CleanDCache_by_Addr(p, bytes);
+  136:   else
+
+MATCH SCB_CleanDCache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:137
+  134:   if (p)
+  135:     SCB_CleanDCache_by_Addr(p, bytes);
+  136:   else
+  137:     SCB_CleanDCache();
+  138: }
+  139: 
+  140: /*
+  141:  * Invalidate the data cache by address and size. Passing NULL as p argument
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:144
+  141:  * Invalidate the data cache by address and size. Passing NULL as p argument
+  142:  * expects the whole cache to be invalidated.
+  143:  */
+  144: void __attribute__((weak)) ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  145: {
+  146: 
+  147:   if (p)
+  148:     SCB_InvalidateDCache_by_Addr(p, bytes);
+
+MATCH SCB_InvalidateDCache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:150
+  147:   if (p)
+  148:     SCB_InvalidateDCache_by_Addr(p, bytes);
+  149:   else
+  150:     SCB_InvalidateDCache();
+  151: }
+  152: 
+  153: /******************************************************************************
+  154:  * Weak functions - Semaphore/Mutex for multi NPU
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:242
+  239:  * Weak functions - Inference begin/end callbacks
+  240:  ******************************************************************************/
+  241: 
+  242: void __attribute__((weak)) ethosu_inference_begin(struct ethosu_driver *drv, void *user_arg)
+  243: {
+  244:     UNUSED(user_arg);
+  245:     UNUSED(drv);
+  246: }
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:248
+  245:     UNUSED(drv);
+  246: }
+  247: 
+  248: void __attribute__((weak)) ethosu_inference_end(struct ethosu_driver *drv, void *user_arg)
+  249: {
+  250:     UNUSED(user_arg);
+  251:     UNUSED(drv);
+  252: }
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:350
+  347: 
+  348:     if (drv->job.base_addr_size != NULL)
+  349:     {
+  350:         ethosu_flush_dcache((uint32_t *)cmd_stream_ptr, cms_bytes);
+  351:         for (int i = 0; i < drv->job.num_base_addr; i++)
+  352:         {
+  353:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  354:         }
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:353
+  350:         ethosu_flush_dcache((uint32_t *)cmd_stream_ptr, cms_bytes);
+  351:         for (int i = 0; i < drv->job.num_base_addr; i++)
+  352:         {
+  353:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  354:         }
+  355:     }
+  356:     else
+  357:     {
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:358
+  355:     }
+  356:     else
+  357:     {
+  358:         ethosu_flush_dcache(NULL, 0);
+  359:     }
+  360: 
+  361:     // Request power gating disabled during inference run
+  362:     if (ethosu_request_power(drv))
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:371
+  368:     drv->job.state = ETHOSU_JOB_RUNNING;
+  369: 
+  370:     // Inference begin callback
+  371:     ethosu_inference_begin(drv, drv->job.user_arg);
+  372: 
+  373:     // Execute the command stream
+  374:     ethosu_dev_run_command_stream(drv->dev, cmd_stream, cms_bytes, drv->job.base_addr, drv->job.num_base_addr);
+  375: 
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:580
+  577:         }
+  578: 
+  579:         // Inference done callback - always called even in case of timeout
+  580:         ethosu_inference_end(drv, drv->job.user_arg);
+  581: 
+  582:         // Release power gating disabled requirement
+  583:         ethosu_release_power(drv);
+  584: 
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:611
+  608:                 for (int i = 0; i < drv->job.num_base_addr; i++)
+  609:                 {
+  610:                     if ((uint32_t *)(uintptr_t)drv->job.base_addr[i] != NULL)
+  611:                       ethosu_invalidate_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  612:                 }
+  613:             }
+  614:             else
+  615:             {
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/infineon/mtb-dsl-pse8xxgp/pdl/drivers/third_party/COMPONENT_U55/src/ethosu_driver.c:616
+  613:             }
+  614:             else
+  615:             {
+  616:                 ethosu_invalidate_dcache(NULL, 0);
+  617:             }
+  618: 
+  619:             LOG_DEBUG("Inference finished successfully...");
+  620:             ret = 0;
+
+MATCH sys_cache_data_flush_range: /home/user/sdk-alif/modules/hal/libmetal/libmetal/lib/system/zephyr/cache.h:28
+   25: 
+   26: static inline void __metal_cache_flush(void *addr, unsigned int len)
+   27: {
+   28: 	sys_cache_data_flush_range(addr, len);
+   29: }
+   30: 
+   31: static inline void __metal_cache_invalidate(void *addr, unsigned int len)
+   32: {
+
+MATCH sys_cache_data_invd_range: /home/user/sdk-alif/modules/hal/libmetal/libmetal/lib/system/zephyr/cache.h:33
+   30: 
+   31: static inline void __metal_cache_invalidate(void *addr, unsigned int len)
+   32: {
+   33: 	sys_cache_data_invd_range(addr, len);
+   34: }
+   35: 
+   36: #ifdef __cplusplus
+   37: }
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:129
+  126:  * @param p         32 byte aligned address
+  127:  * @param bytes     Size of memory block in bytes
+  128:  */
+  129: void ethosu_flush_dcache(uint32_t *p, size_t bytes);
+  130: 
+  131: /**
+  132:  * Invalidate the data cache by address and size.
+  133:  * NOTE: The driver will only call this for the scratch/tensor arena base
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:141
+  138:  * @param p         32 byte aligned address
+  139:  * @param bytes     Size in bytes
+  140:  */
+  141: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes);
+  142: 
+  143: /**
+  144:  * Minimal mutex implementation for baremetal applications. See
+  145:  * ethosu_driver.c.
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:212
+  209:  * @param drv       Pointer to driver handle
+  210:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  211:  */
+  212: void ethosu_inference_begin(struct ethosu_driver *drv, void *user_arg);
+  213: 
+  214: /**
+  215:  * Callback invoked just after the inference has completed.
+  216:  *
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:220
+  217:  * @param drv       Pointer to driver handle
+  218:  * @param user_arg  User argument provided to ethosu_invoke_*()
+  219:  */
+  220: void ethosu_inference_end(struct ethosu_driver *drv, void *user_arg);
+  221: 
+  222: /**
+  223:  * Remapping command stream and base pointer addresses.
+  224:  *
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:230
+  227:  *
+  228:  * @return Remapped address
+  229:  */
+  230: uint64_t ethosu_address_remap(uint64_t address, int index);
+  231: 
+  232: /**
+  233:  * Select configuration for region access.
+  234:  *
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:333
+  330:  * @param base_addr_size    Size in bytes of each address in base_addr
+  331:  * @param num_base_addr     Number of elements in base_addr array
+  332:  * @param user_arg          User argument, will be passed to
+  333:  *                          ethosu_inference_begin() and ethosu_inference_end()
+  334:  * @return 0 on success, else negative error code
+  335:  */
+  336: int ethosu_invoke_v3(struct ethosu_driver *drv,
+  337:                      const void *custom_data_ptr,
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/ethos_u/include/ethosu_driver.h:333
+  330:  * @param base_addr_size    Size in bytes of each address in base_addr
+  331:  * @param num_base_addr     Number of elements in base_addr array
+  332:  * @param user_arg          User argument, will be passed to
+  333:  *                          ethosu_inference_begin() and ethosu_inference_end()
+  334:  * @return 0 on success, else negative error code
+  335:  */
+  336: int ethosu_invoke_v3(struct ethosu_driver *drv,
+  337:                      const void *custom_data_ptr,
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:54
+   51:  * Functions
+   52:  ******************************************************************************/
+   53: 
+   54: uint64_t __attribute__((weak)) ethosu_address_remap(uint64_t address, int index)
+   55: {
+   56:     (void)(index);
+   57:     return address;
+   58: }
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:147
+  144: 
+  145:     struct cmd_r cmd;
+  146:     struct regioncfg_r rcfg = {0};
+  147:     uint64_t qbase          = ethosu_address_remap((uintptr_t)cmd_stream_ptr, -1);
+  148:     assert(qbase <= ADDRESS_MASK);
+  149:     LOG_DEBUG("QBASE=0x%016llx, QSIZE=%" PRIu32 ", cmd_stream_ptr=%p", qbase, cms_length, cmd_stream_ptr);
+  150: 
+  151:     dev->reg->QBASE.word[0] = qbase & 0xffffffff;
+
+MATCH ethosu_address_remap: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_device_u85.c:158
+  155: 
+  156:     for (int i = 0; i < num_base_addr; i++)
+  157:     {
+  158:         uint64_t addr = ethosu_address_remap(base_addr[i], i);
+  159:         assert(addr <= ADDRESS_MASK);
+  160:         LOG_DEBUG("BASEP%d=0x%016llx", i, addr);
+  161:         dev->reg->BASEP[i].word[0] = addr & 0xffffffff;
+  162:         dev->reg->BASEP[i].word[1] = addr >> 32;
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:133
+  130:  * Flush/clean the data cache by address and size. Passing NULL as p argument
+  131:  * expects the whole cache to be flushed.
+  132:  */
+  133: void __attribute__((weak)) ethosu_flush_dcache(uint32_t *p, size_t bytes)
+  134: {
+  135:     UNUSED(p);
+  136:     UNUSED(bytes);
+  137: }
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:143
+  140:  * Invalidate the data cache by address and size. Passing NULL as p argument
+  141:  * expects the whole cache to be invalidated.
+  142:  */
+  143: void __attribute__((weak)) ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  144: {
+  145:     UNUSED(p);
+  146:     UNUSED(bytes);
+  147: }
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:238
+  235:  * Weak functions - Inference begin/end callbacks
+  236:  ******************************************************************************/
+  237: 
+  238: void __attribute__((weak)) ethosu_inference_begin(struct ethosu_driver *drv, void *user_arg)
+  239: {
+  240:     UNUSED(user_arg);
+  241:     UNUSED(drv);
+  242: }
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:244
+  241:     UNUSED(drv);
+  242: }
+  243: 
+  244: void __attribute__((weak)) ethosu_inference_end(struct ethosu_driver *drv, void *user_arg)
+  245: {
+  246:     UNUSED(user_arg);
+  247:     UNUSED(drv);
+  248: }
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:347
+  344:     // Typically only the scratch tensor contains RW data shared between the CPU and NPU, and needs
+  345:     // to be flushed/cleaned before invoking an inference.
+  346:     //
+  347:     // It is recommended to not implement/override the default empty ethosu_flush_dcache() weak
+  348:     // function.
+  349:     //
+  350:     // NOTE: It is required that any base pointer marked for cache flush/clean is aligned to the
+  351:     // cache line size.
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:358
+  355:     {
+  356:         if (drv->basep_flush_mask & (1 << i))
+  357:         {
+  358:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  359:         }
+  360:     }
+  361: 
+  362:     // Request power gating disabled during inference run
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:372
+  369:     drv->job.state = ETHOSU_JOB_RUNNING;
+  370: 
+  371:     // Inference begin callback
+  372:     ethosu_inference_begin(drv, drv->job.user_arg);
+  373: 
+  374:     // Execute the command stream
+  375:     ethosu_dev_run_command_stream(&drv->dev, cmd_stream, cms_bytes, drv->job.base_addr, drv->job.num_base_addr);
+  376: 
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:566
+  563:         {
+  564:             if (drv->basep_invalidate_mask & (1 << i))
+  565:             {
+  566:                 ethosu_invalidate_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  567:             }
+  568:         }
+  569: 
+  570:         // Wait for interrupt in blocking mode. In non-blocking mode
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:590
+  587:         }
+  588: 
+  589:         // Inference done callback - always called even in case of timeout
+  590:         ethosu_inference_end(drv, drv->job.user_arg);
+  591: 
+  592:         // Release power gating disabled requirement
+  593:         ethosu_release_power(drv);
+  594: 
+
+MATCH ethosu_area_needs_flush_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:36
+   33: #include "ethosu_driver.h"          /* Arm Ethos-U driver header */
+   34: #include "hal_log.h"             /* Logging macros */
+   35: 
+   36: bool __attribute__((weak)) ethosu_area_needs_flush_dcache(const uint32_t *p, size_t bytes)
+   37: {
+   38:     UNUSED(p);
+   39:     UNUSED(bytes);
+   40: #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+
+MATCH ethosu_area_needs_invalidate_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:48
+   45: 
+   46: }
+   47: 
+   48: bool __attribute__((weak)) ethosu_area_needs_invalidate_dcache(const uint32_t *p, size_t bytes)
+   49: {
+   50:     UNUSED(p);
+   51:     UNUSED(bytes);
+   52: #if defined (__DCACHE_PRESENT) && (__DCACHE_PRESENT == 1U)
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:60
+   57: }
+   58: 
+   59: 
+   60: void ethosu_flush_dcache(const uint64_t *base_addr, const size_t *base_addr_size, int num_base_addr)
+   61: {
+   62:     bool need_flush = false;
+   63:     for (int i = 0; i < num_base_addr; i++) {
+   64:         if (ethosu_area_needs_flush_dcache((void *)base_addr[i], base_addr_size[i])) {
+
+MATCH ethosu_area_needs_flush_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:64
+   61: {
+   62:     bool need_flush = false;
+   63:     for (int i = 0; i < num_base_addr; i++) {
+   64:         if (ethosu_area_needs_flush_dcache((void *)base_addr[i], base_addr_size[i])) {
+   65:             need_flush = true;
+   66:             break;
+   67:         }
+   68:     }
+
+MATCH SCB_CleanDCache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:91
+   88: 
+   89:         /** Clean the cache */
+   90:         trace("Cleaning data cache\n");
+   91:         SCB_CleanDCache();
+   92:     } else {
+   93:         __DSB();
+   94:     }
+   95: }
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:97
+   94:     }
+   95: }
+   96: 
+   97: void ethosu_invalidate_dcache(const uint64_t *base_addr, const size_t *base_addr_size, int num_base_addr)
+   98: {
+   99:     bool need_flush = false;
+  100:     for (int i = 0; i < num_base_addr; i++) {
+  101:         if (ethosu_area_needs_invalidate_dcache((void *)base_addr[i], base_addr_size[i])) {
+
+MATCH ethosu_area_needs_invalidate_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:101
+   98: {
+   99:     bool need_flush = false;
+  100:     for (int i = 0; i < num_base_addr; i++) {
+  101:         if (ethosu_area_needs_invalidate_dcache((void *)base_addr[i], base_addr_size[i])) {
+  102:             need_flush = true;
+  103:             break;
+  104:         }
+  105:     }
+
+MATCH SCB_CleanInvalidateDCache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_cpu_cache.c:114
+  111:          **/
+  112:         trace("Invalidating data cache\n");
+  113:         /* Not safe to simply invalidate without cleaning unless we know there are no write-back areas in the system */
+  114:         SCB_CleanInvalidateDCache();
+  115: 
+  116:     } else {
+  117:         __DSB();
+  118:     }
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_profiler.c:208
+  205: extern void platform_ethosu_inference_begin(void);
+  206: extern void platform_ethosu_inference_end(void);
+  207: 
+  208: void ethosu_inference_begin(struct ethosu_driver* drv, void* userArg)
+  209: {
+  210:     UNUSED(userArg);
+  211:     platform_ethosu_inference_begin();
+  212:     ETHOSU_PMU_CNTR_Disable(drv, get_event_mask());
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/ethosu_profiler.c:216
+  213:     ETHOSU_PMU_CNTR_Enable(drv, get_event_mask());
+  214: }
+  215: 
+  216: void ethosu_inference_end(struct ethosu_driver* drv, void* userArg)
+  217: {
+  218:     UNUSED(userArg);
+  219:     ETHOSU_PMU_CNTR_Disable(drv, get_event_mask());
+  220:     platform_ethosu_inference_end();
+
+MATCH SCB_CleanInvalidateDCache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/camera/source/alif/source/hal_camera_alif.c:224
+  221:             printf_err("Error reported\n");
+  222:             return buffer;
+  223:         }
+  224:         SCB_CleanInvalidateDCache();
+  225:         buffer = get_image_data(s_cam_dev.frame_width, s_cam_dev.frame_height, rgb_image.tiff_header, s_cam_dev.output_buffer, s_cam_dev.output_buffer_size, raw_image);
+  226:         *size = s_cam_dev.bytes_per_frame;
+  227:     }
+  228:     return buffer;
+
+MATCH ethosu_area_needs_flush_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/include/ethosu_cpu_cache.h:45
+   42:  * @param[in]   bytes   Number of bytes to flush beginning at start address.
+   43:  * @return      true if a flush/clean is required
+   44:  */
+   45: bool ethosu_area_needs_flush_dcache(const uint32_t *p, size_t bytes);
+   46: 
+   47: /**
+   48:  * @brief   Precheck hook for ethosu_invalidate_dcache. Default weak implementation
+   49:  *          returns true if the data cache is enabled. Can be overridden to
+
+MATCH ethosu_area_needs_invalidate_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/include/ethosu_cpu_cache.h:55
+   52:  * @param[in]   bytes   Number of bytes to flush beginning at start address.
+   53:  * @return      true if an invalidate is required
+   54:  */
+   55: bool ethosu_area_needs_invalidate_dcache(const uint32_t *p, size_t bytes);
+   56: 
+   57: /**
+   58:  * @brief   Clears all the cache state members.
+   59:  */
+
+MATCH ethosu_flush_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/include/ethosu_cpu_cache.h:69
+   66:  * @param[in]   base_addr_size   Array with size per each base addr entry.
+   67:  * @param[in]   num_base_addr    Number of base addr entries.
+   68:  */
+   69: void ethosu_flush_dcache(const uint64_t *base_addr, const size_t *base_addr_size, int num_base_addr);
+   70: 
+   71: 
+   72: /**
+   73:  * @brief   Invalidate the data cache by address and size. Passing NULL as base_addr argument
+
+MATCH ethosu_invalidate_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/components/npu/include/ethosu_cpu_cache.h:79
+   76:  * @param[in]   base_addr_size   Array with size per each base addr entry.
+   77:  * @param[in]   num_base_addr    Number of base addr entries.
+   78:  */
+   79: void ethosu_invalidate_dcache(const uint64_t *base_addr, const size_t *base_addr_size, int num_base_addr);
+   80: 
+   81: 
+   82: #endif /* ETHOSU_CPU_CACHE */
+
+MATCH ethosu_area_needs_invalidate_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/platform/alif/source/platform_drivers.c:622
+  619: #define BOARD_OSPI_FLASH_SIZE   0x20000000
+  620: #endif
+  621: 
+  622: bool ethosu_area_needs_invalidate_dcache(const void *p, size_t bytes)
+  623: {
+  624:     /* API says null pointer can be passed */
+  625:     if (!p) {
+  626:         return true;
+
+MATCH ethosu_area_needs_flush_dcache: /home/user/sdk-alif/modules/alif-mlek/source/hal/source/platform/alif/source/platform_drivers.c:632
+  629:     return check_need_to_invalidate(p, bytes);
+  630: }
+  631: 
+  632: bool ethosu_area_needs_flush_dcache(const void *p, size_t bytes)
+  633: {
+  634: #ifdef OSPI_RAM_SUPPORT
+  635:     if (!p) {
+  636:         return true;
+
+MATCH ethosu_inference_begin: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/cortex_m_corstone_300/system_setup.cc:38
+   35: uint64_t npuPmuCycleCounter;
+   36: 
+   37: extern "C" {
+   38: void ethosu_inference_begin(struct ethosu_driver* drv, void* userArg) {
+   39:   // Enable PMU
+   40:   ETHOSU_PMU_Enable(drv);
+   41: 
+   42:   // Enable cycle counter
+
+MATCH ethosu_inference_end: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/cortex_m_corstone_300/system_setup.cc:52
+   49:   ETHOSU_PMU_EVCNTR_ALL_Reset(drv);
+   50: }
+   51: 
+   52: void ethosu_inference_end(struct ethosu_driver* drv, void* userArg) {
+   53:   // Save cycle counter
+   54:   npuPmuCycleCounter += ETHOSU_PMU_Get_CCNTR(drv);
+   55:   npuPmuCycleCounterIsSet = true;
+   56: 
+
+OCCURRENCE_COUNTS:
+ethosu_flush_dcache: 12
+ethosu_invalidate_dcache: 10
+ethosu_area_needs_flush_dcache: 6
+ethosu_area_needs_invalidate_dcache: 6
+ethosu_inference_begin: 10
+ethosu_inference_end: 10
+ethosu_address_remap: 12
+SCB_CleanDCache: 7
+SCB_InvalidateDCache: 4
+SCB_CleanInvalidateDCache: 6
+sys_cache_data_flush_range: 4
+sys_cache_data_invd_range: 2
+sys_cache_data_flush_and_invd_range: 0
+
+========== LINKED ELF SYMBOLS ==========
+NM_TOOL: /usr/bin/nm
+NM_RETURN_CODE: 0
+LINKED_SYMBOL_HIT_COUNT: 8
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8001b3bb T ethosu_address_remap
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8001b3b7 W ethosu_area_needs_flush_dcache
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8000f595 W ethosu_area_needs_invalidate_dcache
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8000f595 t ethosu_area_needs_invalidate_dcache.localalias
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8000f5d9 T ethosu_flush_dcache
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8001becd W ethosu_inference_begin
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8001becf W ethosu_inference_end
+/home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.elf:8000f67d T ethosu_invalidate_dcache
+
+========== LINK MAP CACHE SYMBOL REFERENCES ==========
+
+MAP: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr.map
+--- map line 12477 ---
+  12473:  .bss           0x0000000000000000        0x0 modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TensorFlowLiteMicro.cc.obj)
+  12474:  .text          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12475:  .data          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12476:  .bss           0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12477:  .text.ethosu_flush_dcache
+  12478:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12479:  .text.ethosu_invalidate_dcache
+  12480:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12481:  .text.ethosu_mutex_create
+--- map line 12479 ---
+  12475:  .data          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12476:  .bss           0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12477:  .text.ethosu_flush_dcache
+  12478:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12479:  .text.ethosu_invalidate_dcache
+  12480:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12481:  .text.ethosu_mutex_create
+  12482:                 0x0000000000000000        0x8 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12483:  .text.ethosu_mutex_destroy
+--- map line 17878 ---
+  17874:                 0x000000008000f4f0                alif_hal_ospi_irq_handler
+  17875:  .text.alif_hal_ospi_xip_enable
+  17876:                 0x000000008000f554       0x40 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+  17877:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17878:  .text.ethosu_area_needs_invalidate_dcache
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 17880 ---
+  17876:                 0x000000008000f554       0x40 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+  17877:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17878:  .text.ethosu_area_needs_invalidate_dcache
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+--- map line 17881 ---
+  17877:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17878:  .text.ethosu_area_needs_invalidate_dcache
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 17883 ---
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17886:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17887:  .text.callback_for_send_msg
+--- map line 17884 ---
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17886:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17887:  .text.callback_for_send_msg
+  17888:                 0x000000008000f720        0xc modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+--- map line 17886 ---
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17886:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17887:  .text.callback_for_send_msg
+  17888:                 0x000000008000f720        0xc modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+  17889:  .text.k_mutex_lock.constprop.0
+  17890:                 0x000000008000f72c       0x10 modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+--- map line 19527 ---
+  19523:                 0x000000008001b20e                ospi_transfer
+  19524:  .text.ospi_irq_handler
+  19525:                 0x000000008001b212      0x1a4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+  19526:                 0x000000008001b212                ospi_irq_handler
+  19527:  .text.ethosu_area_needs_flush_dcache
+  19528:                 0x000000008001b3b6        0x4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19529:                 0x000000008001b3b6                ethosu_area_needs_flush_dcache
+  19530:  .text.ethosu_address_remap
+  19531:                 0x000000008001b3ba       0x20 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 19529 ---
+  19525:                 0x000000008001b212      0x1a4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+  19526:                 0x000000008001b212                ospi_irq_handler
+  19527:  .text.ethosu_area_needs_flush_dcache
+  19528:                 0x000000008001b3b6        0x4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19529:                 0x000000008001b3b6                ethosu_area_needs_flush_dcache
+  19530:  .text.ethosu_address_remap
+  19531:                 0x000000008001b3ba       0x20 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19532:                 0x000000008001b3ba                ethosu_address_remap
+  19533:  .text.z_log_msg_simple_create_0
+--- map line 19771 ---
+  19767:                 0x000000008001bec0        0x2 modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TensorFlowLiteMicro.cc.obj)
+  19768:                 0x000000008001bec0                arm::app::fwk::tflm::EnableTFLMLog()
+  19769:  .text.ethosu_reset_job
+  19770:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19771:  .text.ethosu_inference_begin
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+--- map line 19773 ---
+  19769:  .text.ethosu_reset_job
+  19770:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19771:  .text.ethosu_inference_begin
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19776:                 0x000000008001bece                ethosu_inference_end
+  19777:  .text.ethosu_irq_handler
+--- map line 19774 ---
+  19770:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19771:  .text.ethosu_inference_begin
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19776:                 0x000000008001bece                ethosu_inference_end
+  19777:  .text.ethosu_irq_handler
+  19778:                 0x000000008001bed0       0x24 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+--- map line 19776 ---
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19776:                 0x000000008001bece                ethosu_inference_end
+  19777:  .text.ethosu_irq_handler
+  19778:                 0x000000008001bed0       0x24 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19779:                 0x000000008001bed0                ethosu_irq_handler
+  19780:  .text.ethosu_get_driver_version
+
+MAP: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr_final.map
+--- map line 12477 ---
+  12473:  .bss           0x0000000000000000        0x0 modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TensorFlowLiteMicro.cc.obj)
+  12474:  .text          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12475:  .data          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12476:  .bss           0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12477:  .text.ethosu_flush_dcache
+  12478:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12479:  .text.ethosu_invalidate_dcache
+  12480:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12481:  .text.ethosu_mutex_create
+--- map line 12479 ---
+  12475:  .data          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12476:  .bss           0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12477:  .text.ethosu_flush_dcache
+  12478:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12479:  .text.ethosu_invalidate_dcache
+  12480:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12481:  .text.ethosu_mutex_create
+  12482:                 0x0000000000000000        0x8 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12483:  .text.ethosu_mutex_destroy
+--- map line 17878 ---
+  17874:                 0x000000008000f4f0                alif_hal_ospi_irq_handler
+  17875:  .text.alif_hal_ospi_xip_enable
+  17876:                 0x000000008000f554       0x40 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+  17877:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17878:  .text.ethosu_area_needs_invalidate_dcache
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 17880 ---
+  17876:                 0x000000008000f554       0x40 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+  17877:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17878:  .text.ethosu_area_needs_invalidate_dcache
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+--- map line 17881 ---
+  17877:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17878:  .text.ethosu_area_needs_invalidate_dcache
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 17883 ---
+  17879:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17886:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17887:  .text.callback_for_send_msg
+--- map line 17884 ---
+  17880:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17881:  .text.ethosu_flush_dcache
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17886:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17887:  .text.callback_for_send_msg
+  17888:                 0x000000008000f720        0xc modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+--- map line 17886 ---
+  17882:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17883:                 0x000000008000f5d8                ethosu_flush_dcache
+  17884:  .text.ethosu_invalidate_dcache
+  17885:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17886:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17887:  .text.callback_for_send_msg
+  17888:                 0x000000008000f720        0xc modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+  17889:  .text.k_mutex_lock.constprop.0
+  17890:                 0x000000008000f72c       0x10 modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+--- map line 19527 ---
+  19523:                 0x000000008001b20e                ospi_transfer
+  19524:  .text.ospi_irq_handler
+  19525:                 0x000000008001b212      0x1a4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+  19526:                 0x000000008001b212                ospi_irq_handler
+  19527:  .text.ethosu_area_needs_flush_dcache
+  19528:                 0x000000008001b3b6        0x4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19529:                 0x000000008001b3b6                ethosu_area_needs_flush_dcache
+  19530:  .text.ethosu_address_remap
+  19531:                 0x000000008001b3ba       0x20 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 19529 ---
+  19525:                 0x000000008001b212      0x1a4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+  19526:                 0x000000008001b212                ospi_irq_handler
+  19527:  .text.ethosu_area_needs_flush_dcache
+  19528:                 0x000000008001b3b6        0x4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19529:                 0x000000008001b3b6                ethosu_area_needs_flush_dcache
+  19530:  .text.ethosu_address_remap
+  19531:                 0x000000008001b3ba       0x20 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19532:                 0x000000008001b3ba                ethosu_address_remap
+  19533:  .text.z_log_msg_simple_create_0
+--- map line 19771 ---
+  19767:                 0x000000008001bec0        0x2 modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TensorFlowLiteMicro.cc.obj)
+  19768:                 0x000000008001bec0                arm::app::fwk::tflm::EnableTFLMLog()
+  19769:  .text.ethosu_reset_job
+  19770:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19771:  .text.ethosu_inference_begin
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+--- map line 19773 ---
+  19769:  .text.ethosu_reset_job
+  19770:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19771:  .text.ethosu_inference_begin
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19776:                 0x000000008001bece                ethosu_inference_end
+  19777:  .text.ethosu_irq_handler
+--- map line 19774 ---
+  19770:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19771:  .text.ethosu_inference_begin
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19776:                 0x000000008001bece                ethosu_inference_end
+  19777:  .text.ethosu_irq_handler
+  19778:                 0x000000008001bed0       0x24 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+--- map line 19776 ---
+  19772:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19773:                 0x000000008001becc                ethosu_inference_begin
+  19774:  .text.ethosu_inference_end
+  19775:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19776:                 0x000000008001bece                ethosu_inference_end
+  19777:  .text.ethosu_irq_handler
+  19778:                 0x000000008001bed0       0x24 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19779:                 0x000000008001bed0                ethosu_irq_handler
+  19780:  .text.ethosu_get_driver_version
+
+MAP: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/zephyr_pre0.map
+--- map line 12479 ---
+  12475:  .bss           0x0000000000000000        0x0 zephyr/arch/common/libisr_tables.a(isr_tables.c.obj)
+  12476:  .text          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12477:  .data          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12478:  .bss           0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12479:  .text.ethosu_flush_dcache
+  12480:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12481:  .text.ethosu_invalidate_dcache
+  12482:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12483:  .text.ethosu_mutex_create
+--- map line 12481 ---
+  12477:  .data          0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12478:  .bss           0x0000000000000000        0x0 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12479:  .text.ethosu_flush_dcache
+  12480:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12481:  .text.ethosu_invalidate_dcache
+  12482:                 0x0000000000000000        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12483:  .text.ethosu_mutex_create
+  12484:                 0x0000000000000000        0x8 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  12485:  .text.ethosu_mutex_destroy
+--- map line 17879 ---
+  17875:                 0x000000008000f4f0                alif_hal_ospi_irq_handler
+  17876:  .text.alif_hal_ospi_xip_enable
+  17877:                 0x000000008000f554       0x40 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+  17878:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17879:  .text.ethosu_area_needs_invalidate_dcache
+  17880:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17881:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17882:  .text.ethosu_flush_dcache
+  17883:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 17881 ---
+  17877:                 0x000000008000f554       0x40 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+  17878:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17879:  .text.ethosu_area_needs_invalidate_dcache
+  17880:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17881:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17882:  .text.ethosu_flush_dcache
+  17883:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17884:                 0x000000008000f5d8                ethosu_flush_dcache
+  17885:  .text.ethosu_invalidate_dcache
+--- map line 17882 ---
+  17878:                 0x000000008000f554                alif_hal_ospi_xip_enable
+  17879:  .text.ethosu_area_needs_invalidate_dcache
+  17880:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17881:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17882:  .text.ethosu_flush_dcache
+  17883:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17884:                 0x000000008000f5d8                ethosu_flush_dcache
+  17885:  .text.ethosu_invalidate_dcache
+  17886:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 17884 ---
+  17880:                 0x000000008000f594       0x44 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17881:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17882:  .text.ethosu_flush_dcache
+  17883:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17884:                 0x000000008000f5d8                ethosu_flush_dcache
+  17885:  .text.ethosu_invalidate_dcache
+  17886:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17887:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17888:  .text.callback_for_send_msg
+--- map line 17885 ---
+  17881:                 0x000000008000f594                ethosu_area_needs_invalidate_dcache
+  17882:  .text.ethosu_flush_dcache
+  17883:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17884:                 0x000000008000f5d8                ethosu_flush_dcache
+  17885:  .text.ethosu_invalidate_dcache
+  17886:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17887:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17888:  .text.callback_for_send_msg
+  17889:                 0x000000008000f720        0xc modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+--- map line 17887 ---
+  17883:                 0x000000008000f5d8       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17884:                 0x000000008000f5d8                ethosu_flush_dcache
+  17885:  .text.ethosu_invalidate_dcache
+  17886:                 0x000000008000f67c       0xa4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  17887:                 0x000000008000f67c                ethosu_invalidate_dcache
+  17888:  .text.callback_for_send_msg
+  17889:                 0x000000008000f720        0xc modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+  17890:  .text.k_mutex_lock.constprop.0
+  17891:                 0x000000008000f72c       0x10 modules/alif/se_services/lib..__modules__hal__alif__se_services.a(se_service.c.obj)
+--- map line 19528 ---
+  19524:                 0x000000008001b20e                ospi_transfer
+  19525:  .text.ospi_irq_handler
+  19526:                 0x000000008001b212      0x1a4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+  19527:                 0x000000008001b212                ospi_irq_handler
+  19528:  .text.ethosu_area_needs_flush_dcache
+  19529:                 0x000000008001b3b6        0x4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19530:                 0x000000008001b3b6                ethosu_area_needs_flush_dcache
+  19531:  .text.ethosu_address_remap
+  19532:                 0x000000008001b3ba       0x20 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+--- map line 19530 ---
+  19526:                 0x000000008001b212      0x1a4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+  19527:                 0x000000008001b212                ospi_irq_handler
+  19528:  .text.ethosu_area_needs_flush_dcache
+  19529:                 0x000000008001b3b6        0x4 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19530:                 0x000000008001b3b6                ethosu_area_needs_flush_dcache
+  19531:  .text.ethosu_address_remap
+  19532:                 0x000000008001b3ba       0x20 modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a(ethosu_callback.c.obj)
+  19533:                 0x000000008001b3ba                ethosu_address_remap
+  19534:  .text.z_log_msg_simple_create_0
+--- map line 19772 ---
+  19768:                 0x000000008001bec0        0x2 modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TensorFlowLiteMicro.cc.obj)
+  19769:                 0x000000008001bec0                arm::app::fwk::tflm::EnableTFLMLog()
+  19770:  .text.ethosu_reset_job
+  19771:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19772:  .text.ethosu_inference_begin
+  19773:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19774:                 0x000000008001becc                ethosu_inference_begin
+  19775:  .text.ethosu_inference_end
+  19776:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+--- map line 19774 ---
+  19770:  .text.ethosu_reset_job
+  19771:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19772:  .text.ethosu_inference_begin
+  19773:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19774:                 0x000000008001becc                ethosu_inference_begin
+  19775:  .text.ethosu_inference_end
+  19776:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19777:                 0x000000008001bece                ethosu_inference_end
+  19778:  .text.ethosu_irq_handler
+--- map line 19775 ---
+  19771:                 0x000000008001bec2        0xa modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19772:  .text.ethosu_inference_begin
+  19773:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19774:                 0x000000008001becc                ethosu_inference_begin
+  19775:  .text.ethosu_inference_end
+  19776:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19777:                 0x000000008001bece                ethosu_inference_end
+  19778:  .text.ethosu_irq_handler
+  19779:                 0x000000008001bed0       0x24 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+--- map line 19777 ---
+  19773:                 0x000000008001becc        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19774:                 0x000000008001becc                ethosu_inference_begin
+  19775:  .text.ethosu_inference_end
+  19776:                 0x000000008001bece        0x2 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19777:                 0x000000008001bece                ethosu_inference_end
+  19778:  .text.ethosu_irq_handler
+  19779:                 0x000000008001bed0       0x24 modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a(ethosu_driver.c.obj)
+  19780:                 0x000000008001bed0                ethosu_irq_handler
+  19781:  .text.ethosu_get_driver_version
+
+========== AUDIT STATUS ==========
+READ_ONLY: 1
+SDK_FILES_MODIFIED: 0
+BUILD_PERFORMED: 0
+FLASH_PERFORMED: 0
+AUDIT_SCRIPT_FINISHED
+END: 2026-11-30T22:53:23+08:00
