@@ -1,0 +1,877 @@
+TCN_V6_REPEAT_TEST_SOURCE_AUDIT
+DATE: 2026-12-01T14:03:11+08:00
+APP: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126
+BUILD: /home/user/sdk-alif/build_heatstroke_tcn_v6_cache_completion_rangeinvalidate_20261201_111828
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_repeat_source_audit_20261201_140311.log
+
+========== APPLICATION SOURCE FILES ==========
+APPLICATION_SOURCE_COUNT: 7
+APP_SOURCE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc SHA256: 64e338ada4d41cf7a7e3c1b8566911a957ac0a2e6ab3a273045fc22c62b44226
+APP_SOURCE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/Main.cc SHA256: 894cbf0c37676b86f13cdd25d83851658899b885a5f0ee052b125aa33ea3e267
+
+========== REPEAT-TEST LOGGING IMPLEMENTATION ==========
+
+MARKER: TCN_V6_REPEAT_TEST
+HIT_COUNT_SHOWN: 2
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:798 ---
+  786:     }
+  787: 
+  788:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  789:            model.ContainsEthosUOperator() ? 1U : 0U);
+  790: 
+  791:     printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  792:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  793:            static_cast<unsigned int>(sizeof(activationBuf)));
+  794: 
+  795: 
+  796:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  797: 
+  798:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  799:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  800:            kTcnV6RepeatRuns);
+  801: 
+  802:     auto tcn_v6_crc32 = [](const uint8_t* data, uint32_t bytes) -> uint32_t {
+  803:         uint32_t crc = 0xFFFFFFFFU;
+  804: 
+  805:         for (uint32_t i = 0U; i < bytes; ++i) {
+  806:             crc ^= static_cast<uint32_t>(data[i]);
+  807: 
+  808:             for (uint32_t bit = 0U; bit < 8U; ++bit) {
+  809:                 const uint32_t mask =
+  810:                     0U - static_cast<uint32_t>(crc & 1U);
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:880 ---
+  868: 
+  869:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  870:                run_number, completed_runs);
+  871:     }
+  872: 
+  873:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  874:     k_sleep(K_MSEC(500));
+  875:     tcn_v6_repeat_emit_summary();
+  876:     k_sleep(K_MSEC(300));
+  877: 
+  878: 
+  879:     if (completed_runs != kTcnV6RepeatRuns) {
+  880:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  881:         return;
+  882:     }
+  883: 
+  884:     // Preserve the existing detailed numerical comparison for the final run.
+  885:     ReportOutput(interpreter);
+  886: 
+  887: 
+  888:     printk("TCN_V6_ARENA_FINAL: used=%u capacity=%u bytes\n",
+  889:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  890:            static_cast<unsigned int>(sizeof(activationBuf)));
+  891: 
+  892:     printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+
+MARKER: TCN_V6_REPEAT_RUN_BEGIN
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:823 ---
+  811:                 crc = (crc >> 1U) ^ (0xEDB88320U & mask);
+  812:             }
+  813:         }
+  814: 
+  815:         return ~crc;
+  816:     };
+  817: 
+  818:     uint32_t completed_runs = 0U;
+  819: 
+  820:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  821:         const uint32_t run_number = pass + 1U;
+  822: 
+  823:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  824:                run_number, 1U + (pass * 14U));
+  825: 
+  826:         // Restore every original input tensor before each Invoke().
+  827:         if (!ValidateAndPopulateInputs(interpreter)) {
+  828:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  829:                    run_number);
+  830:             return;
+  831:         }
+  832: 
+  833:         const uint64_t start_cycles = k_cycle_get_64();
+  834:         const bool inference_ok = model.RunInference();
+  835:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+
+MARKER: TCN_V6_REPEAT_RUN_END
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:869 ---
+  857:         TfLiteTensor* repeat_output = interpreter->output(0);
+  858:         const uint32_t output_crc = tcn_v6_crc32(
+  859:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  860:             static_cast<uint32_t>(repeat_output->bytes));
+  861: 
+  862:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  863:                run_number,
+  864:                static_cast<unsigned int>(repeat_output->bytes),
+  865:                static_cast<unsigned int>(output_crc));
+  866: 
+  867:         ++completed_runs;
+  868: 
+  869:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  870:                run_number, completed_runs);
+  871:     }
+  872: 
+  873:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  874:     k_sleep(K_MSEC(500));
+  875:     tcn_v6_repeat_emit_summary();
+  876:     k_sleep(K_MSEC(300));
+  877: 
+  878: 
+  879:     if (completed_runs != kTcnV6RepeatRuns) {
+  880:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  881:         return;
+
+MARKER: TCN_V6_REPEAT_FULL_OUTPUT
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:862 ---
+  850: 
+  851:         if (!ValidateOutput(interpreter)) {
+  852:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  853:                    run_number);
+  854:             return;
+  855:         }
+  856: 
+  857:         TfLiteTensor* repeat_output = interpreter->output(0);
+  858:         const uint32_t output_crc = tcn_v6_crc32(
+  859:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  860:             static_cast<uint32_t>(repeat_output->bytes));
+  861: 
+  862:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  863:                run_number,
+  864:                static_cast<unsigned int>(repeat_output->bytes),
+  865:                static_cast<unsigned int>(output_crc));
+  866: 
+  867:         ++completed_runs;
+  868: 
+  869:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  870:                run_number, completed_runs);
+  871:     }
+  872: 
+  873:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  874:     k_sleep(K_MSEC(500));
+
+MARKER: TCN_V6_REPEAT_PARTITION_INPUT
+HIT_COUNT_SHOWN: 0
+
+MARKER: TCN_V6_REPEAT_PARTITION_OUTPUT
+HIT_COUNT_SHOWN: 0
+
+MARKER: TCN_V6_REPEAT_PARTITION_PROFILE
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:1092 ---
+ 1080:         indices[slot],
+ 1081:         g_tcn_v6_input_stats[slot]
+ 1082:     );
+ 1083: 
+ 1084:     TcnV6RepeatPrintTensor(
+ 1085:         "OUTPUT",
+ 1086:         slot + 1u,
+ 1087:         indices[slot],
+ 1088:         g_tcn_v6_output_stats[slot]
+ 1089:     );
+ 1090: 
+ 1091:     printk(
+ 1092:         "TCN_V6_REPEAT_PARTITION_PROFILE: "
+ 1093:         "run=%u idx=%u seen=%u status=%d "
+ 1094:         "drv_valid=%u invoke_ms=%u irq_delta=%u\n",
+ 1095:         slot + 1u,
+ 1096:         indices[slot],
+ 1097:         g_tcn_v6_profile[slot].seen,
+ 1098:         g_tcn_v6_profile[slot].status,
+ 1099:         g_tcn_v6_profile[slot].driver_valid,
+ 1100:         g_tcn_v6_profile[slot].invoke_ms,
+ 1101:         g_tcn_v6_profile[slot].irq_delta
+ 1102:     );
+ 1103:   }
+ 1104: }
+
+MARKER: TCN_V6_REPEAT_CAPTURE_SUMMARY
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:1072 ---
+ 1060:   g_tcn_v6_profile[slot].seen = 1u;
+ 1061:   g_tcn_v6_profile[slot].status = status;
+ 1062:   g_tcn_v6_profile[slot].driver_valid = driver_valid;
+ 1063:   g_tcn_v6_profile[slot].invoke_ms = invoke_ms;
+ 1064:   g_tcn_v6_profile[slot].irq_delta = irq_delta;
+ 1065: }
+ 1066: 
+ 1067: 
+ 1068: extern "C" void tcn_v6_repeat_emit_summary(void) {
+ 1069:   static const uint32_t indices[3] = {1u, 15u, 29u};
+ 1070: 
+ 1071:   printk(
+ 1072:       "TCN_V6_REPEAT_CAPTURE_SUMMARY: "
+ 1073:       "buffered=YES crc32=IEEE runs=3\n"
+ 1074:   );
+ 1075: 
+ 1076:   for (uint32_t slot = 0; slot < 3u; ++slot) {
+ 1077:     TcnV6RepeatPrintTensor(
+ 1078:         "INPUT",
+ 1079:         slot + 1u,
+ 1080:         indices[slot],
+ 1081:         g_tcn_v6_input_stats[slot]
+ 1082:     );
+ 1083: 
+ 1084:     TcnV6RepeatPrintTensor(
+
+MARKER: TCN_V6_NPU_PROFILE
+HIT_COUNT_SHOWN: 0
+
+MARKER: TCN_V6_SAMPLE317_INPUTS
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:570 ---
+  558:                    static_cast<unsigned int>(expected_bytes[i]));
+  559:             return false;
+  560:         }
+  561: 
+  562:         std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+  563: 
+  564:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  565:                static_cast<unsigned int>(i),
+  566:                static_cast<int>(tensor->type),
+  567:                static_cast<unsigned int>(tensor->bytes));
+  568:     }
+  569: 
+  570:     printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  571:     return true;
+  572: }
+  573: 
+  574: bool ValidateOutput(tflite::MicroInterpreter* interpreter)
+  575: {
+  576:     if (interpreter == nullptr) {
+  577:         return false;
+  578:     }
+  579: 
+  580:     TfLiteTensor* output = interpreter->output(0);
+  581: 
+  582:     if (output == nullptr || output->dims == nullptr ||
+
+MARKER: TCN_V6_SAMPLE317_COMPARE
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:693 ---
+  681:     const double mean_output = finite_count
+  682:         ? output_sum / static_cast<double>(finite_count) : 0.0;
+  683: 
+  684:     printk("TCN_V6_OUTPUT_STATS: elements=%u finite=%u nonfinite=%u "
+  685:            "min=%f max=%f mean=%f\n",
+  686:            static_cast<unsigned int>(kOutputElements),
+  687:            static_cast<unsigned int>(finite_count),
+  688:            static_cast<unsigned int>(nonfinite_count),
+  689:            static_cast<double>(minimum),
+  690:            static_cast<double>(maximum),
+  691:            mean_output);
+  692: 
+  693:     printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+  694:            "MAE=%f RMSE=%f max_abs=%f max_index=%u\n",
+  695:            static_cast<unsigned int>(kOutputElements),
+  696:            static_cast<unsigned int>(finite_count),
+  697:            static_cast<unsigned int>(nonfinite_count),
+  698:            mae,
+  699:            rmse,
+  700:            maximum_absolute_error,
+  701:            static_cast<unsigned int>(maximum_error_index));
+  702: 
+  703:     printk("TCN_V6_SAMPLE317_ERROR_COUNTS: gt1e-6=%u gt1e-5=%u "
+  704:            "gt1e-4=%u gt1e-3=%u\n",
+  705:            static_cast<unsigned int>(count_gt_1e6),
+
+MARKER: TCN_V6_REPEAT_RUNS_COMPLETE
+HIT_COUNT_SHOWN: 1
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:873 ---
+  861: 
+  862:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  863:                run_number,
+  864:                static_cast<unsigned int>(repeat_output->bytes),
+  865:                static_cast<unsigned int>(output_crc));
+  866: 
+  867:         ++completed_runs;
+  868: 
+  869:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  870:                run_number, completed_runs);
+  871:     }
+  872: 
+  873:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  874:     k_sleep(K_MSEC(500));
+  875:     tcn_v6_repeat_emit_summary();
+  876:     k_sleep(K_MSEC(300));
+  877: 
+  878: 
+  879:     if (completed_runs != kTcnV6RepeatRuns) {
+  880:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  881:         return;
+  882:     }
+  883: 
+  884:     // Preserve the existing detailed numerical comparison for the final run.
+  885:     ReportOutput(interpreter);
+
+========== INPUT REPOPULATION / OUTPUT SNAPSHOT LOGIC ==========
+
+TERM: memcpy
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:562 ---
+  557:                    static_cast<unsigned int>(tensor->bytes),
+  558:                    static_cast<unsigned int>(expected_bytes[i]));
+  559:             return false;
+  560:         }
+  561: 
+  562:         std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+  563: 
+  564:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  565:                static_cast<unsigned int>(i),
+  566:                static_cast<int>(tensor->type),
+  567:                static_cast<unsigned int>(tensor->bytes));
+MATCHES_SHOWN: 1
+
+TERM: CopyInput
+MATCHES_SHOWN: 0
+
+TERM: input_data
+MATCHES_SHOWN: 0
+
+TERM: input_tensor
+MATCHES_SHOWN: 0
+
+TERM: interpreter->Invoke
+MATCHES_SHOWN: 0
+
+TERM: Invoke()
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:826 ---
+  821:         const uint32_t run_number = pass + 1U;
+  822: 
+  823:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  824:                run_number, 1U + (pass * 14U));
+  825: 
+  826:         // Restore every original input tensor before each Invoke().
+  827:         if (!ValidateAndPopulateInputs(interpreter)) {
+  828:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  829:                    run_number);
+  830:             return;
+  831:         }
+MATCHES_SHOWN: 1
+
+TERM: GetOutput
+MATCHES_SHOWN: 0
+
+TERM: GetTensor
+MATCHES_SHOWN: 0
+
+TERM: crc32
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:9 ---
+    4: #include <zephyr/sys/printk.h>
+    5: #include "sample317_ethosu_first_node_reference_20261125_090938.hpp"
+    6: 
+    7: namespace {
+    8: 
+    9: uint32_t Sample317BoundaryCrc32(const uint8_t* data, uint32_t bytes) {
+   10:     uint32_t crc = 0xFFFFFFFFU;
+   11: 
+   12:     for (uint32_t i = 0; i < bytes; ++i) {
+   13:         crc ^= data[i];
+   14:         for (int bit = 0; bit < 8; ++bit) {
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:45 ---
+   40:                label, invocation_index, actual_bytes, reference_bytes);
+   41:         k_sleep(K_MSEC(40));
+   42:         return;
+   43:     }
+   44: 
+   45:     const uint32_t actual_crc = Sample317BoundaryCrc32(
+   46:         reinterpret_cast<const uint8_t*>(actual), actual_bytes);
+   47: 
+   48:     const uint32_t reference_crc = Sample317BoundaryCrc32(
+   49:         reinterpret_cast<const uint8_t*>(reference), reference_bytes);
+   50: 
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:48 ---
+   43:     }
+   44: 
+   45:     const uint32_t actual_crc = Sample317BoundaryCrc32(
+   46:         reinterpret_cast<const uint8_t*>(actual), actual_bytes);
+   47: 
+   48:     const uint32_t reference_crc = Sample317BoundaryCrc32(
+   49:         reinterpret_cast<const uint8_t*>(reference), reference_bytes);
+   50: 
+   51:     uint32_t mismatches = 0;
+   52:     uint32_t max_abs_diff = 0;
+   53:     uint64_t sum_abs_diff = 0;
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:802 ---
+  797: 
+  798:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  799:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  800:            kTcnV6RepeatRuns);
+  801: 
+  802:     auto tcn_v6_crc32 = [](const uint8_t* data, uint32_t bytes) -> uint32_t {
+  803:         uint32_t crc = 0xFFFFFFFFU;
+  804: 
+  805:         for (uint32_t i = 0U; i < bytes; ++i) {
+  806:             crc ^= static_cast<uint32_t>(data[i]);
+  807: 
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:858 ---
+  853:                    run_number);
+  854:             return;
+  855:         }
+  856: 
+  857:         TfLiteTensor* repeat_output = interpreter->output(0);
+  858:         const uint32_t output_crc = tcn_v6_crc32(
+  859:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  860:             static_cast<uint32_t>(repeat_output->bytes));
+  861: 
+  862:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  863:                run_number,
+MATCHES_SHOWN: 5
+
+TERM: output_crc
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:858 ---
+  853:                    run_number);
+  854:             return;
+  855:         }
+  856: 
+  857:         TfLiteTensor* repeat_output = interpreter->output(0);
+  858:         const uint32_t output_crc = tcn_v6_crc32(
+  859:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  860:             static_cast<uint32_t>(repeat_output->bytes));
+  861: 
+  862:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  863:                run_number,
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc:865 ---
+  860:             static_cast<uint32_t>(repeat_output->bytes));
+  861: 
+  862:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  863:                run_number,
+  864:                static_cast<unsigned int>(repeat_output->bytes),
+  865:                static_cast<unsigned int>(output_crc));
+  866: 
+  867:         ++completed_runs;
+  868: 
+  869:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  870:                run_number, completed_runs);
+MATCHES_SHOWN: 2
+
+========== NPU DRIVER AND KERNEL SOURCE CONTEXT ==========
+
+SOURCE: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c
+SHA256: 227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:133 ---
+  126:  * Default NOP operations. Override if available on the targeted device.
+  127:  ******************************************************************************/
+  128: 
+  129: /*
+  130:  * Flush/clean the data cache by address and size. Passing NULL as p argument
+  131:  * expects the whole cache to be flushed.
+  132:  */
+  133: void __attribute__((weak)) ethosu_flush_dcache(uint32_t *p, size_t bytes)
+  134: {
+  135:     UNUSED(p);
+  136:     UNUSED(bytes);
+  137: }
+  138: 
+  139: /*
+  140:  * Invalidate the data cache by address and size. Passing NULL as p argument
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:143 ---
+  136:     UNUSED(bytes);
+  137: }
+  138: 
+  139: /*
+  140:  * Invalidate the data cache by address and size. Passing NULL as p argument
+  141:  * expects the whole cache to be invalidated.
+  142:  */
+  143: void __attribute__((weak)) ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  144: {
+  145:     UNUSED(p);
+  146:     UNUSED(bytes);
+  147: }
+  148: 
+  149: /******************************************************************************
+  150:  * Weak functions - Semaphore/Mutex for multi NPU
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:205 ---
+  198: 
+  199: void __attribute__((weak)) ethosu_semaphore_destroy(void *sem)
+  200: {
+  201:     free((struct ethosu_semaphore_t *)sem);
+  202: }
+  203: 
+  204: // Baremetal simulation of waiting/sleeping for and then taking a semaphore using intrisics
+  205: int __attribute__((weak)) ethosu_semaphore_take(void *sem, uint64_t timeout)
+  206: {
+  207:     UNUSED(timeout);
+  208:     // Baremetal pseudo-example on how to trigger a timeout:
+  209:     // if (timeout != ETHOSU_SEMAPHORE_WAIT_FOREVER) {
+  210:     //     setup_a_timer_to_call_SEV_after_time(timeout);
+  211:     // }
+  212:     struct ethosu_semaphore_t *s = sem;
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:280 ---
+  273: 
+  274:     while (curr != NULL)
+  275:     {
+  276:         if (curr == drv)
+  277:         {
+  278:             *prev = curr->next;
+  279:             LOG_INFO("NPU driver handle %p deregistered.", drv);
+  280:             ethosu_semaphore_take(ethosu_semaphore, ETHOSU_SEMAPHORE_WAIT_FOREVER);
+  281:             break;
+  282:         }
+  283: 
+  284:         prev = &curr->next;
+  285:         curr = curr->next;
+  286:     }
+  287: 
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:347 ---
+  340:     // be done for every invokation. It is up to the application code to ensure cache coherency
+  341:     // before invoking an inference.
+  342:     //
+  343:     // The cache flush call below will flush/clean every base pointer marked in the flush mask.
+  344:     // Typically only the scratch tensor contains RW data shared between the CPU and NPU, and needs
+  345:     // to be flushed/cleaned before invoking an inference.
+  346:     //
+  347:     // It is recommended to not implement/override the default empty ethosu_flush_dcache() weak
+  348:     // function.
+  349:     //
+  350:     // NOTE: It is required that any base pointer marked for cache flush/clean is aligned to the
+  351:     // cache line size.
+  352: 
+  353:     // Flush/clean the cache for base pointers marked in the mask
+  354:     for (int i = 0; i < drv->job.num_base_addr; i++)
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:356 ---
+  349:     //
+  350:     // NOTE: It is required that any base pointer marked for cache flush/clean is aligned to the
+  351:     // cache line size.
+  352: 
+  353:     // Flush/clean the cache for base pointers marked in the mask
+  354:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  355:     {
+  356:         if (drv->basep_flush_mask & (1 << i))
+  357:         {
+  358:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  359:         }
+  360:     }
+  361: 
+  362:     // Request power gating disabled during inference run
+  363:     if (ethosu_request_power(drv))
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:358 ---
+  351:     // cache line size.
+  352: 
+  353:     // Flush/clean the cache for base pointers marked in the mask
+  354:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  355:     {
+  356:         if (drv->basep_flush_mask & (1 << i))
+  357:         {
+  358:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  359:         }
+  360:     }
+  361: 
+  362:     // Request power gating disabled during inference run
+  363:     if (ethosu_request_power(drv))
+  364:     {
+  365:         LOG_ERR("Failed to request power");
+
+--- /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c:383 ---
+  376: 
+  377:     return 0;
+  378: }
+  379: 
+  380: /******************************************************************************
+  381:  * Weak functions - Interrupt handler
+  382:  ******************************************************************************/
+  383: void __attribute__((weak)) ethosu_irq_handler(struct ethosu_driver *drv)
+  384: {
+  385:     // Prevent race condition where interrupt triggered after a timeout waiting
+  386:     // for semaphore, but before NPU is reset.
+  387:     if (drv->job.result == ETHOSU_JOB_RESULT_TIMEOUT)
+  388:     {
+  389:         return;
+  390:     }
+SOURCE_CONTEXT_LIMIT_REACHED
+
+SOURCE: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c
+SHA256: f47577a6c6b1276d54b1f427ed134d79a96390e20a0d33074c17b93fdccd45a7
+
+--- /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:54 ---
+   47: 			return false;
+   48: 		}
+   49: 	}
+   50: 
+   51: 	return true;
+   52: }
+   53: 
+   54: bool __attribute__((weak)) ethosu_area_needs_invalidate_dcache(const void *p, size_t bytes)
+   55: {
+   56: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   57: 	if (!p) {
+   58: 		return true;
+   59: 	}
+   60: 
+   61: 	return area_needs_invalidate_or_flush(p, bytes);
+
+--- /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:64 ---
+   57: 	if (!p) {
+   58: 		return true;
+   59: 	}
+   60: 
+   61: 	return area_needs_invalidate_or_flush(p, bytes);
+   62: }
+   63: 
+   64: bool __attribute__((weak)) ethosu_area_needs_flush_dcache(const void *p, size_t bytes)
+   65: {
+   66: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   67: 	if (!p) {
+   68: 		return true;
+   69: 	}
+   70: 
+   71: 	return area_needs_invalidate_or_flush(p, bytes);
+
+--- /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:82 ---
+   75: {
+   76: 	(void)index;
+   77: 
+   78: 	/* Double cast to avoid build warning about pointer/integer size mismatch */
+   79: 	return local_to_global((void *) (uint32_t) address);
+   80: }
+   81: 
+   82: void ethosu_flush_dcache(uint32_t *p, size_t bytes)
+   83: {
+   84: 	if (p && ethosu_area_needs_flush_dcache(p, bytes)) {
+   85: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+   86: 			/*
+   87: 			 * For small ranges, do what we were told, but if excessively big,
+   88: 			 * faster to do a full cache operation
+   89: 			 */
+
+--- /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:84 ---
+   77: 
+   78: 	/* Double cast to avoid build warning about pointer/integer size mismatch */
+   79: 	return local_to_global((void *) (uint32_t) address);
+   80: }
+   81: 
+   82: void ethosu_flush_dcache(uint32_t *p, size_t bytes)
+   83: {
+   84: 	if (p && ethosu_area_needs_flush_dcache(p, bytes)) {
+   85: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+   86: 			/*
+   87: 			 * For small ranges, do what we were told, but if excessively big,
+   88: 			 * faster to do a full cache operation
+   89: 			 */
+   90: 			SCB_CleanDCache_by_Addr(p, bytes);
+   91: 		} else {
+
+--- /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:99 ---
+   92: 			SCB_CleanDCache();
+   93: 		}
+   94: 	} else {
+   95: 		__DSB();
+   96: 	}
+   97: }
+   98: 
+   99: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  100: {
+  101: 	if (p && ethosu_area_needs_invalidate_dcache(p, bytes)) {
+  102: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+  103: 			/*
+  104: 			 * For small ranges, do what we were told, but if excessively big,
+  105: 			 * faster to do a full cache operation
+  106: 			 */
+
+--- /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c:101 ---
+   94: 	} else {
+   95: 		__DSB();
+   96: 	}
+   97: }
+   98: 
+   99: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  100: {
+  101: 	if (p && ethosu_area_needs_invalidate_dcache(p, bytes)) {
+  102: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+  103: 			/*
+  104: 			 * For small ranges, do what we were told, but if excessively big,
+  105: 			 * faster to do a full cache operation
+  106: 			 */
+  107: 			SCB_InvalidateDCache_by_Addr(p, bytes);
+  108: 		} else {
+
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+SHA256: 51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:37 ---
+   30: namespace {
+   31: 
+   32: constexpr uint8_t CO_TYPE_ETHOSU = 1;
+   33: 
+   34: struct OpData {
+   35:   int cms_data_size;
+   36:   int base_addr_idx;
+   37:   int base_addr_size_idx;
+   38: };
+   39: 
+   40: void* Init(TfLiteContext* context, const char* buffer, size_t length) {
+   41:   TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+   42:   return context->AllocatePersistentBuffer(context, sizeof(OpData));
+   43: }
+   44: 
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:58 ---
+   51:   OpData* data = static_cast<OpData*>(node->user_data);
+   52:   int num_base_addr = node->inputs->size + node->outputs->size;
+   53: 
+   54:   // Request arrays for the base address pointers and sizes.
+   55:   TF_LITE_ENSURE_STATUS(context->RequestScratchBufferInArena(
+   56:       context, num_base_addr * sizeof(uint64_t), &data->base_addr_idx));
+   57:   TF_LITE_ENSURE_STATUS(context->RequestScratchBufferInArena(
+   58:       context, num_base_addr * sizeof(size_t), &data->base_addr_size_idx));
+   59: 
+   60:   // Get command stream data size.
+   61:   MicroContext* micro_context = GetMicroContext(context);
+   62:   TfLiteTensor* tensor = micro_context->AllocateTempInputTensor(node, 0);
+   63:   data->cms_data_size = tensor->bytes;
+   64:   micro_context->DeallocateTempTfLiteTensor(tensor);
+   65:   return kTfLiteOk;
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:86 ---
+   79:   TfLiteEvalTensor* tensor;
+   80:   int i = 0;
+   81:   int num_tensors = 0;
+   82:   void* cms_data;
+   83:   uint8_t co_type;
+   84:   int result;
+   85:   const OpData* data = static_cast<const OpData*>(node->user_data);
+   86:   uint64_t* base_addrs = static_cast<uint64_t*>(
+   87:       context->GetScratchBuffer(context, data->base_addr_idx));
+   88:   size_t* base_addrs_size = static_cast<size_t*>(
+   89:       context->GetScratchBuffer(context, data->base_addr_size_idx));
+   90: 
+   91:   const uint8_t* custom_data =
+   92:       static_cast<uint8_t const*>(node->custom_initial_data);
+   93:   auto root = flexbuffers::GetRoot(custom_data, node->custom_initial_data_size);
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:88 ---
+   81:   int num_tensors = 0;
+   82:   void* cms_data;
+   83:   uint8_t co_type;
+   84:   int result;
+   85:   const OpData* data = static_cast<const OpData*>(node->user_data);
+   86:   uint64_t* base_addrs = static_cast<uint64_t*>(
+   87:       context->GetScratchBuffer(context, data->base_addr_idx));
+   88:   size_t* base_addrs_size = static_cast<size_t*>(
+   89:       context->GetScratchBuffer(context, data->base_addr_size_idx));
+   90: 
+   91:   const uint8_t* custom_data =
+   92:       static_cast<uint8_t const*>(node->custom_initial_data);
+   93:   auto root = flexbuffers::GetRoot(custom_data, node->custom_initial_data_size);
+   94:   co_type = root.AsInt8();
+   95:   if (co_type != CO_TYPE_ETHOSU) {
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:89 ---
+   82:   void* cms_data;
+   83:   uint8_t co_type;
+   84:   int result;
+   85:   const OpData* data = static_cast<const OpData*>(node->user_data);
+   86:   uint64_t* base_addrs = static_cast<uint64_t*>(
+   87:       context->GetScratchBuffer(context, data->base_addr_idx));
+   88:   size_t* base_addrs_size = static_cast<size_t*>(
+   89:       context->GetScratchBuffer(context, data->base_addr_size_idx));
+   90: 
+   91:   const uint8_t* custom_data =
+   92:       static_cast<uint8_t const*>(node->custom_initial_data);
+   93:   auto root = flexbuffers::GetRoot(custom_data, node->custom_initial_data_size);
+   94:   co_type = root.AsInt8();
+   95:   if (co_type != CO_TYPE_ETHOSU) {
+   96:     MicroPrintf("CO_TYPE != ETHOSU");
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:107 ---
+  100:   // Get command stream data address.
+  101:   tensor = context->GetEvalTensor(context, node->inputs->data[0]);
+  102:   cms_data = reinterpret_cast<void*>(tensor->data.uint8);
+  103: 
+  104:   // Get addresses to weights/scratch/input data.
+  105:   for (i = 1; i < node->inputs->size; ++i) {
+  106:     tensor = context->GetEvalTensor(context, node->inputs->data[i]);
+  107:     base_addrs[num_tensors] =
+  108:         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->data.uint8));
+  109:     size_t byte_size = 1;
+  110:     for (int k = 0; k < tensor->dims->size; k++) {
+  111:       byte_size = byte_size * tensor->dims->data[k];
+  112:     }
+  113:     base_addrs_size[num_tensors] = byte_size;
+  114:     num_tensors++;
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:113 ---
+  106:     tensor = context->GetEvalTensor(context, node->inputs->data[i]);
+  107:     base_addrs[num_tensors] =
+  108:         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->data.uint8));
+  109:     size_t byte_size = 1;
+  110:     for (int k = 0; k < tensor->dims->size; k++) {
+  111:       byte_size = byte_size * tensor->dims->data[k];
+  112:     }
+  113:     base_addrs_size[num_tensors] = byte_size;
+  114:     num_tensors++;
+  115:   }
+  116: 
+  117:   // Get addresses to output data.
+  118:   for (i = 0; i < node->outputs->size; ++i) {
+  119:     tensor = context->GetEvalTensor(context, node->outputs->data[i]);
+  120:     base_addrs[num_tensors] =
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc:120 ---
+  113:     base_addrs_size[num_tensors] = byte_size;
+  114:     num_tensors++;
+  115:   }
+  116: 
+  117:   // Get addresses to output data.
+  118:   for (i = 0; i < node->outputs->size; ++i) {
+  119:     tensor = context->GetEvalTensor(context, node->outputs->data[i]);
+  120:     base_addrs[num_tensors] =
+  121:         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->data.uint8));
+  122:     size_t byte_size = 1;
+  123:     for (int k = 0; k < tensor->dims->size; k++) {
+  124:       byte_size = byte_size * tensor->dims->data[k];
+  125:     }
+  126:     base_addrs_size[num_tensors] = byte_size;
+  127:     num_tensors++;
+SOURCE_CONTEXT_LIMIT_REACHED
+
+========== BUILD CONFIGURATION / COMPILE DATABASE ==========
+CONFIG_CACHE_MANAGEMENT=y
+CONFIG_DCACHE=y
+CONFIG_DCACHE_LINE_SIZE=32
+CONFIG_CPU_CORTEX_M55=y
+APPLICATION_COMPILE_COMMANDS: 3
+COMPILED_APPLICATION_SOURCE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/Main.cc
+COMPILE_DIRECTORY: /home/user/sdk-alif/build_heatstroke_tcn_v6_cache_completion_rangeinvalidate_20261201_111828
+COMPILED_APPLICATION_SOURCE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc
+COMPILE_DIRECTORY: /home/user/sdk-alif/build_heatstroke_tcn_v6_cache_completion_rangeinvalidate_20261201_111828
+
+========== READ-ONLY STATUS ==========
+SOURCE_FILES_SCANNED: 7
+READ_ERRORS: 0
+SDK_FILES_MODIFIED: 0
+BUILD_PERFORMED: 0
+FLASH_PERFORMED: 0
+OSPI1_MODIFIED: 0
+
+AUDIT_FINISHED
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_repeat_source_audit_20261201_140311.log
+END: 2026-12-01T14:03:11+08:00
