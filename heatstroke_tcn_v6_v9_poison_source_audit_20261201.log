@@ -1,0 +1,1100 @@
+============================================================
+TCN V6 V9 POISON-SOURCE PATCH-POINT AUDIT
+2026-12-01 17:13:27 +0800
+============================================================
+SDK_ROOT=/home/user/sdk-alif
+APP_ROOT=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_v9_poison_source_audit_20261201.log
+
+
+============================================================================
+ETHOSU_DRIVER : /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c
+============================================================================
+SHA256=227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+EXPECTED_SHA256=227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+ORIGINAL_HASH_MATCH=YES
+LINE_COUNT=808
+
+--- CONTEXT 1: lines 88-237 ---
+MATCHES: ethosu_flush_dcache@133
+   88:                 {
+   89:                     uint16_t rel_nbr : 4;
+   90:                     uint16_t patch_nbr : 4;
+   91:                     uint16_t opt_cfg_reserved : 8;
+   92:                 };
+   93: 
+   94:                 // DA_CMD_CMSTRM
+   95:                 struct
+   96:                 {
+   97:                     uint16_t length;
+   98:                 };
+   99: 
+  100:                 uint16_t driver_action_data;
+  101:             };
+  102:         };
+  103: 
+  104:         uint32_t word;
+  105:     };
+  106: };
+  107: 
+  108: // optimizer config struct
+  109: struct opt_cfg_s
+  110: {
+  111:     struct cop_data_s da_data;
+  112:     uint32_t cfg;
+  113:     uint32_t id;
+  114: };
+  115: 
+  116: /******************************************************************************
+  117:  * Variables
+  118:  ******************************************************************************/
+  119: 
+  120: // Registered drivers linked list HEAD
+  121: static struct ethosu_driver *registered_drivers = NULL;
+  122: 
+  123: /******************************************************************************
+  124:  * Weak functions - Cache
+  125:  *
+  126:  * Default NOP operations. Override if available on the targeted device.
+  127:  ******************************************************************************/
+  128: 
+  129: /*
+  130:  * Flush/clean the data cache by address and size. Passing NULL as p argument
+  131:  * expects the whole cache to be flushed.
+  132:  */
+  133: void __attribute__((weak)) ethosu_flush_dcache(uint32_t *p, size_t bytes)
+  134: {
+  135:     UNUSED(p);
+  136:     UNUSED(bytes);
+  137: }
+  138: 
+  139: /*
+  140:  * Invalidate the data cache by address and size. Passing NULL as p argument
+  141:  * expects the whole cache to be invalidated.
+  142:  */
+  143: void __attribute__((weak)) ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  144: {
+  145:     UNUSED(p);
+  146:     UNUSED(bytes);
+  147: }
+  148: 
+  149: /******************************************************************************
+  150:  * Weak functions - Semaphore/Mutex for multi NPU
+  151:  *
+  152:  * Following section handles the minimal sempahore and mutex implementation in
+  153:  * case of baremetal applications. Weak symbols will be overridden by RTOS
+  154:  * definitions and implement true thread-safety (in application layer).
+  155:  ******************************************************************************/
+  156: 
+  157: struct ethosu_semaphore_t
+  158: {
+  159:     uint8_t count;
+  160: };
+  161: 
+  162: static void *ethosu_mutex;
+  163: static void *ethosu_semaphore;
+  164: 
+  165: void *__attribute__((weak)) ethosu_mutex_create(void)
+  166: {
+  167:     static uint8_t mutex_placeholder;
+  168:     return &mutex_placeholder;
+  169: }
+  170: 
+  171: void __attribute__((weak)) ethosu_mutex_destroy(void *mutex)
+  172: {
+  173:     UNUSED(mutex);
+  174: }
+  175: 
+  176: int __attribute__((weak)) ethosu_mutex_lock(void *mutex)
+  177: {
+  178:     UNUSED(mutex);
+  179:     return 0;
+  180: }
+  181: 
+  182: int __attribute__((weak)) ethosu_mutex_unlock(void *mutex)
+  183: {
+  184:     UNUSED(mutex);
+  185:     return 0;
+  186: }
+  187: 
+  188: // Baremetal implementation of creating a semaphore
+  189: void *__attribute__((weak)) ethosu_semaphore_create(void)
+  190: {
+  191:     struct ethosu_semaphore_t *sem = malloc(sizeof(*sem));
+  192:     if (sem != NULL)
+  193:     {
+  194:         sem->count = 0;
+  195:     }
+  196:     return sem;
+  197: }
+  198: 
+  199: void __attribute__((weak)) ethosu_semaphore_destroy(void *sem)
+  200: {
+  201:     free((struct ethosu_semaphore_t *)sem);
+  202: }
+  203: 
+  204: // Baremetal simulation of waiting/sleeping for and then taking a semaphore using intrisics
+  205: int __attribute__((weak)) ethosu_semaphore_take(void *sem, uint64_t timeout)
+  206: {
+  207:     UNUSED(timeout);
+  208:     // Baremetal pseudo-example on how to trigger a timeout:
+  209:     // if (timeout != ETHOSU_SEMAPHORE_WAIT_FOREVER) {
+  210:     //     setup_a_timer_to_call_SEV_after_time(timeout);
+  211:     // }
+  212:     struct ethosu_semaphore_t *s = sem;
+  213:     while (s->count == 0)
+  214:     {
+  215:         __WFE();
+  216:         // Baremetal pseudo-example check if timeout triggered:
+  217:         // if (SEV_timer_triggered()) {
+  218:         //     return -1;
+  219:         // }
+  220:     }
+  221:     s->count--;
+  222:     return 0;
+  223: }
+  224: 
+  225: // Baremetal simulation of giving a semaphore and waking up processes using intrinsics
+  226: int __attribute__((weak)) ethosu_semaphore_give(void *sem)
+  227: {
+  228:     struct ethosu_semaphore_t *s = sem;
+  229:     s->count++;
+  230:     __SEV();
+  231:     return 0;
+  232: }
+  233: 
+  234: /******************************************************************************
+  235:  * Weak functions - Inference begin/end callbacks
+  236:  ******************************************************************************/
+  237: 
+
+--- CONTEXT 2: lines 302-462 ---
+MATCHES: ethosu_flush_dcache@347, base_addr_size@358
+  302: }
+  303: 
+  304: static int handle_optimizer_config(struct ethosu_driver *drv, struct opt_cfg_s const *opt_cfg_p)
+  305: {
+  306:     LOG_INFO("Optimizer release nbr: %u patch: %u", opt_cfg_p->da_data.rel_nbr, opt_cfg_p->da_data.patch_nbr);
+  307: 
+  308:     if (ethosu_dev_verify_optimizer_config(&drv->dev, opt_cfg_p->cfg, opt_cfg_p->id) != true)
+  309:     {
+  310:         return -1;
+  311:     }
+  312: 
+  313:     return 0;
+  314: }
+  315: 
+  316: static int handle_command_stream(struct ethosu_driver *drv, const uint8_t *cmd_stream, const int cms_length)
+  317: {
+  318:     uint32_t cms_bytes = cms_length * BYTES_IN_32_BITS;
+  319: 
+  320:     LOG_INFO("handle_command_stream: cmd_stream=%p, cms_length %d", cmd_stream, cms_length);
+  321: 
+  322:     if (0 != ((ptrdiff_t)cmd_stream & MASK_16_BYTE_ALIGN))
+  323:     {
+  324:         LOG_ERR("Command stream addr %p not aligned to 16 bytes", cmd_stream);
+  325:         return -1;
+  326:     }
+  327: 
+  328:     // Verify minimum 16 byte alignment for base address'
+  329:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  330:     {
+  331:         if (0 != (drv->job.base_addr[i] & MASK_16_BYTE_ALIGN))
+  332:         {
+  333:             LOG_ERR("Base addr %d: 0x%" PRIx64 "not aligned to 16 bytes", i, drv->job.base_addr[i]);
+  334:             return -1;
+  335:         }
+  336:     }
+  337: 
+  338:     // DEPRECATION WARNING:
+  339:     // It is advised against letting the driver handle flushing/cleaning of the cache, as this will
+  340:     // be done for every invokation. It is up to the application code to ensure cache coherency
+  341:     // before invoking an inference.
+  342:     //
+  343:     // The cache flush call below will flush/clean every base pointer marked in the flush mask.
+  344:     // Typically only the scratch tensor contains RW data shared between the CPU and NPU, and needs
+  345:     // to be flushed/cleaned before invoking an inference.
+  346:     //
+  347:     // It is recommended to not implement/override the default empty ethosu_flush_dcache() weak
+  348:     // function.
+  349:     //
+  350:     // NOTE: It is required that any base pointer marked for cache flush/clean is aligned to the
+  351:     // cache line size.
+  352: 
+  353:     // Flush/clean the cache for base pointers marked in the mask
+  354:     for (int i = 0; i < drv->job.num_base_addr; i++)
+  355:     {
+  356:         if (drv->basep_flush_mask & (1 << i))
+  357:         {
+  358:             ethosu_flush_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  359:         }
+  360:     }
+  361: 
+  362:     // Request power gating disabled during inference run
+  363:     if (ethosu_request_power(drv))
+  364:     {
+  365:         LOG_ERR("Failed to request power");
+  366:         return -1;
+  367:     }
+  368: 
+  369:     drv->job.state = ETHOSU_JOB_RUNNING;
+  370: 
+  371:     // Inference begin callback
+  372:     ethosu_inference_begin(drv, drv->job.user_arg);
+  373: 
+  374:     // Execute the command stream
+  375:     ethosu_dev_run_command_stream(&drv->dev, cmd_stream, cms_bytes, drv->job.base_addr, drv->job.num_base_addr);
+  376: 
+  377:     return 0;
+  378: }
+  379: 
+  380: /******************************************************************************
+  381:  * Weak functions - Interrupt handler
+  382:  ******************************************************************************/
+  383: void __attribute__((weak)) ethosu_irq_handler(struct ethosu_driver *drv)
+  384: {
+  385:     // Prevent race condition where interrupt triggered after a timeout waiting
+  386:     // for semaphore, but before NPU is reset.
+  387:     if (drv->job.result == ETHOSU_JOB_RESULT_TIMEOUT)
+  388:     {
+  389:         return;
+  390:     }
+  391: 
+  392:     drv->job.state  = ETHOSU_JOB_DONE;
+  393:     drv->job.result = ethosu_dev_handle_interrupt(&drv->dev) ? ETHOSU_JOB_RESULT_OK : ETHOSU_JOB_RESULT_ERROR;
+  394:     ethosu_semaphore_give(drv->semaphore);
+  395: }
+  396: 
+  397: /******************************************************************************
+  398:  * Functions API
+  399:  ******************************************************************************/
+  400: 
+  401: void ethosu_set_basep_cache_mask(struct ethosu_driver *drv, uint8_t flush_mask, uint8_t invalidate_mask)
+  402: {
+  403:     drv->basep_flush_mask      = flush_mask;
+  404:     drv->basep_invalidate_mask = invalidate_mask;
+  405: }
+  406: 
+  407: int ethosu_init(struct ethosu_driver *drv,
+  408:                 void *const base_address,
+  409:                 const void *fast_memory,
+  410:                 const size_t fast_memory_size,
+  411:                 uint32_t secure_enable,
+  412:                 uint32_t privilege_enable)
+  413: {
+  414:     LOG_INFO("Initializing NPU: base_address=%p, fast_memory=%p, fast_memory_size=%zu, secure=%" PRIu32
+  415:              ", privileged=%" PRIu32,
+  416:              base_address,
+  417:              fast_memory,
+  418:              fast_memory_size,
+  419:              secure_enable,
+  420:              privilege_enable);
+  421: 
+  422:     if (!ethosu_mutex)
+  423:     {
+  424:         ethosu_mutex = ethosu_mutex_create();
+  425:         if (!ethosu_mutex)
+  426:         {
+  427:             LOG_ERR("Failed to create global driver mutex");
+  428:             return -1;
+  429:         }
+  430:     }
+  431: 
+  432:     if (!ethosu_semaphore)
+  433:     {
+  434:         ethosu_semaphore = ethosu_semaphore_create();
+  435:         if (!ethosu_semaphore)
+  436:         {
+  437:             LOG_ERR("Failed to create global driver semaphore");
+  438:             return -1;
+  439:         }
+  440:     }
+  441: 
+  442:     drv->fast_memory           = (uintptr_t)fast_memory;
+  443:     drv->fast_memory_size      = fast_memory_size;
+  444:     drv->power_request_counter = 0;
+  445: 
+  446:     // Set default cache flush/clean and invalidate base pointer masks to invalidate the scratch
+  447:     // base pointer where Vela for TFLM is placing the scratch buffer (tensor arena)
+  448:     ethosu_set_basep_cache_mask(drv, (1 << SCRATCH_BASE_ADDR_INDEX), (1 << SCRATCH_BASE_ADDR_INDEX));
+  449: 
+  450:     // Initialize the device and set requested security state and privilege mode
+  451:     if (!ethosu_dev_init(&drv->dev, base_address, secure_enable, privilege_enable))
+  452:     {
+  453:         LOG_ERR("Failed to initialize Ethos-U device");
+  454:         return -1;
+  455:     }
+  456: 
+  457:     drv->semaphore = ethosu_semaphore_create();
+  458:     if (!drv->semaphore)
+  459:     {
+  460:         LOG_ERR("Failed to create driver semaphore");
+  461:         return -1;
+  462:     }
+
+--- CONTEXT 3: lines 521-808 ---
+MATCHES: base_addr_size@566, ethosu_invoke_async@634, custom_data_size@636, custom_data_size@647, ethosu_invoke_v3@739, ethosu_invoke_async@747
+  521:             ethosu_dev_set_clock_and_power(&drv->dev, ETHOSU_CLOCK_Q_ENABLE, ETHOSU_POWER_Q_ENABLE);
+  522:         }
+  523:     }
+  524: }
+  525: 
+  526: void ethosu_get_driver_version(struct ethosu_driver_version *ver)
+  527: {
+  528:     assert(ver != NULL);
+  529:     ver->major = ETHOSU_DRIVER_VERSION_MAJOR;
+  530:     ver->minor = ETHOSU_DRIVER_VERSION_MINOR;
+  531:     ver->patch = ETHOSU_DRIVER_VERSION_PATCH;
+  532: }
+  533: 
+  534: void ethosu_get_hw_info(struct ethosu_driver *drv, struct ethosu_hw_info *hw)
+  535: {
+  536:     assert(hw != NULL);
+  537:     ethosu_dev_get_hw_info(&drv->dev, hw);
+  538: }
+  539: 
+  540: int ethosu_wait(struct ethosu_driver *drv, bool block)
+  541: {
+  542:     int ret = 0;
+  543: 
+  544:     switch (drv->job.state)
+  545:     {
+  546:     case ETHOSU_JOB_IDLE:
+  547:         LOG_ERR("Inference job not running...");
+  548:         ret = -2;
+  549:         break;
+  550:     case ETHOSU_JOB_RUNNING:
+  551:         if (!block)
+  552:         {
+  553:             // Inference still running, do not block
+  554:             ret = 1;
+  555:             break;
+  556:         }
+  557:         // fall through
+  558:     case ETHOSU_JOB_DONE:
+  559:         // Invalidate cache for base pointers marked to be invalidated, typically the
+  560:         // scratch tensor base pointer containing the tensor arena.
+  561:         // NOTE: Requires the base pointers to be cache line size aligned.
+  562:         for (int i = 0; i < drv->job.num_base_addr; i++)
+  563:         {
+  564:             if (drv->basep_invalidate_mask & (1 << i))
+  565:             {
+  566:                 ethosu_invalidate_dcache((uint32_t *)(uintptr_t)drv->job.base_addr[i], drv->job.base_addr_size[i]);
+  567:             }
+  568:         }
+  569: 
+  570:         // Wait for interrupt in blocking mode. In non-blocking mode
+  571:         // the interrupt has already triggered
+  572:         ret = ethosu_semaphore_take(drv->semaphore, ETHOSU_SEMAPHORE_WAIT_INFERENCE);
+  573:         if (ret < 0)
+  574:         {
+  575:             drv->job.result = ETHOSU_JOB_RESULT_TIMEOUT;
+  576: 
+  577:             // There's a race where the NPU interrupt can have fired between semaphore
+  578:             // timing out and setting the result above (checked in interrupt handler).
+  579:             // By checking if the job state has been changed (only set to DONE by interrupt
+  580:             // handler), we know if the interrupt handler has run, if so decrement the
+  581:             // semaphore count by one (given in interrupt handler).
+  582:             if (drv->job.state == ETHOSU_JOB_DONE)
+  583:             {
+  584:                 drv->job.result = ETHOSU_JOB_RESULT_TIMEOUT; // Reset back to timeout
+  585:                 ethosu_semaphore_take(drv->semaphore, ETHOSU_SEMAPHORE_WAIT_INFERENCE);
+  586:             }
+  587:         }
+  588: 
+  589:         // Inference done callback - always called even in case of timeout
+  590:         ethosu_inference_end(drv, drv->job.user_arg);
+  591: 
+  592:         // Release power gating disabled requirement
+  593:         ethosu_release_power(drv);
+  594: 
+  595:         // Check NPU and interrupt status
+  596:         if (drv->job.result)
+  597:         {
+  598:             if (drv->job.result == ETHOSU_JOB_RESULT_ERROR)
+  599:             {
+  600:                 LOG_ERR("NPU error(s) occured during inference.");
+  601:                 ethosu_dev_print_err_status(&drv->dev);
+  602:             }
+  603:             else
+  604:             {
+  605:                 LOG_ERR("NPU inference timed out.");
+  606:             }
+  607: 
+  608:             // Reset the NPU
+  609:             (void)ethosu_soft_reset(drv);
+  610: 
+  611:             ret = -1;
+  612:         }
+  613:         else
+  614:         {
+  615:             LOG_DEBUG("Inference finished successfully...");
+  616:             ret = 0;
+  617:         }
+  618: 
+  619:         // Reset internal job (state resets to IDLE)
+  620:         ethosu_reset_job(drv);
+  621:         break;
+  622: 
+  623:     default:
+  624:         LOG_ERR("Unexpected job state");
+  625:         ethosu_reset_job(drv);
+  626:         ret = -1;
+  627:         break;
+  628:     }
+  629: 
+  630:     // Return inference job status
+  631:     return ret;
+  632: }
+  633: 
+  634: int ethosu_invoke_async(struct ethosu_driver *drv,
+  635:                         const void *custom_data_ptr,
+  636:                         const int custom_data_size,
+  637:                         uint64_t *const base_addr,
+  638:                         const size_t *base_addr_size,
+  639:                         const int num_base_addr,
+  640:                         void *user_arg)
+  641: {
+  642:     assert(custom_data_ptr != NULL);
+  643:     assert(base_addr != NULL);
+  644:     assert(base_addr_size != NULL);
+  645: 
+  646:     const struct cop_data_s *data_ptr = custom_data_ptr;
+  647:     const struct cop_data_s *data_end = (struct cop_data_s *)((ptrdiff_t)custom_data_ptr + custom_data_size);
+  648: 
+  649:     // Make sure an inference is not already running
+  650:     if (drv->job.state != ETHOSU_JOB_IDLE)
+  651:     {
+  652:         LOG_ERR("Inference already running, or waiting to be cleared...");
+  653:         return -1;
+  654:     }
+  655: 
+  656:     drv->job.state            = ETHOSU_JOB_IDLE;
+  657:     drv->job.custom_data_ptr  = custom_data_ptr;
+  658:     drv->job.custom_data_size = custom_data_size;
+  659:     drv->job.base_addr        = base_addr;
+  660:     drv->job.base_addr_size   = base_addr_size;
+  661:     drv->job.num_base_addr    = num_base_addr;
+  662:     drv->job.user_arg         = user_arg;
+  663: 
+  664:     // First word in custom_data_ptr should contain "Custom Operator Payload 1"
+  665:     if (data_ptr->word != ETHOSU_FOURCC)
+  666:     {
+  667:         LOG_ERR("Custom Operator Payload: %" PRIu32 " is not correct, expected %x", data_ptr->word, ETHOSU_FOURCC);
+  668:         goto err;
+  669:     }
+  670: 
+  671:     // Custom data length must be a multiple of 32 bits
+  672:     if ((custom_data_size % BYTES_IN_32_BITS) != 0)
+  673:     {
+  674:         LOG_ERR("custom_data_size=0x%x not a multiple of 4", (unsigned)custom_data_size);
+  675:         goto err;
+  676:     }
+  677: 
+  678:     data_ptr++;
+  679: 
+  680:     // Adjust base address to fast memory area
+  681:     if (drv->fast_memory != 0 && num_base_addr > FAST_MEMORY_BASE_ADDR_INDEX)
+  682:     {
+  683:         if (base_addr_size[FAST_MEMORY_BASE_ADDR_INDEX] > drv->fast_memory_size)
+  684:         {
+  685:             LOG_ERR("Fast memory area too small. fast_memory_size=%zu, base_addr_size=%zu",
+  686:                     drv->fast_memory_size,
+  687:                     base_addr_size[FAST_MEMORY_BASE_ADDR_INDEX]);
+  688:             goto err;
+  689:         }
+  690: 
+  691:         base_addr[FAST_MEMORY_BASE_ADDR_INDEX] = drv->fast_memory;
+  692:     }
+  693: 
+  694:     // Parse Custom Operator Payload data
+  695:     while (data_ptr < data_end)
+  696:     {
+  697:         switch (data_ptr->driver_action_command)
+  698:         {
+  699:         case OPTIMIZER_CONFIG:
+  700:             LOG_DEBUG("OPTIMIZER_CONFIG");
+  701:             struct opt_cfg_s const *opt_cfg_p = (const struct opt_cfg_s *)data_ptr;
+  702: 
+  703:             if (handle_optimizer_config(drv, opt_cfg_p) < 0)
+  704:             {
+  705:                 goto err;
+  706:             }
+  707:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD + OPTIMIZER_CONFIG_LENGTH_32_BIT_WORD;
+  708:             break;
+  709:         case COMMAND_STREAM:
+  710:             // Vela only supports putting one COMMAND_STREAM per op
+  711:             LOG_DEBUG("COMMAND_STREAM");
+  712:             const uint8_t *command_stream = (const uint8_t *)(data_ptr + 1);
+  713:             int cms_length                = (data_ptr->reserved << 16) | data_ptr->length;
+  714: 
+  715:             if (handle_command_stream(drv, command_stream, cms_length) < 0)
+  716:             {
+  717:                 goto err;
+  718:             }
+  719:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD + cms_length;
+  720:             break;
+  721:         case NOP:
+  722:             LOG_DEBUG("NOP");
+  723:             data_ptr += DRIVER_ACTION_LENGTH_32_BIT_WORD;
+  724:             break;
+  725:         default:
+  726:             LOG_ERR("UNSUPPORTED driver_action_command: %u", data_ptr->driver_action_command);
+  727:             goto err;
+  728:             break;
+  729:         }
+  730:     }
+  731: 
+  732:     return 0;
+  733: err:
+  734:     LOG_ERR("Failed to invoke inference.");
+  735:     ethosu_reset_job(drv);
+  736:     return -1;
+  737: }
+  738: 
+  739: int ethosu_invoke_v3(struct ethosu_driver *drv,
+  740:                      const void *custom_data_ptr,
+  741:                      const int custom_data_size,
+  742:                      uint64_t *const base_addr,
+  743:                      const size_t *base_addr_size,
+  744:                      const int num_base_addr,
+  745:                      void *user_arg)
+  746: {
+  747:     if (ethosu_invoke_async(
+  748:             drv, custom_data_ptr, custom_data_size, base_addr, base_addr_size, num_base_addr, user_arg) < 0)
+  749:     {
+  750:         return -1;
+  751:     }
+  752: 
+  753:     return ethosu_wait(drv, true);
+  754: }
+  755: 
+  756: struct ethosu_driver *ethosu_reserve_driver(void)
+  757: {
+  758:     struct ethosu_driver *drv = NULL;
+  759: 
+  760:     LOG_INFO("Acquiring NPU driver handle");
+  761:     ethosu_semaphore_take(ethosu_semaphore, ETHOSU_SEMAPHORE_WAIT_FOREVER); // This is meant to block until available
+  762: 
+  763:     ethosu_mutex_lock(ethosu_mutex);
+  764:     drv = registered_drivers;
+  765: 
+  766:     while (drv != NULL)
+  767:     {
+  768:         if (!drv->reserved)
+  769:         {
+  770:             drv->reserved = true;
+  771:             LOG_DEBUG("NPU driver handle %p reserved", drv);
+  772:             break;
+  773:         }
+  774:         drv = drv->next;
+  775:     }
+  776:     ethosu_mutex_unlock(ethosu_mutex);
+  777: 
+  778:     if (!drv)
+  779:     {
+  780:         LOG_ERR("No NPU driver handle available, but semaphore taken");
+  781:     }
+  782: 
+  783:     return drv;
+  784: }
+  785: 
+  786: void ethosu_release_driver(struct ethosu_driver *drv)
+  787: {
+  788:     ethosu_mutex_lock(ethosu_mutex);
+  789:     if (drv != NULL && drv->reserved)
+  790:     {
+  791:         if (drv->job.state == ETHOSU_JOB_RUNNING || drv->job.state == ETHOSU_JOB_DONE)
+  792:         {
+  793:             // Give the inference one shot to complete or force kill the job
+  794:             if (ethosu_wait(drv, false) == 1)
+  795:             {
+  796:                 // Still running, soft reset the NPU and reset driver
+  797:                 drv->power_request_counter = 0;
+  798:                 ethosu_soft_reset(drv);
+  799:                 ethosu_reset_job(drv);
+  800:             }
+  801:         }
+  802: 
+  803:         drv->reserved = false;
+  804:         LOG_DEBUG("NPU driver handle %p released", drv);
+  805:         ethosu_semaphore_give(ethosu_semaphore);
+  806:     }
+  807:     ethosu_mutex_unlock(ethosu_mutex);
+  808: }
+
+============================================================================
+ETHOSU_CALLBACK : /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c
+============================================================================
+SHA256=f47577a6c6b1276d54b1f427ed134d79a96390e20a0d33074c17b93fdccd45a7
+EXPECTED_SHA256=f47577a6c6b1276d54b1f427ed134d79a96390e20a0d33074c17b93fdccd45a7
+ORIGINAL_HASH_MATCH=YES
+LINE_COUNT=118
+
+--- CONTEXT 1: lines 37-118 ---
+MATCHES: ethosu_flush_dcache@82, SCB_CleanDCache_by_Addr@90, SCB_InvalidateDCache_by_Addr@107
+   37: 		return false;
+   38: 	}
+   39: 
+   40: 	uintptr_t base = (uintptr_t)p;
+   41: 	uintptr_t limit = base + bytes - 1;
+   42: 	size_t nn_flush_size = ARRAY_SIZE(no_need_to_invalidate_or_flush_areas);
+   43: 
+   44: 	for (size_t i = 0; i < nn_flush_size; i++) {
+   45: 		if (base >= no_need_to_invalidate_or_flush_areas[i].base &&
+   46: 		    limit <= no_need_to_invalidate_or_flush_areas[i].limit) {
+   47: 			return false;
+   48: 		}
+   49: 	}
+   50: 
+   51: 	return true;
+   52: }
+   53: 
+   54: bool __attribute__((weak)) ethosu_area_needs_invalidate_dcache(const void *p, size_t bytes)
+   55: {
+   56: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   57: 	if (!p) {
+   58: 		return true;
+   59: 	}
+   60: 
+   61: 	return area_needs_invalidate_or_flush(p, bytes);
+   62: }
+   63: 
+   64: bool __attribute__((weak)) ethosu_area_needs_flush_dcache(const void *p, size_t bytes)
+   65: {
+   66: 	/* Passing NULL as p argument expects the whole cache to be flushed. */
+   67: 	if (!p) {
+   68: 		return true;
+   69: 	}
+   70: 
+   71: 	return area_needs_invalidate_or_flush(p, bytes);
+   72: }
+   73: 
+   74: uint64_t ethosu_address_remap(uint64_t address, int index)
+   75: {
+   76: 	(void)index;
+   77: 
+   78: 	/* Double cast to avoid build warning about pointer/integer size mismatch */
+   79: 	return local_to_global((void *) (uint32_t) address);
+   80: }
+   81: 
+   82: void ethosu_flush_dcache(uint32_t *p, size_t bytes)
+   83: {
+   84: 	if (p && ethosu_area_needs_flush_dcache(p, bytes)) {
+   85: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+   86: 			/*
+   87: 			 * For small ranges, do what we were told, but if excessively big,
+   88: 			 * faster to do a full cache operation
+   89: 			 */
+   90: 			SCB_CleanDCache_by_Addr(p, bytes);
+   91: 		} else {
+   92: 			SCB_CleanDCache();
+   93: 		}
+   94: 	} else {
+   95: 		__DSB();
+   96: 	}
+   97: }
+   98: 
+   99: void ethosu_invalidate_dcache(uint32_t *p, size_t bytes)
+  100: {
+  101: 	if (p && ethosu_area_needs_invalidate_dcache(p, bytes)) {
+  102: 		if (bytes <= GLOBAL_CLEAN_INVALIDATE_THRESHOLD_SIZE) {
+  103: 			/*
+  104: 			 * For small ranges, do what we were told, but if excessively big,
+  105: 			 * faster to do a full cache operation
+  106: 			 */
+  107: 			SCB_InvalidateDCache_by_Addr(p, bytes);
+  108: 		} else {
+  109: 			/*
+  110: 			 * Not safe to globally invalidate without cleaning
+  111: 			 * unless we know there are no write-back areas in the system
+  112: 			 */
+  113: 			SCB_CleanInvalidateDCache();
+  114: 		}
+  115: 	} else {
+  116: 		__DSB();
+  117: 	}
+  118: }
+
+============================================================================
+TFLM_ETHOSU : /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+============================================================================
+SHA256=51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+EXPECTED_SHA256=51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+ORIGINAL_HASH_MATCH=YES
+LINE_COUNT=207
+
+--- CONTEXT 1: lines 41-207 ---
+MATCHES: base_addrs@86, base_addrs@88, ethosu_reserve_driver@163, ethosu_invoke_v3@167, ethosu_release_driver@175
+   41:   TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+   42:   return context->AllocatePersistentBuffer(context, sizeof(OpData));
+   43: }
+   44: 
+   45: TfLiteStatus Prepare(TfLiteContext* context, TfLiteNode* node) {
+   46:   TFLITE_DCHECK(context != nullptr);
+   47:   TF_LITE_ENSURE(context, node->inputs->size > 0);
+   48:   TFLITE_DCHECK(node->user_data != nullptr);
+   49:   TF_LITE_ENSURE(context, node->custom_initial_data_size > 0);
+   50: 
+   51:   OpData* data = static_cast<OpData*>(node->user_data);
+   52:   int num_base_addr = node->inputs->size + node->outputs->size;
+   53: 
+   54:   // Request arrays for the base address pointers and sizes.
+   55:   TF_LITE_ENSURE_STATUS(context->RequestScratchBufferInArena(
+   56:       context, num_base_addr * sizeof(uint64_t), &data->base_addr_idx));
+   57:   TF_LITE_ENSURE_STATUS(context->RequestScratchBufferInArena(
+   58:       context, num_base_addr * sizeof(size_t), &data->base_addr_size_idx));
+   59: 
+   60:   // Get command stream data size.
+   61:   MicroContext* micro_context = GetMicroContext(context);
+   62:   TfLiteTensor* tensor = micro_context->AllocateTempInputTensor(node, 0);
+   63:   data->cms_data_size = tensor->bytes;
+   64:   micro_context->DeallocateTempTfLiteTensor(tensor);
+   65:   return kTfLiteOk;
+   66: }
+   67: 
+   68: TfLiteStatus Eval(TfLiteContext* context, TfLiteNode* node) {
+   69:   // TCN V6 runtime profiling counters.
+   70:   static uint32_t tcn_v6_npu_invocation_index = 0;
+   71:   static uint32_t tcn_v6_npu_cumulative_invoke_ms = 0;
+   72:   static uint32_t tcn_v6_npu_cumulative_irq_delta = 0;
+   73: 
+   74:   TFLITE_DCHECK(node->user_data != nullptr);
+   75:   TFLITE_DCHECK(context != nullptr);
+   76:   TFLITE_DCHECK(context->GetScratchBuffer != nullptr);
+   77: 
+   78:   // Get base addresses.
+   79:   TfLiteEvalTensor* tensor;
+   80:   int i = 0;
+   81:   int num_tensors = 0;
+   82:   void* cms_data;
+   83:   uint8_t co_type;
+   84:   int result;
+   85:   const OpData* data = static_cast<const OpData*>(node->user_data);
+   86:   uint64_t* base_addrs = static_cast<uint64_t*>(
+   87:       context->GetScratchBuffer(context, data->base_addr_idx));
+   88:   size_t* base_addrs_size = static_cast<size_t*>(
+   89:       context->GetScratchBuffer(context, data->base_addr_size_idx));
+   90: 
+   91:   const uint8_t* custom_data =
+   92:       static_cast<uint8_t const*>(node->custom_initial_data);
+   93:   auto root = flexbuffers::GetRoot(custom_data, node->custom_initial_data_size);
+   94:   co_type = root.AsInt8();
+   95:   if (co_type != CO_TYPE_ETHOSU) {
+   96:     MicroPrintf("CO_TYPE != ETHOSU");
+   97:     return kTfLiteError;
+   98:   }
+   99: 
+  100:   // Get command stream data address.
+  101:   tensor = context->GetEvalTensor(context, node->inputs->data[0]);
+  102:   cms_data = reinterpret_cast<void*>(tensor->data.uint8);
+  103: 
+  104:   // Get addresses to weights/scratch/input data.
+  105:   for (i = 1; i < node->inputs->size; ++i) {
+  106:     tensor = context->GetEvalTensor(context, node->inputs->data[i]);
+  107:     base_addrs[num_tensors] =
+  108:         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->data.uint8));
+  109:     size_t byte_size = 1;
+  110:     for (int k = 0; k < tensor->dims->size; k++) {
+  111:       byte_size = byte_size * tensor->dims->data[k];
+  112:     }
+  113:     base_addrs_size[num_tensors] = byte_size;
+  114:     num_tensors++;
+  115:   }
+  116: 
+  117:   // Get addresses to output data.
+  118:   for (i = 0; i < node->outputs->size; ++i) {
+  119:     tensor = context->GetEvalTensor(context, node->outputs->data[i]);
+  120:     base_addrs[num_tensors] =
+  121:         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor->data.uint8));
+  122:     size_t byte_size = 1;
+  123:     for (int k = 0; k < tensor->dims->size; k++) {
+  124:       byte_size = byte_size * tensor->dims->data[k];
+  125:     }
+  126:     base_addrs_size[num_tensors] = byte_size;
+  127:     num_tensors++;
+  128:   }
+  129: 
+  130:   // When Vela optimizes a tflite file it will assign the tensors like this:
+  131:   //
+  132:   // +-------+------------------------+  +--------+-------------+
+  133:   // | INPUT | Description            |  | OUTPUT | Description |
+  134:   // +-------+------------------------+  +--------+-------------+
+  135:   // |     0 | Ethos-U command stream |  |   0..m | Outputs     |
+  136:   // |     1 | TFLM model             |  +--------+-------------+
+  137:   // |     2 | TFLM arena             |
+  138:   // |     3 | Ethos-U fast scratch   |
+  139:   // |  4..n | Inputs                 |
+  140:   // +-------+------------------------+
+  141:   //
+  142:   // This code will assign the NPU base addresses like this:
+  143:   //
+  144:   // +--------------+----------------------+
+  145:   // | Base address | Description          |
+  146:   // +--------------+----------------------+
+  147:   // |            0 | TFLM model           |
+  148:   // |            1 | TFLM arena           |
+  149:   // |            2 | Ethos-U fast scratch |
+  150:   // |         3..n | Input tensors        |
+  151:   // |         n..m | Output tensors       |
+  152:   // +--------------+----------------------+
+  153:   //
+  154:   // The number of base address will be limited to 8.
+  155:   //
+  156:   // NOTE! The command stream produced by Vela will access the IFM and OFM
+  157:   // buffers using base address 1. This means that it is not possible to point
+  158:   // the input and output tensors outside of the TFLM arena.
+  159:   num_tensors = std::min(num_tensors, 8);
+  160: 
+  161:   const uint32_t tcn_v6_call_index = ++tcn_v6_npu_invocation_index;
+  162:   const int64_t tcn_v6_reserve_start_ms = k_uptime_get();
+  163:   struct ethosu_driver *drv = ethosu_reserve_driver();
+  164:   const uint32_t tcn_v6_reserve_ms = (uint32_t)(k_uptime_get() - tcn_v6_reserve_start_ms);
+  165:   const uint32_t tcn_v6_irq_before = tcn_v6_ethosu_irq_count_get();
+  166:   const int64_t tcn_v6_invoke_start_ms = k_uptime_get();
+  167:   result = ethosu_invoke_v3(
+  168:       drv, cms_data, data->cms_data_size, base_addrs,
+  169:       base_addrs_size, num_tensors,
+  170:       GetMicroContext(context)->external_context());
+  171:   const uint32_t tcn_v6_invoke_ms = (uint32_t)(k_uptime_get() - tcn_v6_invoke_start_ms);
+  172:   const uint32_t tcn_v6_irq_after = tcn_v6_ethosu_irq_count_get();
+  173:   const uint32_t tcn_v6_irq_delta = tcn_v6_irq_after - tcn_v6_irq_before;
+  174:   const int64_t tcn_v6_release_start_ms = k_uptime_get();
+  175:   ethosu_release_driver(drv);
+  176:   const uint32_t tcn_v6_release_ms = (uint32_t)(k_uptime_get() - tcn_v6_release_start_ms);
+  177:   tcn_v6_npu_cumulative_invoke_ms += tcn_v6_invoke_ms;
+  178:   tcn_v6_npu_cumulative_irq_delta += tcn_v6_irq_delta;
+  179:   printk("TCN_V6_NPU_PROFILE: idx=%u status=%d drv_valid=%u "
+  180:          "cmd_tensor_bytes=%d base_regions=%d reserve_ms=%u "
+  181:          "invoke_ms=%u release_ms=%u irq_before=%u "
+  182:          "irq_after=%u irq_delta=%u cumulative_invoke_ms=%u "
+  183:          "cumulative_irq_delta=%u\n",
+  184:          tcn_v6_call_index, result, (drv != nullptr) ? 1u : 0u,
+  185:          data->cms_data_size, num_tensors, tcn_v6_reserve_ms,
+  186:          tcn_v6_invoke_ms, tcn_v6_release_ms,
+  187:          tcn_v6_irq_before, tcn_v6_irq_after,
+  188:          tcn_v6_irq_delta, tcn_v6_npu_cumulative_invoke_ms,
+  189:          tcn_v6_npu_cumulative_irq_delta);
+  190: 
+  191:   if (-1 == result) {
+  192:     return kTfLiteError;
+  193:   } else {
+  194:     return kTfLiteOk;
+  195:   }
+  196: }
+  197: 
+  198: }  // namespace
+  199: 
+  200: TFLMRegistration* Register_ETHOSU() {
+  201:   static TFLMRegistration r = tflite::micro::RegisterOp(Init, Prepare, Eval);
+  202:   return &r;
+  203: }
+  204: 
+  205: const char* GetString_ETHOSU() { return "ethos-u"; }
+  206: 
+  207: }  // namespace tflite
+
+============================================================================
+MAINLOOP : /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/MainLoop.cc
+============================================================================
+SHA256=64e338ada4d41cf7a7e3c1b8566911a957ac0a2e6ab3a273045fc22c62b44226
+EXPECTED_SHA256=64e338ada4d41cf7a7e3c1b8566911a957ac0a2e6ab3a273045fc22c62b44226
+ORIGINAL_HASH_MATCH=YES
+LINE_COUNT=1104
+TERM_NOT_FOUND=TcnV6RepeatCaptureFinalConvIfm
+TERM_NOT_FOUND=REPEAT_FINALCONV_IFM
+
+--- CONTEXT 1: lines 751-927 ---
+MATCHES: TcnV6Repeat@796, TcnV6Repeat@800, REPEAT_RUN_BEGIN@823
+  751:            model_pointer,
+  752:            static_cast<unsigned int>(model_length));
+  753: 
+  754:     MemoryRegion compute_buffer(activationBuf, sizeof(activationBuf));
+  755:     MemoryRegion model_buffer(
+  756:         const_cast<uint8_t*>(model_pointer), model_length);
+  757: 
+  758:     static TcnV6Model model;
+  759: 
+  760:     if (!model.PrepareResolver()) {
+  761:         printk("TCN_V6_ERROR: resolver preparation failed\n");
+  762:         return;
+  763:     }
+  764: 
+  765:     printk("TCN_V6: initializing TFLM model\n");
+  766: 
+  767:     if (!model.Init(compute_buffer, model_buffer)) {
+  768:         printk("TCN_V6_ERROR: TFLM model initialization/AllocateTensors failed\n");
+  769:         return;
+  770:     }
+  771: 
+  772:     if (model.GetNumInputs() != kInputCount ||
+  773:         model.GetNumOutputs() != 1U) {
+  774:         printk("TCN_V6_ERROR: model interface count mismatch inputs=%u outputs=%u\n",
+  775:                static_cast<unsigned int>(model.GetNumInputs()),
+  776:                static_cast<unsigned int>(model.GetNumOutputs()));
+  777:         return;
+  778:     }
+  779: 
+  780:     auto* interpreter = model.GetBackendData().m_pInterpreter.get();
+  781: 
+  782:     if (!ValidateAndPopulateInputs(interpreter) ||
+  783:         !ValidateOutput(interpreter)) {
+  784:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  785:         return;
+  786:     }
+  787: 
+  788:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  789:            model.ContainsEthosUOperator() ? 1U : 0U);
+  790: 
+  791:     printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  792:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  793:            static_cast<unsigned int>(sizeof(activationBuf)));
+  794: 
+  795: 
+  796:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  797: 
+  798:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  799:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  800:            kTcnV6RepeatRuns);
+  801: 
+  802:     auto tcn_v6_crc32 = [](const uint8_t* data, uint32_t bytes) -> uint32_t {
+  803:         uint32_t crc = 0xFFFFFFFFU;
+  804: 
+  805:         for (uint32_t i = 0U; i < bytes; ++i) {
+  806:             crc ^= static_cast<uint32_t>(data[i]);
+  807: 
+  808:             for (uint32_t bit = 0U; bit < 8U; ++bit) {
+  809:                 const uint32_t mask =
+  810:                     0U - static_cast<uint32_t>(crc & 1U);
+  811:                 crc = (crc >> 1U) ^ (0xEDB88320U & mask);
+  812:             }
+  813:         }
+  814: 
+  815:         return ~crc;
+  816:     };
+  817: 
+  818:     uint32_t completed_runs = 0U;
+  819: 
+  820:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  821:         const uint32_t run_number = pass + 1U;
+  822: 
+  823:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  824:                run_number, 1U + (pass * 14U));
+  825: 
+  826:         // Restore every original input tensor before each Invoke().
+  827:         if (!ValidateAndPopulateInputs(interpreter)) {
+  828:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  829:                    run_number);
+  830:             return;
+  831:         }
+  832: 
+  833:         const uint64_t start_cycles = k_cycle_get_64();
+  834:         const bool inference_ok = model.RunInference();
+  835:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+  836:         const uint64_t elapsed_us = k_cyc_to_us_floor64(elapsed_cycles);
+  837: 
+  838:         printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  839:                "cycles=%llu elapsed_us=%llu\n",
+  840:                run_number,
+  841:                inference_ok ? 1U : 0U,
+  842:                static_cast<unsigned long long>(elapsed_cycles),
+  843:                static_cast<unsigned long long>(elapsed_us));
+  844: 
+  845:         if (!inference_ok) {
+  846:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=invoke_failed\n",
+  847:                    run_number);
+  848:             return;
+  849:         }
+  850: 
+  851:         if (!ValidateOutput(interpreter)) {
+  852:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  853:                    run_number);
+  854:             return;
+  855:         }
+  856: 
+  857:         TfLiteTensor* repeat_output = interpreter->output(0);
+  858:         const uint32_t output_crc = tcn_v6_crc32(
+  859:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  860:             static_cast<uint32_t>(repeat_output->bytes));
+  861: 
+  862:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  863:                run_number,
+  864:                static_cast<unsigned int>(repeat_output->bytes),
+  865:                static_cast<unsigned int>(output_crc));
+  866: 
+  867:         ++completed_runs;
+  868: 
+  869:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  870:                run_number, completed_runs);
+  871:     }
+  872: 
+  873:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  874:     k_sleep(K_MSEC(500));
+  875:     tcn_v6_repeat_emit_summary();
+  876:     k_sleep(K_MSEC(300));
+  877: 
+  878: 
+  879:     if (completed_runs != kTcnV6RepeatRuns) {
+  880:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  881:         return;
+  882:     }
+  883: 
+  884:     // Preserve the existing detailed numerical comparison for the final run.
+  885:     ReportOutput(interpreter);
+  886: 
+  887: 
+  888:     printk("TCN_V6_ARENA_FINAL: used=%u capacity=%u bytes\n",
+  889:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  890:            static_cast<unsigned int>(sizeof(activationBuf)));
+  891: 
+  892:     printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+  893: }
+  894: 
+  895: 
+  896: namespace {
+  897: 
+  898: struct TcnV6RepeatTensorStats {
+  899:   uint32_t seen;
+  900:   uint32_t bytes;
+  901:   uint32_t crc;
+  902:   uint32_t ref_crc;
+  903:   uint32_t ref_mismatches;
+  904:   int32_t min_value;
+  905:   int32_t max_value;
+  906: };
+  907: 
+  908: struct TcnV6RepeatProfile {
+  909:   uint32_t seen;
+  910:   int32_t status;
+  911:   uint32_t driver_valid;
+  912:   uint32_t invoke_ms;
+  913:   uint32_t irq_delta;
+  914: };
+  915: 
+  916: static TcnV6RepeatTensorStats g_tcn_v6_input_stats[3] = {};
+  917: static TcnV6RepeatTensorStats g_tcn_v6_output_stats[3] = {};
+  918: static TcnV6RepeatProfile g_tcn_v6_profile[3] = {};
+  919: 
+  920: static int TcnV6RepeatSlot(uint32_t index) {
+  921:   if (index == 1u) return 0;
+  922:   if (index == 15u) return 1;
+  923:   if (index == 29u) return 2;
+  924:   return -1;
+  925: }
+  926: 
+  927: static uint32_t TcnV6RepeatCrc32(
+
+============================================================================
+AUDIT SUMMARY
+============================================================================
+READ_ONLY_AUDIT=YES
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FIRMWARE_FLASHED=NO
+OSPI1_REPROGRAMMED=NO
+
+AUDIT_LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_v9_poison_source_audit_20261201.log
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FIRMWARE_FLASHED=NO
+OSPI1_REPROGRAMMED=NO
