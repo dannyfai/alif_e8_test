@@ -1,0 +1,799 @@
+============================================================
+HEATSTROKE TCN V6 — VELA 5.2.0 CVF MIRRORPAD RETEST
+Wed Dec  2 12:23:56 PM HKT 2026
+============================================================
+INPUT_TFLITE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/tflite_int8mask_cast_gather_audit_20261124_151459/symmetric394_int8mask_cast.tflite
+VENV=/home/user/vela5_2_0_tcn_v6_py312_20261202
+OUT_DIR=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/vela_v5_2_0_retest_20261202_u55_128_performance
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_vela5_2_0_cvf_mirrorpad_retest_20261202.log
+
+========== DISK SPACE ==========
+Filesystem      Size  Used Avail Use% Mounted on
+tmpfs           3.0G  5.6M  3.0G   1% /run
+/dev/nvme0n1p5  275G  126G  136G  49% /
+tmpfs           7.4G     0  7.4G   0% /dev/shm
+efivarfs        268K  143K  121K  55% /sys/firmware/efi/efivars
+none            1.0M     0  1.0M   0% /run/credentials/systemd-journald.service
+none            1.0M     0  1.0M   0% /run/credentials/systemd-resolved.service
+/dev/nvme0n1p1  256M   70M  187M  28% /boot/efi
+tmpfs           7.4G  356K  7.4G   1% /tmp
+tmpfs           1.5G   56K  1.5G   1% /run/user/60578
+tmpfs           1.5G   48K  1.5G   1% /run/user/1000
+
+========== PREFLIGHT ==========
+MODEL_SHA256=8f0560876be0deb8511cb200e5971eeefc57cab329534c457e742958cf45d048
+MODEL_INTEGRITY=PASS
+VELA_CONFIG=/home/user/sdk-alif/alif/samples/modules/executorch/ensemble_vela.ini
+18ade4f3797bc99d30e269315853376bb0539fa220a8f3d7dc755d8afbea61ea  /home/user/sdk-alif/alif/samples/modules/executorch/ensemble_vela.ini
+
+========== PREPARING ISOLATED VELA ENVIRONMENT ==========
+Collecting ethos-u-vela==5.2.0
+  Downloading ethos_u_vela-5.2.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (10 kB)
+Collecting flatbuffers (from ethos-u-vela==5.2.0)
+  Using cached flatbuffers-25.12.19-py2.py3-none-any.whl.metadata (1.0 kB)
+Collecting numpy>=1.23.0 (from ethos-u-vela==5.2.0)
+  Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (6.6 kB)
+Downloading ethos_u_vela-5.2.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (2.0 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 54.9 MB/s eta 0:00:00
+Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (15.7 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 15.7/15.7 MB 89.4 MB/s eta 0:00:00
+Using cached flatbuffers-25.12.19-py2.py3-none-any.whl (26 kB)
+Installing collected packages: flatbuffers, numpy, ethos-u-vela
+Successfully installed ethos-u-vela-5.2.0 flatbuffers-25.12.19 numpy-2.5.5
+
+========== VELA VERSION ==========
+5.2.0
+Name: ethos-u-vela
+Version: 5.2.0
+Summary: Neural network model compiler for Arm Ethos-U NPUs
+Home-page: https://gitlab.arm.com/artificial-intelligence/ethos-u/ethos-u-vela
+Author: 
+Author-email: Arm Ltd <mlg-vela@arm.com>
+License-Expression: Apache-2.0
+Location: /home/user/vela5_2_0_tcn_v6_py312_20261202/lib/python3.12/site-packages
+Requires: flatbuffers, numpy
+Required-by: 
+
+========== VELA CLI CAPABILITY CHECK ==========
+usage: vela [-h] [--version] [--api-version] [--supported-ops-report]
+            [--list-config-files] [--list-configs LIST_CONFIGS]
+            [--output-dir OUTPUT_DIR] [--output-format {tflite,raw}]
+            [--enable-debug-db] [--config CONFIG] [--verbose-all]
+            [--verbose-config] [--verbose-graph] [--verbose-quantization]
+            [--verbose-packing] [--verbose-tensor-purpose]
+            [--verbose-tensor-format] [--verbose-schedule]
+            [--verbose-allocation] [--verbose-high-level-command-stream]
+            [--verbose-register-command-stream] [--verbose-operators]
+            [--verbose-weights] [--verbose-cycle-estimate]
+            [--verbose-performance] [--verbose-progress]
+            [--show-cpu-operations] [--ignore-ops OP[,OP...]] [--timing]
+            [--force-symmetric-int-weights]
+            [--accelerator-config {ethos-u55-32,ethos-u55-64,ethos-u55-128,ethos-u55-256,ethos-u65-256,ethos-u65-512,ethos-u85-128,ethos-u85-256,ethos-u85-512,ethos-u85-1024,ethos-u85-2048}]
+            [--system-config SYSTEM_CONFIG] [--memory-mode MEMORY_MODE]
+            [--tensor-allocator {LinearAlloc,Greedy,HillClimb}]
+            [--show-subgraph-io-summary] [--max-block-dependency {0,1,2,3}]
+            [--optimise {Size,Performance}]
+            [--arena-cache-size ARENA_CACHE_SIZE]
+            [--cpu-tensor-alignment CPU_TENSOR_ALIGNMENT]
+            [--recursion-limit RECURSION_LIMIT]
+            [--hillclimb-max-iterations HILLCLIMB_MAX_ITERATIONS]
+            [--cop-format {COP1,COP2}] [--separate-io-regions]
+            [--experimental-softmax-int16-neg-exp-range EXPERIMENTAL_SOFTMAX_INT16_NEG_EXP_RANGE]
+            [--debug-force-legacy-core] [--debug-force-regor]
+            [--disable-chaining] [--disable-fwd] [--disable-cascading]
+            [--disable-buffering] [--disable-ifm-reuse]
+            [NETWORK]
+
+Neural network model compiler for Arm Ethos-U NPUs
+
+positional arguments:
+  NETWORK               Filename of the input network
+
+options:
+  -h, --help            show this help message and exit
+  --version             show program's version number and exit
+  --api-version         [DEPRECATED] Displays the version of the external API.
+  --supported-ops-report
+                        Generate the SUPPORTED_OPS.md file in the current
+                        working directory and exit
+  --list-config-files   Display all available configurations in the
+                        `config_files` folder and exit. To select config file,
+                        use the --config argument with one of the listed
+                        config files (For example: --config Arm/vela.ini )
+  --list-configs LIST_CONFIGS
+                        Display all configurations defined in the specified
+                        config file
+  --output-dir OUTPUT_DIR
+                        Output directory to write files to (default: output)
+  --output-format {tflite,raw}
+                        Output format (default: tflite).
+  --enable-debug-db     Enables the calculation and writing of a network debug
+                        database to output directory
+  --config CONFIG       Vela configuration file(s) in Python ConfigParser .ini
+                        file format
+  --verbose-all         Enable all verbose options
+  --verbose-config      Enable system configuration and memory mode debug
+  --verbose-graph       Enable graph optimizer debug
+  --verbose-quantization
+                        Enable quantization debug
+  --verbose-packing     [DEPRECATED] Enable pass packing debug
+  --verbose-tensor-purpose
+                        [DEPRECATED] Enable tensor purpose debug
+  --verbose-tensor-format
+                        Enable tensor format debug
+  --verbose-schedule    Enable schedule debug
+  --verbose-allocation  Enable tensor allocation debug
+  --verbose-high-level-command-stream
+                        Enable high level command stream debug
+  --verbose-register-command-stream
+                        Enable register command stream debug
+  --verbose-operators   [DEPRECATED] Enable operator list debug
+  --verbose-weights     Enable weights information debug
+  --verbose-cycle-estimate
+                        Enable cycle estimate information debug
+  --verbose-performance
+                        Enable performance information debug
+  --verbose-progress    [DEPRECATED] Enable progress information debug
+  --show-cpu-operations
+                        Show the operations that fall back to the CPU
+  --ignore-ops OP[,OP...]
+                        Let the specified TFLite builtin operator types fall
+                        back to the CPU
+  --timing              [DEPRECATED] Time the compiler doing operations
+  --force-symmetric-int-weights
+                        Forces all zero points to 0 for signed integer weights
+  --accelerator-config {ethos-u55-32,ethos-u55-64,ethos-u55-128,ethos-u55-256,ethos-u65-256,ethos-u65-512,ethos-u85-128,ethos-u85-256,ethos-u85-512,ethos-u85-1024,ethos-u85-2048}
+                        Accelerator configuration to use (default:
+                        ethos-u55-256)
+  --system-config SYSTEM_CONFIG
+                        System configuration to select from the Vela
+                        configuration file (default: internal-default)
+  --memory-mode MEMORY_MODE
+                        Memory mode to select from the Vela configuration file
+                        (default: internal-default)
+  --tensor-allocator {LinearAlloc,Greedy,HillClimb}
+                        Tensor Allocator algorithm (default: HillClimb)
+  --show-subgraph-io-summary
+                        [DEPRECATED] Shows a summary of all the subgraphs and
+                        their inputs and outputs
+  --max-block-dependency {0,1,2,3}
+                        [DEPRECATED] Set the maximum value that can be used
+                        for the block dependency between npu kernel operations
+                        (default: 3)
+  --optimise {Size,Performance}
+                        Set the optimisation strategy. The Size strategy
+                        prioritises lower memory usage. The Performance
+                        strategy prioritises inference speed and uses --arena-
+                        cache-size as a memory target for performance
+                        optimisations, if specified (default: Performance)
+  --arena-cache-size ARENA_CACHE_SIZE
+                        Set the size of the arena cache memory area, in bytes.
+                        If specified, this option overrides the memory mode
+                        attribute with the same name in a Vela configuration
+                        file. Its exact behaviour depends on the optimisation
+                        strategy specified by --optimise and the selected
+                        memory mode.
+  --cpu-tensor-alignment CPU_TENSOR_ALIGNMENT
+                        Controls the allocation byte alignment of CPU tensors
+                        including Ethos-U Custom operator inputs and outputs
+                        (default: 16 Bytes)
+  --recursion-limit RECURSION_LIMIT
+                        [DEPRECATED] Set the recursion depth limit, may result
+                        in RecursionError if too low (default: 1000)
+  --hillclimb-max-iterations HILLCLIMB_MAX_ITERATIONS
+                        [DEPRECATED] Set the maximum number of iterations the
+                        Hill Climb tensor allocator will run (default: 99999)
+  --cop-format {COP1,COP2}
+  --separate-io-regions
+                        Use separate regions for input and output tensors
+                        (implies COP2 driver actions format)
+  --experimental-softmax-int16-neg-exp-range EXPERIMENTAL_SOFTMAX_INT16_NEG_EXP_RANGE
+                        [EXPERIMENTAL]: Set the negative exponent range (0,
+                        65535) for int16 softmax (default: 10.0)
+  --debug-force-legacy-core
+                        Debug: Use the deprecated legacy Python compilation
+                        core
+  --debug-force-regor   [DEPRECATED] Debug: Force the use of the regor
+  --disable-chaining    [DEPRECATED]
+  --disable-fwd         [DEPRECATED]
+  --disable-cascading   [DEPRECATED]
+  --disable-buffering   [DEPRECATED]
+  --disable-ifm-reuse   [DEPRECATED]
+VELA_OPTION_SUPPORTED=--accelerator-config
+VELA_OPTION_SUPPORTED=--system-config
+VELA_OPTION_SUPPORTED=--memory-mode
+VELA_OPTION_SUPPORTED=--optimise
+VELA_OPTION_SUPPORTED=--output-dir
+
+========== COMPILING SAME MODEL FOR U55-128 ==========
+VELA_CONFIG_OPTION=ENABLED
+VELA_COMMAND: /home/user/vela5_2_0_tcn_v6_py312_20261202/bin/vela /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/tflite_int8mask_cast_gather_audit_20261124_151459/symmetric394_int8mask_cast.tflite --accelerator-config ethos-u55-128 --system-config RTSS_HE_SRAM_MRAM --memory-mode Shared_Sram --optimise Performance --output-dir /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/vela_v5_2_0_retest_20261202_u55_128_performance --config /home/user/sdk-alif/alif/samples/modules/executorch/ensemble_vela.ini --verbose-cycle-estimate --show-subgraph-io-summary --debug-force-legacy-core
+
+Warning: Option --show-subgraph-io-summary is deprecated and will be removed in a future release.
+Warning: Option --debug-force-legacy-core is deprecated and will be removed in a future release.
+Warning: Unsupported TensorFlow Lite semantics for CAST 'missing_mask_cast_float32'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_cast_float32
+Warning: Unsupported TensorFlow Lite semantics for GATHER '/Gather_output_0'. Placing on CPU instead
+ - Scalar Input tensors are only valid for op type: ADD, ARG_MAX, EXPAND_DIMS, MAXIMUM, MEAN, MINIMUM, MUL, QUANTIZE, SPLIT, SPLIT_V, SUB
+   Op has scalar input tensor(s): /Constant_output_0_int32_gather_op2
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/Gather_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Gather_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/svf.0/Gemm_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.0/Gemm_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/Unsqueeze_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.0/Gemm_output_0_DequantizeLinear_Output, /Unsqueeze_output_0
+Warning: Unsupported TensorFlow Lite semantics for GATHER '/Gather_1_output_0'. Placing on CPU instead
+ - Scalar Input tensors are only valid for op type: ADD, ARG_MAX, EXPAND_DIMS, MAXIMUM, MEAN, MINIMUM, MUL, QUANTIZE, SPLIT, SPLIT_V, SUB
+   Op has scalar input tensor(s): /Constant_4_output_0_int32_gather_op3
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/Gather_1_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Gather_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/svf.1/Gemm_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.1/Gemm_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/Unsqueeze_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.1/Gemm_output_0_DequantizeLinear_Output, /Unsqueeze_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for GATHER '/Gather_2_output_0'. Placing on CPU instead
+ - Scalar Input tensors are only valid for op type: ADD, ARG_MAX, EXPAND_DIMS, MAXIMUM, MEAN, MINIMUM, MUL, QUANTIZE, SPLIT, SPLIT_V, SUB
+   Op has scalar input tensor(s): /Constant_6_output_0_int32_gather_op4
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/Gather_2_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Gather_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/svf.2/Gemm_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.2/Gemm_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/Unsqueeze_2_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.2/Gemm_output_0_DequantizeLinear_Output, /Unsqueeze_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for GATHER '/Gather_3_output_0'. Placing on CPU instead
+ - Scalar Input tensors are only valid for op type: ADD, ARG_MAX, EXPAND_DIMS, MAXIMUM, MEAN, MINIMUM, MUL, QUANTIZE, SPLIT, SPLIT_V, SUB
+   Op has scalar input tensor(s): /Constant_7_output_0_int32_gather_op5
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/Gather_3_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Gather_3_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/svf.3/Gemm_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.3/Gemm_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/Unsqueeze_3_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.3/Gemm_output_0_DequantizeLinear_Output, /Unsqueeze_3_output_0
+Warning: Unsupported TensorFlow Lite semantics for GATHER '/Gather_4_output_0'. Placing on CPU instead
+ - Scalar Input tensors are only valid for op type: ADD, ARG_MAX, EXPAND_DIMS, MAXIMUM, MEAN, MINIMUM, MUL, QUANTIZE, SPLIT, SPLIT_V, SUB
+   Op has scalar input tensor(s): /Constant_8_output_0_int32_gather_op6
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/Gather_4_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Gather_4_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/svf.4/Gemm_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.4/Gemm_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/Unsqueeze_4_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.4/Gemm_output_0_DequantizeLinear_Output, /Unsqueeze_4_output_0
+Warning: Unsupported TensorFlow Lite semantics for GATHER '/Gather_5_output_0'. Placing on CPU instead
+ - Scalar Input tensors are only valid for op type: ADD, ARG_MAX, EXPAND_DIMS, MAXIMUM, MEAN, MINIMUM, MUL, QUANTIZE, SPLIT, SPLIT_V, SUB
+   Op has scalar input tensor(s): /Constant_9_output_0_int32_gather_op7
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/Gather_5_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Gather_5_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/svf.5/Gemm_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.5/Gemm_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/Unsqueeze_5_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /svf.5/Gemm_output_0_DequantizeLinear_Output, /Unsqueeze_5_output_0
+Warning: Unsupported TensorFlow Lite semantics for CONCATENATION '/Concat_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Unsqueeze_1_output_0, /Unsqueeze_2_output_0, /Concat_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/Where_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_cast_float32, /Concat_output_0, /Where_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB 'missing_mask_inverse_float32'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_ones_float32, missing_mask_cast_float32, missing_mask_inverse_float32
+Warning: Unsupported TensorFlow Lite semantics for MUL '/Where_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_inverse_float32, x_values, /Where_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUM '/ReduceSum_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /ReduceSum_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUM '/ReduceSum_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /ReduceSum_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB 'valid_observation_count_before_minimum'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: valid_observation_total_steps_900, /ReduceSum_output_0, valid_observation_count_before_minimum
+Warning: Unsupported TensorFlow Lite semantics for MAXIMUM '/Clip_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: valid_observation_count_before_minimum, /Constant_18_output_0, /Clip_output_0
+Warning: Unsupported TensorFlow Lite semantics for DIV '/Div_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Div_output_0
+Warning: Unsupported TensorFlow Lite semantics for BROADCAST_ARGS 'broadcasted_shape'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: broadcasted_shape
+Warning: Unsupported TensorFlow Lite semantics for BROADCAST_TO '/Expand_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Expand_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL 'select_43_true_part'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_cast_float32, /Expand_output_0, select_43_true_part
+Warning: Unsupported TensorFlow Lite semantics for MUL 'select_43_false_part'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_inverse_float32, x_values, select_43_false_part
+Warning: Unsupported TensorFlow Lite semantics for ADD '/Where_3_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: select_43_true_part, select_43_false_part, /Where_3_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/cvf/cvf.0/Pad_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.0/Pad_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/cvf/cvf.1/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.1/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for MEAN '/cvf/cvf.2/ReduceMean_output_00'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.1/Conv_output_0_DequantizeLinear_Output_transposed_, /cvf/cvf.2/ReduceMean_output_00
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/cvf/cvf.2/ReduceMean_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/ReduceMean_output_00, /cvf/cvf.2/ReduceMean_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.2/Sub_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.1/Conv_output_0_DequantizeLinear_Output, /cvf/cvf.2/ReduceMean_output_0, /cvf/cvf.2/Sub_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.2/Mul_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Sub_output_0, /cvf/cvf.2/Sub_output_0, /cvf/cvf.2/Mul_output_0
+Warning: Unsupported TensorFlow Lite semantics for MEAN '/cvf/cvf.2/ReduceMean_1_output_00'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Mul_output_0_transposed_, /cvf/cvf.2/ReduceMean_1_output_00
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/cvf/cvf.2/ReduceMean_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/ReduceMean_1_output_00, /cvf/cvf.2/ReduceMean_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.2/Add_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/ReduceMean_1_output_0, /cvf/cvf.2/Constant_2_output_00, /cvf/cvf.2/Add_output_0
+Warning: Unsupported TensorFlow Lite semantics for SQRT '/cvf/cvf.2/Sqrt_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Sqrt_output_0
+Warning: Unsupported TensorFlow Lite semantics for DIV '/cvf/cvf.2/Div_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Div_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.2/Mul_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Div_output_0, model.cvf.2.weight0, /cvf/cvf.2/Mul_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.2/Add_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Mul_1_output_0, model.cvf.2.bias0, /cvf/cvf.2/Add_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_10_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Add_1_output_0, /cvf/cvf.3/Constant_11_output_00, /cvf/cvf.3/Mul_10_output_0
+Warning: Unsupported TensorFlow Lite semantics for GREATER_EQUAL '/cvf/cvf.3/GreaterOrEqual_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/GreaterOrEqual_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.2/Add_1_output_0, /cvf/cvf.3/Constant_output_00, /cvf/cvf.3/Mul_output_0
+Warning: Unsupported TensorFlow Lite semantics for ABS '/cvf/cvf.3/Abs_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_output_0, /cvf/cvf.3/Abs_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Abs_output_0, /cvf/cvf.3/Constant_1_output_00, /cvf/cvf.3/Mul_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.3/Add_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_1_output_0, /cvf/cvf.3/Constant_2_output_00, /cvf/cvf.3/Add_output_0
+Warning: Unsupported TensorFlow Lite semantics for DIV '/cvf/cvf.3/Mul_2_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_3_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_2_output_0, /cvf/cvf.3/Constant_4_output_00, /cvf/cvf.3/Mul_3_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.3/Sub_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_3_output_0, /cvf/cvf.3/Constant_5_output_00, /cvf/cvf.3/Sub_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_4_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Sub_output_0, /cvf/cvf.3/Mul_2_output_0, /cvf/cvf.3/Mul_4_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.3/Add_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_4_output_0, /cvf/cvf.3/Constant_6_output_00, /cvf/cvf.3/Add_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_5_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Add_1_output_0, /cvf/cvf.3/Mul_2_output_0, /cvf/cvf.3/Mul_5_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.3/Sub_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_5_output_0, /cvf/cvf.3/Constant_7_output_00, /cvf/cvf.3/Sub_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_6_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Sub_1_output_0, /cvf/cvf.3/Mul_2_output_0, /cvf/cvf.3/Mul_6_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.3/Add_2_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_6_output_0, /cvf/cvf.3/Constant_8_output_00, /cvf/cvf.3/Add_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_7_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Add_2_output_0, /cvf/cvf.3/Mul_2_output_0, /cvf/cvf.3/Mul_7_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_8_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Abs_output_0, /cvf/cvf.3/Abs_output_0, /cvf/cvf.3/Mul_8_output_0
+Warning: Unsupported TensorFlow Lite semantics for NEG '/cvf/cvf.3/Neg_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Neg_output_0
+Warning: Unsupported TensorFlow Lite semantics for EXP '/cvf/cvf.3/Exp_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Neg_output_0, /cvf/cvf.3/Exp_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_9_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_7_output_0, /cvf/cvf.3/Exp_output_0, /cvf/cvf.3/Mul_9_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.3/Sub_2_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Constant_9_output_00, /cvf/cvf.3/Mul_9_output_0, /cvf/cvf.3/Sub_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for NEG '/cvf/cvf.3/Neg_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Neg_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for SELECT_V2 '/cvf/cvf.3/Where_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Where_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.3/Add_3_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Where_output_0, /cvf/cvf.3/Constant_12_output_00, /cvf/cvf.3/Add_3_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.3/Mul_11_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.3/Mul_10_output_0, /cvf/cvf.3/Add_3_output_0, /cvf/cvf.3/Mul_11_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/cvf/cvf.4/Pad_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.4/Pad_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.5/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for MEAN '/cvf/cvf.6/ReduceMean_output_00'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.5/Conv_output_0_DequantizeLinear_Output_transposed_, /cvf/cvf.6/ReduceMean_output_00
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/cvf/cvf.6/ReduceMean_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/ReduceMean_output_00, /cvf/cvf.6/ReduceMean_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.6/Sub_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.5/Conv_output_0_DequantizeLinear_Output, /cvf/cvf.6/ReduceMean_output_0, /cvf/cvf.6/Sub_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.6/Mul_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Sub_output_0, /cvf/cvf.6/Sub_output_0, /cvf/cvf.6/Mul_output_0
+Warning: Unsupported TensorFlow Lite semantics for MEAN '/cvf/cvf.6/ReduceMean_1_output_00'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Mul_output_0_transposed_, /cvf/cvf.6/ReduceMean_1_output_00
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/cvf/cvf.6/ReduceMean_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/ReduceMean_1_output_00, /cvf/cvf.6/ReduceMean_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.6/Add_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/ReduceMean_1_output_0, /cvf/cvf.6/Constant_2_output_00, /cvf/cvf.6/Add_output_0
+Warning: Unsupported TensorFlow Lite semantics for SQRT '/cvf/cvf.6/Sqrt_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Sqrt_output_0
+Warning: Unsupported TensorFlow Lite semantics for DIV '/cvf/cvf.6/Div_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Div_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.6/Mul_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Div_output_0, model.cvf.6.weight0, /cvf/cvf.6/Mul_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.6/Add_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Mul_1_output_0, model.cvf.6.bias0, /cvf/cvf.6/Add_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_10_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Add_1_output_0, /cvf/cvf.7/Constant_11_output_00, /cvf/cvf.7/Mul_10_output_0
+Warning: Unsupported TensorFlow Lite semantics for GREATER_EQUAL '/cvf/cvf.7/GreaterOrEqual_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/GreaterOrEqual_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.6/Add_1_output_0, /cvf/cvf.7/Constant_output_00, /cvf/cvf.7/Mul_output_0
+Warning: Unsupported TensorFlow Lite semantics for ABS '/cvf/cvf.7/Abs_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_output_0, /cvf/cvf.7/Abs_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Abs_output_0, /cvf/cvf.7/Constant_1_output_00, /cvf/cvf.7/Mul_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.7/Add_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_1_output_0, /cvf/cvf.7/Constant_2_output_00, /cvf/cvf.7/Add_output_0
+Warning: Unsupported TensorFlow Lite semantics for DIV '/cvf/cvf.7/Mul_2_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_3_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_2_output_0, /cvf/cvf.7/Constant_4_output_00, /cvf/cvf.7/Mul_3_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.7/Sub_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_3_output_0, /cvf/cvf.7/Constant_5_output_00, /cvf/cvf.7/Sub_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_4_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Sub_output_0, /cvf/cvf.7/Mul_2_output_0, /cvf/cvf.7/Mul_4_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.7/Add_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_4_output_0, /cvf/cvf.7/Constant_6_output_00, /cvf/cvf.7/Add_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_5_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Add_1_output_0, /cvf/cvf.7/Mul_2_output_0, /cvf/cvf.7/Mul_5_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.7/Sub_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_5_output_0, /cvf/cvf.7/Constant_7_output_00, /cvf/cvf.7/Sub_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_6_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Sub_1_output_0, /cvf/cvf.7/Mul_2_output_0, /cvf/cvf.7/Mul_6_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.7/Add_2_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_6_output_0, /cvf/cvf.7/Constant_8_output_00, /cvf/cvf.7/Add_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_7_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Add_2_output_0, /cvf/cvf.7/Mul_2_output_0, /cvf/cvf.7/Mul_7_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_8_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Abs_output_0, /cvf/cvf.7/Abs_output_0, /cvf/cvf.7/Mul_8_output_0
+Warning: Unsupported TensorFlow Lite semantics for NEG '/cvf/cvf.7/Neg_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Neg_output_0
+Warning: Unsupported TensorFlow Lite semantics for EXP '/cvf/cvf.7/Exp_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Neg_output_0, /cvf/cvf.7/Exp_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_9_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_7_output_0, /cvf/cvf.7/Exp_output_0, /cvf/cvf.7/Mul_9_output_0
+Warning: Unsupported TensorFlow Lite semantics for SUB '/cvf/cvf.7/Sub_2_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Constant_9_output_00, /cvf/cvf.7/Mul_9_output_0, /cvf/cvf.7/Sub_2_output_0
+Warning: Unsupported TensorFlow Lite semantics for NEG '/cvf/cvf.7/Neg_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Neg_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for SELECT_V2 '/cvf/cvf.7/Where_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Where_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/cvf/cvf.7/Add_3_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Where_output_0, /cvf/cvf.7/Constant_12_output_00, /cvf/cvf.7/Add_3_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/cvf/cvf.7/Mul_11_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.7/Mul_10_output_0, /cvf/cvf.7/Add_3_output_0, /cvf/cvf.7/Mul_11_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/cvf/cvf.8/Pad_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.8/Pad_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/cvf/cvf.8/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /cvf/cvf.8/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for MUL '/Where_4_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_cast_float32, /cvf/cvf.8/Conv_output_0_DequantizeLinear_Output, /Where_4_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/Add_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Where_output_0, /Where_4_output_0, /Add_output_0
+Warning: Unsupported TensorFlow Lite semantics for DIV '/Div_1_output_0'. Placing on CPU instead
+ - Scalar Input tensors are only valid for op type: ADD, ARG_MAX, EXPAND_DIMS, MAXIMUM, MEAN, MINIMUM, MUL, QUANTIZE, SPLIT, SPLIT_V, SUB
+   Op has scalar input tensor(s): /Constant_23_output_0
+Warning: Unsupported TensorFlow Lite semantics for MUL '/Where_5_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: missing_mask_inverse_float32, x_values, /Where_5_output_0
+Warning: Unsupported TensorFlow Lite semantics for FULLY_CONNECTED '/non_seq_enc/Gemm_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: worker_features_18, model.non_seq_enc.weight_reshape, /non_seq_enc/Gemm_output_0
+Warning: Unsupported TensorFlow Lite semantics for RESHAPE '/Reshape_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /non_seq_enc/Gemm_output_0, /Reshape_output_0
+Warning: Unsupported TensorFlow Lite semantics for CONCATENATION '/Concat_1_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Where_5_output_0, x_mark, /Concat_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/Transpose_2_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Concat_1_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.0/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.0/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.0/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.0/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.0/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.0/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /Relu_output_0_DequantizeLinear_Output, /tcn_blocks.0/layer2/Relu_output_0, /tcn_blocks.0/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.0/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.0/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.0/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.1/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.1/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.1/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.1/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.1/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.1/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.0/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.1/layer2/Relu_output_0, /tcn_blocks.1/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.1/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.1/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.1/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.1/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.2/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.2/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.2/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.2/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.2/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.1/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.2/layer2/Relu_output_0, /tcn_blocks.2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.2/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.2/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.2/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.3/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.3/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.3/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.3/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.3/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.3/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.2/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.3/layer2/Relu_output_0, /tcn_blocks.3/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.3/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.3/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.3/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.3/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.4/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.4/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.4/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.4/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.4/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.4/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.3/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.4/layer2/Relu_output_0, /tcn_blocks.4/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.4/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.4/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.4/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.4/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.5/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.5/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.5/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.5/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.5/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.5/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.4/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.5/layer2/Relu_output_0, /tcn_blocks.5/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.5/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.5/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.5/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.5/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.6/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.6/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.6/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.6/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.6/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.6/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.5/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.6/layer2/Relu_output_0, /tcn_blocks.6/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.6/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.6/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.6/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.6/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.7/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.7/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.7/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.7/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.7/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.7/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.6/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.7/layer2/Relu_output_0, /tcn_blocks.7/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.7/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.7/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.7/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.7/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.8/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.8/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.8/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.8/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.8/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.8/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.7/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.8/layer2/Relu_output_0, /tcn_blocks.8/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.8/Relu_output_0_QuantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.8/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.8/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.8/Relu_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE '/tcn_blocks.9/layer2/pointwise/Conv_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.9/layer2/pointwise/Conv_output_0_DequantizeLinear_Output
+Warning: Unsupported TensorFlow Lite semantics for RELU '/tcn_blocks.9/layer2/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.9/layer2/pointwise/Conv_output_0_DequantizeLinear_Output, /tcn_blocks.9/layer2/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for ADD '/tcn_blocks.9/Relu_output_0'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.8/Relu_output_0_DequantizeLinear_Output, /tcn_blocks.9/layer2/Relu_output_0, /tcn_blocks.9/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for QUANTIZE '/tcn_blocks.9/Relu_output_0_DequantizeLinear_Output'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: /tcn_blocks.9/Relu_output_0
+Warning: Unsupported TensorFlow Lite semantics for DEQUANTIZE 'reconstructed_values'. Placing on CPU instead
+ - Input(s), Output and Weight tensors must have quantization parameters
+   Op has tensors with missing quantization parameters: reconstructed_values
+Warning: MIRROR_PAD '/cvf/cvf.8/Pad_output_0' is not supported on the NPU. Placing on CPU instead
+ - Tensors must be of type: int16, int32, int8, uint8
+   Tensor '/cvf/cvf.7/Mul_11_output_0' has data type: float32, Tensor '/cvf/cvf.8/Pad_output_0' has data type: float32
+Warning: MIRROR_PAD '/cvf/cvf.4/Pad_output_0' is not supported on the NPU. Placing on CPU instead
+ - Tensors must be of type: int16, int32, int8, uint8
+   Tensor '/cvf/cvf.3/Mul_11_output_0' has data type: float32, Tensor '/cvf/cvf.4/Pad_output_0' has data type: float32
+Warning: MIRROR_PAD '/cvf/cvf.0/Pad_output_0' is not supported on the NPU. Placing on CPU instead
+ - Tensors must be of type: int16, int32, int8, uint8
+   Tensor '/Where_3_output_0' has data type: float32, Tensor '/cvf/cvf.0/Pad_output_0' has data type: float32
+Warning: TRANSPOSE '/cvf/cvf.1/Conv_output_0_DequantizeLinear_Output_transposed_' is not supported on the NPU. Placing on CPU instead
+ - Tensors must be of type: int16, int32, int8, uint8
+   Tensor '/cvf/cvf.1/Conv_output_0_DequantizeLinear_Output' has data type: float32, Tensor '/cvf/cvf.1/Conv_output_0_DequantizeLinear_Output_transposed_' has data type: float32
+Warning: TRANSPOSE '/cvf/cvf.2/Mul_output_0_transposed_' is not supported on the NPU. Placing on CPU instead
+ - Tensors must be of type: int16, int32, int8, uint8
+   Tensor '/cvf/cvf.2/Mul_output_0' has data type: float32, Tensor '/cvf/cvf.2/Mul_output_0_transposed_' has data type: float32
+Warning: TRANSPOSE '/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output_transposed_' is not supported on the NPU. Placing on CPU instead
+ - Tensors must be of type: int16, int32, int8, uint8
+   Tensor '/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output' has data type: float32, Tensor '/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output_transposed_' has data type: float32
+Warning: TRANSPOSE '/cvf/cvf.6/Mul_output_0_transposed_' is not supported on the NPU. Placing on CPU instead
+ - Tensors must be of type: int16, int32, int8, uint8
+   Tensor '/cvf/cvf.6/Mul_output_0' has data type: float32, Tensor '/cvf/cvf.6/Mul_output_0_transposed_' has data type: float32
+Traceback (most recent call last):
+  File "/home/user/vela5_2_0_tcn_v6_py312_20261202/bin/vela", line 8, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/user/vela5_2_0_tcn_v6_py312_20261202/lib/python3.12/site-packages/ethosu/vela/vela.py", line 1371, in main
+    nng = process(
+          ^^^^^^^^
+  File "/home/user/vela5_2_0_tcn_v6_py312_20261202/lib/python3.12/site-packages/ethosu/vela/vela.py", line 81, in process
+    compiler_driver.compiler_driver(nng, arch, compiler_options, scheduler_options, network_type, output_basename)
+  File "/home/user/vela5_2_0_tcn_v6_py312_20261202/lib/python3.12/site-packages/ethosu/vela/compiler_driver.py", line 245, in compiler_driver
+    high_level_command_stream_generator.generate_high_level_command_stream_for_schedule(
+  File "/home/user/vela5_2_0_tcn_v6_py312_20261202/lib/python3.12/site-packages/ethosu/vela/high_level_command_stream_generator.py", line 63, in generate_high_level_command_stream_for_schedule
+    res += list(generate_high_level_commands_for_sched_op(sched_op, sg.schedule))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/vela5_2_0_tcn_v6_py312_20261202/lib/python3.12/site-packages/ethosu/vela/high_level_command_stream_generator.py", line 245, in generate_high_level_commands_for_sched_op
+    yield NpuStripe(
+          ^^^^^^^^^^
+  File "/home/user/vela5_2_0_tcn_v6_py312_20261202/lib/python3.12/site-packages/ethosu/vela/high_level_command_stream.py", line 243, in __init__
+    assert self.ofm_box.end_coord[i] <= ps.ofm_shapes[0][i]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+========== COMPILED OUTPUT INVENTORY ==========
+VELA_OUTPUT_MODEL=NOT_FOUND
+
+========== INPUT MODEL IMMUTABILITY CHECK ==========
+INPUT_MODEL_SHA256_AFTER=8f0560876be0deb8511cb200e5971eeefc57cab329534c457e742958cf45d048
+INPUT_MODEL_UNMODIFIED=PASS
+
+VELA_VERSION=5.2.0
+BUILD_STATUS=1
+COMPILE_ONLY=YES
+FIRMWARE_FLASHED=NO
+OSPI1_MODIFIED=NO
+ORIGINAL_MODEL_REPLACED=NO
+OUT_DIR=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/vela_v5_2_0_retest_20261202_u55_128_performance
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_vela5_2_0_cvf_mirrorpad_retest_20261202.log
