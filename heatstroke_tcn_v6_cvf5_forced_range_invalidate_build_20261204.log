@@ -1,0 +1,182 @@
+============================================================
+TCN V6 CVF5 EXPLICIT POST-COMPLETION RANGE INVALIDATION
+============================================================
+Fri Dec  4 08:18:43 PM HKT 2026
+APP=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204
+BUILD=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf5_forced_range_invalidate_build_20261204.log
+
+=== DISK SPACE ===
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p5  275G  130G  132G  50% /
+
+=== PREFLIGHT: REQUIRED PATHS ===
+PRESENT: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/CMakeLists.txt
+PRESENT: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/MainLoop.cc
+PRESENT: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/CMakeCache.txt
+PRESENT: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/zephyr/zephyr.bin
+PRESENT: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/zephyr/zephyr.elf
+PRESENT: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/zephyr/ospi1.bin
+PRESENT: /home/user/sdk-alif/modules/hal/ethos_u/src/ethosu_driver.c
+PRESENT: /home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/src/ethosu_callback.c
+PRESENT: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+PRESENT: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/arm-zephyr-eabi-nm
+
+=== PREFLIGHT: SOURCE HASHES ===
+DRIVER=227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+CALLBACK=f47577a6c6b1276d54b1f427ed134d79a96390e20a0d33074c17b93fdccd45a7
+KERNEL=51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+MAINLOOP=2212cc483dc5b9fb28efcda0c66baa60d1911d75462fd455d293e0238ca7ee9e
+SOURCE_PREFLIGHT=PASS
+
+=== PREFLIGHT: OSPI1 IMAGE ===
+OSPI1_SIZE=9689984
+OSPI1_SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+OSPI1_UNCHANGED=PASS
+
+=== PREFLIGHT: EXISTING DIAGNOSTIC KERNEL OBJECT ===
+KERNEL_OBJECT=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc.obj
+KERNEL_OBJECT_SHA256_BEFORE=8562b5aadcae82e002850e38c3c22e6756da78aedeea42a8224cd0d9440c655a
+KERNEL_HOOK_PRESENT=tcn_v6_repeat_third_ethosu_boundary
+KERNEL_HOOK_PRESENT=tcn_v6_repeat_third_ethosu_profile
+KERNEL_HOOK_PRESENT=tcn_v6_repeat_cvf5_staging_capture
+EXISTING_DIAGNOSTIC_KERNEL_OBJECT=PASS
+
+=== BACK UP SOURCES AND PREVIOUS BUILD ARTIFACTS ===
+BACKUP_DIR=/tmp/tcn_v6_forced_range_62WHo1
+KERNEL_ORIGINAL_MTIME=2026-12-04 19:43:04.629285920 +0800
+KERNEL_OBJECT_MTIME=2026-12-04 19:41:48.547128210 +0800
+
+=== PATCH DRIVER: POST-COMPLETION + EXACT CVF5 RANGE ===
+DRIVER_POST_COMPLETION_AND_FORCE_RANGE_PATCH=PASS
+
+=== PATCH CALLBACK: FORCE CMSIS INVALIDATE FOR EXACT RANGE ===
+CALLBACK_EXACT_RANGE_FORCE_PATCH=PASS
+
+=== VERIFY TEMPORARY PATCHES ===
+583:         * CACHE_COMPLETION_INVALIDATION_DIAGNOSTIC
+584-         *
+585-         * Invalidate only after semaphore completion and job state DONE.
+586-         */
+587-        if (drv->job.state == ETHOSU_JOB_DONE)
+588-        {
+589-            ++tcn_v6_forced_range_completed_jobs;
+590-
+591-            for (int i = 0; i < drv->job.num_base_addr; i++)
+592-            {
+593-                if (drv->basep_invalidate_mask & (1 << i))
+594-                {
+595-                    ethosu_invalidate_dcache(
+596-                        (uint32_t *)(uintptr_t)drv->job.base_addr[i],
+597-                        drv->job.base_addr_size[i]);
+598-                }
+599-            }
+600-
+601-            /*
+602-             * There are 15 NPU invocations per complete TCN V6 run.
+603-             * The CVF5 invocation is 3, 18, 33 for the three repeated runs.
+604-             */
+605-            if ((tcn_v6_forced_range_completed_jobs % 15U) == 3U)
+606-            {
+607-                const uint64_t stage_start = 0x02020B60ULL;
+608-                const uint64_t stage_end = stage_start + 58112ULL;
+609-                unsigned int covering_ranges = 0;
+610-
+611-                printk("TCN_V6_CACHE_JOB_DONE: job=%u state=DONE nbase=%u mask=0x%02x\n",
+612-                       (unsigned int)tcn_v6_forced_range_completed_jobs,
+613-                       (unsigned int)drv->job.num_base_addr,
+614-                       (unsigned int)drv->basep_invalidate_mask);
+615-
+616-                for (int i = 0; i < drv->job.num_base_addr; i++)
+617-                {
+618-                    if (drv->basep_invalidate_mask & (1 << i))
+619-                    {
+620-                        const uint64_t base =
+621-                            (uint64_t)drv->job.base_addr[i];
+622-                        const uint64_t bytes =
+623-                            (uint64_t)drv->job.base_addr_size[i];
+624-                        const uint64_t limit = base + bytes;
+625-                        const unsigned int covers =
+626-                            (base <= stage_start && limit >= stage_end) ? 1U : 0U;
+627-
+628-                        covering_ranges += covers;
+105:     * Explicit CVF5 staging-range diagnostic.
+106-     * Bypass the area predicate for this exact arena range and execute
+107-     * CMSIS range invalidation unconditionally after driver completion.
+108-     */
+109-    if (p && addr == (uintptr_t)0x02020B60 &&
+110-        bytes == (size_t)58112)
+111-    {
+112-        int predicate_allows =
+113-            ethosu_area_needs_invalidate_dcache(p, bytes) ? 1 : 0;
+114-
+115-        printk("TCN_V6_CACHE_CALLBACK_FORCE: addr=%p bytes=%u predicate=%d action=CMSIS_RANGE_INVALIDATE\n",
+116-               (void *)p,
+117-               (unsigned int)bytes,
+118-               predicate_allows);
+119-
+120-        SCB_InvalidateDCache_by_Addr(
+121-            (volatile void *)p,
+122-            (int32_t)bytes);
+123-        __DSB();
+124-        __ISB();
+125-
+126-        printk("TCN_V6_CACHE_CALLBACK_FORCE_DONE: addr=%p bytes=%u\n",
+127-               (void *)p,
+128-               (unsigned int)bytes);
+129-        return;
+130-    }
+131-
+132-    if (p && ethosu_area_needs_invalidate_dcache(p, bytes))
+133-    {
+134-        SCB_InvalidateDCache_by_Addr(
+135-            (volatile void *)p,
+136-            (int32_t)bytes);
+137-        __DSB();
+138-    }
+139-    else
+140-    {
+TEMPORARY_PATCH_VALIDATION=PASS
+
+=== PRESERVE EXISTING INSTRUMENTED KERNEL OBJECT ===
+KERNEL_SOURCE_TEMP_MTIME=2026-12-04 19:41:38.000000000 +0800
+KERNEL_OBJECT_MTIME=2026-12-04 19:41:48.547128210 +0800
+
+=== ACTIVATE ZEPHYR ENVIRONMENT ===
+Python 3.12.16
+West version: v1.5.0
+
+=== INCREMENTAL E8 RTSS-HE / ETHOS-U55-128 BUILD ===
+[1/11] Building C object modules/hal_ethos_u/ethos-u-core-driver/CMakeFiles/ethosu_core_driver.dir/src/ethosu_driver.c.obj
+[2/11] Linking C static library modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a
+[3/11] Building C object modules/alif/drivers/ethos_u/CMakeFiles/..__modules__hal__alif__drivers__ethos_u.dir/src/ethosu_callback.c.obj
+[4/11] Linking C static library modules/alif/drivers/ethos_u/lib..__modules__hal__alif__drivers__ethos_u.a
+[5/11] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc.obj
+[6/11] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[7/11] Linking CXX executable zephyr/zephyr_pre0.elf
+[8/11] Generating linker.cmd
+[9/11] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[10/11] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[11/11] Linking CXX executable zephyr/zephyr.elf
+Memory region         Used Size  Region Size  %age Used
+           FLASH:      257248 B      5632 KB      4.46%
+             RAM:       17968 B       256 KB      6.85%
+           SRAM0:       2624 KB         4 MB     64.06%
+ HOST_PERIPHERAL:          0 GB        16 MB      0.00%
+           SRAM1:          0 GB         4 MB      0.00%
+           OSPI1:     9689984 B        64 MB     14.44%
+        IDT_LIST:          0 GB        32 KB      0.00%
+Generating files from /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/zephyr/zephyr.elf for board: alif_e8_dk
+
+=== VERIFY EXISTING KERNEL OBJECT WAS REUSED ===
+KERNEL_OBJECT_SHA256_BEFORE=8562b5aadcae82e002850e38c3c22e6756da78aedeea42a8224cd0d9440c655a
+KERNEL_OBJECT_SHA256_AFTER=66c6a488b523871e53e06145f57a19567f66ca8aaa6ed931037c8059408bfb0e
+
+=== RESTORE SDK SOURCES ===
+DRIVER_RESTORED=227f7f247c163427f0531e43f42436eeccb202d2e5545f83af1626db10f5c5a0
+CALLBACK_RESTORED=f47577a6c6b1276d54b1f427ed134d79a96390e20a0d33074c17b93fdccd45a7
+KERNEL_RESTORED=51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+SDK_SOURCE_RESTORATION=PASS
+BUILD_NOT_VERIFIED: restoring previous firmware artifacts
+SCRIPT_EXIT=1
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf5_forced_range_invalidate_build_20261204.log
