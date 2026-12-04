@@ -1,0 +1,287 @@
+=== MainLoop third-boundary records, callbacks and summaries ===
+  1080	  }
+  1081	
+  1082	  g_tcn_v6_profile[slot].seen = 1u;
+  1083	  g_tcn_v6_profile[slot].status = status;
+  1084	  g_tcn_v6_profile[slot].driver_valid = driver_valid;
+  1085	  g_tcn_v6_profile[slot].invoke_ms = invoke_ms;
+  1086	  g_tcn_v6_profile[slot].irq_delta = irq_delta;
+  1087	}
+  1088	
+  1089	
+  1090	
+  1091	extern "C" void tcn_v6_repeat_ethosu_boundary2(
+  1092	    const int8_t* data,
+  1093	    uint32_t bytes,
+  1094	    uint32_t invocation_index,
+  1095	    uint32_t stage) {
+  1096	
+  1097	  const int slot = TcnV6RepeatSecondSlot(invocation_index);
+  1098	
+  1099	  if (slot < 0 || data == nullptr || bytes == 0u || stage > 1u) {
+  1100	    return;
+  1101	  }
+  1102	
+  1103	  if (stage == 0u) {
+  1104	    const int8_t* ref =
+  1105	        (bytes == sample317_second_ethosu_reference::kSecondEthosInputCount)
+  1106	            ? sample317_second_ethosu_reference::kSecondEthosInput
+  1107	            : nullptr;
+  1108	
+  1109	    TcnV6RepeatFillStats(
+  1110	        &g_tcn_v6_second_input_stats[slot],
+  1111	        data,
+  1112	        bytes,
+  1113	        ref
+  1114	    );
+  1115	
+  1116	  } else {
+  1117	    const int8_t* ref =
+  1118	        (bytes == sample317_second_ethosu_reference::kSecondEthosOutputCount)
+  1119	            ? sample317_second_ethosu_reference::kSecondEthosOutput
+  1120	            : nullptr;
+  1121	
+  1122	    TcnV6RepeatFillStats(
+  1123	        &g_tcn_v6_second_output_stats[slot],
+  1124	        data,
+  1125	        bytes,
+  1126	        ref
+  1127	    );
+  1128	  }
+  1129	}
+  1130	
+  1131	
+  1132	extern "C" void tcn_v6_repeat_ethosu_profile2(
+  1133	    uint32_t invocation_index,
+  1134	    int32_t status,
+  1135	    uint32_t driver_valid,
+  1136	    uint32_t invoke_ms,
+  1137	    uint32_t irq_delta) {
+  1138	
+  1139	  const int slot = TcnV6RepeatSecondSlot(invocation_index);
+  1140	  if (slot < 0) {
+  1141	    return;
+  1142	  }
+  1143	
+  1144	  g_tcn_v6_second_profile[slot].seen = 1u;
+  1145	  g_tcn_v6_second_profile[slot].status = status;
+  1146	  g_tcn_v6_second_profile[slot].driver_valid = driver_valid;
+  1147	  g_tcn_v6_second_profile[slot].invoke_ms = invoke_ms;
+  1148	  g_tcn_v6_second_profile[slot].irq_delta = irq_delta;
+  1149	}
+  1150	
+  1151	
+  1152	
+  1153	// Third Ethos-U partition: compact boundary and profile records.
+  1154	// Invocation indices 3, 18 and 33 correspond to the third NPU partition.
+  1155	struct TcnV6ThirdBoundaryRecord {
+  1156	  uint32_t seen;
+  1157	  uint32_t bytes;
+  1158	  uint32_t crc32;
+  1159	  uint32_t ref_mismatch;
+  1160	  int32_t min_value;
+  1161	  int32_t max_value;
+  1162	};
+  1163	
+  1164	struct TcnV6ThirdProfileRecord {
+  1165	  uint32_t seen;
+  1166	  int32_t status;
+  1167	  uint32_t driver_valid;
+  1168	  uint32_t invoke_ms;
+  1169	  uint32_t irq_delta;
+  1170	};
+  1171	
+  1172	static TcnV6ThirdBoundaryRecord g_tcn_v6_third_boundary[3][2] = {};
+  1173	static TcnV6ThirdProfileRecord g_tcn_v6_third_profile[3] = {};
+  1174	
+  1175	static int TcnV6ThirdSlot(uint32_t index) {
+  1176	  if (index == 3u) return 0;
+  1177	  if (index == 18u) return 1;
+  1178	  if (index == 33u) return 2;
+  1179	  return -1;
+  1180	}
+  1181	
+  1182	static uint32_t TcnV6ThirdCrc32(const int8_t* data, uint32_t bytes) {
+  1183	  uint32_t crc = 0xFFFFFFFFu;
+  1184	  for (uint32_t i = 0; i < bytes; ++i) {
+  1185	    crc ^= static_cast<uint8_t>(data[i]);
+  1186	    for (uint32_t bit = 0; bit < 8u; ++bit) {
+  1187	      const uint32_t mask = 0u - (crc & 1u);
+  1188	      crc = (crc >> 1u) ^ (0xEDB88320u & mask);
+  1189	    }
+  1190	  }
+  1191	  return crc ^ 0xFFFFFFFFu;
+  1192	}
+  1193	
+  1194	extern "C" void tcn_v6_repeat_third_ethosu_boundary(
+  1195	    const int8_t* data,
+  1196	    uint32_t bytes,
+  1197	    uint32_t invocation_index,
+  1198	    uint32_t stage) {
+  1199	  const int slot = TcnV6ThirdSlot(invocation_index);
+  1200	  if (slot < 0 || stage > 1u) {
+  1201	    return;
+  1202	  }
+  1203	
+  1204	  TcnV6ThirdBoundaryRecord& record =
+  1205	      g_tcn_v6_third_boundary[slot][stage];
+  1206	
+  1207	  record.seen = 1u;
+  1208	  record.bytes = bytes;
+  1209	  record.crc32 = 0u;
+  1210	  record.ref_mismatch = 0xFFFFFFFFu;
+  1211	  record.min_value = 0;
+  1212	  record.max_value = 0;
+  1213	
+  1214	  const int8_t* reference = nullptr;
+  1215	  uint32_t expected_bytes = 0u;
+  1216	
+  1217	  if (stage == 0u) {
+  1218	    reference = sample317_third_ethosu_reference::kThirdEthosInput;
+  1219	    expected_bytes = static_cast<uint32_t>(
+  1220	        sample317_third_ethosu_reference::kThirdEthosInputCount);
+  1221	  } else {
+  1222	    reference = sample317_third_ethosu_reference::kThirdEthosOutput;
+  1223	    expected_bytes = static_cast<uint32_t>(
+  1224	        sample317_third_ethosu_reference::kThirdEthosOutputCount);
+  1225	  }
+  1226	
+  1227	  if (data == nullptr || bytes != expected_bytes) {
+  1228	    return;
+  1229	  }
+  1230	
+  1231	  record.crc32 = TcnV6ThirdCrc32(data, bytes);
+  1232	  record.ref_mismatch = 0u;
+  1233	  record.min_value = 127;
+  1234	  record.max_value = -128;
+  1235	
+  1236	  for (uint32_t i = 0; i < bytes; ++i) {
+  1237	    const int32_t value = static_cast<int32_t>(data[i]);
+  1238	    if (data[i] != reference[i]) {
+  1239	      ++record.ref_mismatch;
+  1240	    }
+  1241	    if (value < record.min_value) {
+  1242	      record.min_value = value;
+  1243	    }
+  1244	    if (value > record.max_value) {
+  1245	      record.max_value = value;
+  1246	    }
+  1247	  }
+  1248	}
+  1249	
+  1250	extern "C" void tcn_v6_repeat_third_ethosu_profile(
+  1251	    uint32_t invocation_index,
+  1252	    int32_t status,
+  1253	    uint32_t driver_valid,
+  1254	    uint32_t invoke_ms,
+  1255	    uint32_t irq_delta) {
+  1256	  const int slot = TcnV6ThirdSlot(invocation_index);
+  1257	  if (slot < 0) {
+  1258	    return;
+  1259	  }
+  1260	
+  1261	  TcnV6ThirdProfileRecord& record = g_tcn_v6_third_profile[slot];
+  1262	  record.seen = 1u;
+  1263	  record.status = status;
+  1264	  record.driver_valid = driver_valid;
+  1265	  record.invoke_ms = invoke_ms;
+  1266	  record.irq_delta = irq_delta;
+  1267	}
+  1268	
+  1269	extern "C" void tcn_v6_repeat_emit_third_summary(void) {
+  1270	  static const uint32_t indices[3] = {3u, 18u, 33u};
+  1271	
+  1272	  printk("TCN_V6_REPEAT_THIRD_CAPTURE_SUMMARY: "
+  1273	         "buffered=YES crc32=IEEE runs=3\n");
+  1274	
+  1275	  for (uint32_t run = 0; run < 3u; ++run) {
+  1276	    const TcnV6ThirdBoundaryRecord& ifm =
+  1277	        g_tcn_v6_third_boundary[run][0];
+  1278	    const TcnV6ThirdBoundaryRecord& ofm =
+  1279	        g_tcn_v6_third_boundary[run][1];
+  1280	    const TcnV6ThirdProfileRecord& profile =
+  1281	        g_tcn_v6_third_profile[run];
+  1282	
+  1283	    printk("TCN_V6_REPEAT_THIRD_PARTITION_INPUT: "
+  1284	           "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+  1285	           "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+  1286	           run + 1u, indices[run], ifm.seen, ifm.bytes,
+  1287	           ifm.crc32,
+  1288	           sample317_third_ethosu_reference::kThirdEthosInputCrc32,
+  1289	           ifm.ref_mismatch, ifm.min_value, ifm.max_value);
+  1290	
+  1291	    printk("TCN_V6_REPEAT_THIRD_PARTITION_OUTPUT: "
+  1292	           "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+  1293	           "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+  1294	           run + 1u, indices[run], ofm.seen, ofm.bytes,
+  1295	           ofm.crc32,
+  1296	           sample317_third_ethosu_reference::kThirdEthosOutputCrc32,
+  1297	           ofm.ref_mismatch, ofm.min_value, ofm.max_value);
+  1298	
+  1299	    printk("TCN_V6_REPEAT_THIRD_PARTITION_PROFILE: "
+  1300	           "run=%u idx=%u seen=%u status=%d drv_valid=%u "
+  1301	           "invoke_ms=%u irq_delta=%u\n",
+  1302	           run + 1u, indices[run], profile.seen,
+  1303	           profile.status, profile.driver_valid,
+  1304	           profile.invoke_ms, profile.irq_delta);
+  1305	  }
+  1306	}
+  1307	
+  1308	extern "C" void tcn_v6_repeat_emit_second_summary(void) {
+  1309	  static const uint32_t indices[3] = {2u, 17u, 32u};
+  1310	
+  1311	  printk(
+  1312	      "TCN_V6_REPEAT_SECOND_CAPTURE_SUMMARY: "
+  1313	      "buffered=YES crc32=IEEE runs=3\n"
+  1314	  );
+  1315	
+  1316	  for (uint32_t slot = 0; slot < 3u; ++slot) {
+  1317	    TcnV6RepeatPrintTensor(
+  1318	        "INPUT",
+  1319	        slot + 1u,
+  1320	        indices[slot],
+  1321	        g_tcn_v6_second_input_stats[slot]
+  1322	    );
+  1323	
+  1324	    TcnV6RepeatPrintTensor(
+  1325	        "OUTPUT",
+  1326	        slot + 1u,
+  1327	        indices[slot],
+  1328	        g_tcn_v6_second_output_stats[slot]
+  1329	    );
+  1330	
+  1331	    printk(
+  1332	        "TCN_V6_REPEAT_SECOND_PARTITION_PROFILE: "
+  1333	        "run=%u idx=%u seen=%u status=%d "
+  1334	        "drv_valid=%u invoke_ms=%u irq_delta=%u\n",
+  1335	        slot + 1u,
+
+=== Ethos-U kernel third-partition tensor selection and callbacks ===
+   180	         "cmd_tensor_bytes=%d base_regions=%d reserve_ms=%u "
+   181	         "invoke_ms=%u release_ms=%u irq_before=%u "
+   182	         "irq_after=%u irq_delta=%u cumulative_invoke_ms=%u "
+   183	         "cumulative_irq_delta=%u\n",
+   184	         tcn_v6_call_index, result, (drv != nullptr) ? 1u : 0u,
+   185	         data->cms_data_size, num_tensors, tcn_v6_reserve_ms,
+   186	         tcn_v6_invoke_ms, tcn_v6_release_ms,
+   187	         tcn_v6_irq_before, tcn_v6_irq_after,
+   188	         tcn_v6_irq_delta, tcn_v6_npu_cumulative_invoke_ms,
+   189	         tcn_v6_npu_cumulative_irq_delta);
+   190	
+   191	  if (-1 == result) {
+   192	    return kTfLiteError;
+   193	  } else {
+   194	    return kTfLiteOk;
+   195	  }
+   196	}
+   197	
+   198	}  // namespace
+   199	
+   200	TFLMRegistration* Register_ETHOSU() {
+   201	  static TFLMRegistration r = tflite::micro::RegisterOp(Init, Prepare, Eval);
+   202	  return &r;
+   203	}
+   204	
+   205	const char* GetString_ETHOSU() { return "ethos-u"; }
+   206	
+   207	}  // namespace tflite
