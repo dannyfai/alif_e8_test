@@ -1,0 +1,148 @@
+CVF5 CAPTURE SOURCE AUDIT
+APP=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204
+
+========================================================================
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/MainLoop.cc
+========================================================================
+SIZE=46658 bytes
+
+=== CVF5 CAPTURE FUNCTION ===
+extern "C" void tcn_v6_repeat_cvf5_staging_capture(
+    const int8_t* data,
+    uint32_t bytes,
+    uint32_t invocation_index,
+    uintptr_t ifm_address,
+    uintptr_t staging_address) {
+  const int slot = TcnV6Cvf5StagingSlot(invocation_index);
+  if (slot < 0) {
+    return;
+  }
+
+  TcnV6Cvf5StagingRecord& record =
+      g_tcn_v6_cvf5_staging[slot];
+
+  record.seen = 1u;
+  record.bytes = bytes;
+  record.crc32 = 0u;
+  record.ifm_address = static_cast<uint32_t>(ifm_address);
+  record.staging_address = static_cast<uint32_t>(staging_address);
+
+  if (data == nullptr ||
+      bytes != static_cast<uint32_t>(
+          sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes)) {
+    return;
+  }
+
+  record.crc32 = TcnV6ThirdCrc32(data, bytes);
+}
+
+=== RELATED SOURCE REFERENCES ===
+6: #include "sample317_second_ethosu_builtin_ref_20261204.hpp"
+7: #include "sample317_third_ethosu_builtin_ref_20261204.hpp"
+8: #include "sample317_cvf4_cvf5_builtin_ref_20261204.hpp"
+9: 
+10: namespace {
+---
+1194: 
+1195: 
+1196: // CVF5 padded-input staging-copy capture.
+1197: // The source buffer is Vela arena offset 0x10B60.
+1198: // The third partition IFM establishes the arena base via offset 0x2D160.
+---
+1199: 
+1200: struct TcnV6Cvf5StagingRecord {
+1201:   uint32_t seen;
+1202:   uint32_t bytes;
+---
+1206: };
+1207: 
+1208: static TcnV6Cvf5StagingRecord g_tcn_v6_cvf5_staging[3] = {};
+1209: 
+1210: static int TcnV6Cvf5StagingSlot(uint32_t invocation_index) {
+---
+1211:   if (invocation_index == 3u) return 0;
+1212:   if (invocation_index == 18u) return 1;
+---
+1215: }
+1216: 
+1217: extern "C" void tcn_v6_repeat_cvf5_staging_capture(
+1218:     const int8_t* data,
+1219:     uint32_t bytes,
+---
+1221:     uintptr_t ifm_address,
+1222:     uintptr_t staging_address) {
+1223:   const int slot = TcnV6Cvf5StagingSlot(invocation_index);
+1224:   if (slot < 0) {
+1225:     return;
+---
+1226:   }
+1227: 
+1228:   TcnV6Cvf5StagingRecord& record =
+1229:       g_tcn_v6_cvf5_staging[slot];
+1230: 
+---
+1231:   record.seen = 1u;
+---
+1237:   if (data == nullptr ||
+1238:       bytes != static_cast<uint32_t>(
+1239:           sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes)) {
+1240:     return;
+1241:   }
+---
+1244: }
+1245: 
+1246: static void TcnV6EmitCvf5StagingSummary(void) {
+1247:   static const uint32_t indices[3] = {3u, 18u, 33u};
+1248:   const uint32_t reference_crc =
+---
+1249:       sample317_cvf4_cvf5_reference::kCvf5PaddedInputCrc32;
+1250:   const uint32_t reference_bytes =
+1251:       static_cast<uint32_t>(
+---
+1252:           sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes);
+1253: 
+1254:   printk("TCN_V6_REPEAT_CVF5_STAGING_SUMMARY: "
+---
+1255:          "buffered=YES crc32=IEEE runs=3\n");
+1256: 
+---
+1257:   for (uint32_t run = 0; run < 3u; ++run) {
+1258:     const TcnV6Cvf5StagingRecord& r =
+1259:         g_tcn_v6_cvf5_staging[run];
+1260: 
+---
+1261:     const uint32_t match =
+---
+1264:          r.crc32 == reference_crc) ? 1u : 0u;
+1265: 
+1266:     printk("TCN_V6_REPEAT_CVF5_STAGING_COPY: "
+1267:            "run=%u idx=%u seen=%u bytes=%u "
+1268:            "crc=%08x ref_crc=%08x match=%u "
+---
+1392:            profile.invoke_ms, profile.irq_delta);
+1393:   }
+1394:   TcnV6EmitCvf5StagingSummary();
+1395: }
+1396: 
+---
+
+========================================================================
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+========================================================================
+SIZE=1108 bytes
+
+=== REFERENCE DECLARATIONS / METADATA ===
+5: namespace sample317_cvf4_cvf5_reference {
+7: inline constexpr std::uint32_t kReferenceTensor173Index = 173U;
+8: inline constexpr std::uint32_t kReferenceTensor174Index = 174U;
+9: inline constexpr std::uint32_t kReferenceTensor175Index = 175U;
+14: inline constexpr std::uint32_t kCvf4ConvOutputCrc32 = 0x3E530291U;
+16: inline constexpr std::size_t kCvf5PaddedInputBytes = 58112U;
+17: inline constexpr float kCvf5PaddedInputScale = 0.03794609010219574f;
+18: inline constexpr std::int32_t kCvf5PaddedInputZeroPoint = 0;
+19: inline constexpr std::uint32_t kCvf5PaddedInputCrc32 = 0x2E28ED14U;
+21: inline constexpr std::size_t kCvf5ConvOutputBytes = 115200U;
+22: inline constexpr float kCvf5ConvOutputScale = 0.056205339729785919f;
+23: inline constexpr std::int32_t kCvf5ConvOutputZeroPoint = 0;
+24: inline constexpr std::uint32_t kCvf5ConvOutputCrc32 = 0x2358722EU;
+26: }  // namespace sample317_cvf4_cvf5_reference
