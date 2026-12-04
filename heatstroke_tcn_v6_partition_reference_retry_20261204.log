@@ -1,0 +1,114 @@
+============================================================
+TCN V6 PARTITION REFERENCE AUDIT — PYTHON ENVIRONMENT RETRY
+============================================================
+Fri Dec  4 02:07:59 PM HKT 2026
+APP=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204
+MODEL=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+PYTHON=/home/user/zephyrproject/.py3.12_venv/bin/python3
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_partition_reference_retry_20261204.log
+
+=== MODEL SHA256 ===
+MODEL_BYTES=10321144
+MODEL_SHA256=086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416
+MODEL_HASH_CHECK=PASS
+
+=== REFERENCE HEADER DECLARATIONS ===
+7:alignas(16) inline constexpr int8_t kFirstEthosInput[] = {
+236:alignas(16) inline constexpr int8_t kFirstEthosOutput[] = {
+1439:inline constexpr float kFirstEthosInputScale = 0.0377761945128f;
+1440:inline constexpr float kFirstEthosOutputScale = 0.0136459060013f;
+1441:inline constexpr uint32_t kFirstEthosInputCrc32 = 0x725A35A4U;
+1442:inline constexpr uint32_t kFirstEthosOutputCrc32 = 0x5373101FU;
+1443:inline constexpr size_t kFirstEthosInputCount = sizeof(kFirstEthosInput);
+1444:inline constexpr size_t kFirstEthosOutputCount = sizeof(kFirstEthosOutput);
+
+=== SAMPLE317 INPUT SOURCE MAPPING ===
+    kTfLiteInt8,
+    kTfLiteFloat32,
+    kTfLiteFloat32,
+    kTfLiteFloat32
+};
+
+bool ValidateAndPopulateInputs(tflite::MicroInterpreter* interpreter)
+{
+    using namespace sample317_vectors;
+
+    if (interpreter == nullptr) {
+        printk("TCN_V6_ERROR: null interpreter\n");
+        return false;
+    }
+
+    const void* source_data[kInputCount] = {
+        kXValues,
+        kMissingMask,
+        kXMark,
+        kWorkerFeatures18,
+        kCompactValues
+    };
+
+    const size_t expected_bytes[kInputCount] = {
+        sizeof(kXValues),
+        sizeof(kMissingMask),
+        sizeof(kXMark),
+        sizeof(kWorkerFeatures18),
+        sizeof(kCompactValues)
+    };
+
+    for (size_t i = 0; i < kInputCount; ++i) {
+        TfLiteTensor* tensor = interpreter->input(i);
+
+        if (tensor == nullptr || tensor->dims == nullptr ||
+            tensor->data.raw == nullptr) {
+            printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+                   static_cast<unsigned int>(i));
+            return false;
+        }
+
+        if (tensor->type != kExpectedTypes[i]) {
+            printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+                   static_cast<unsigned int>(i),
+                   static_cast<int>(tensor->type),
+                   static_cast<int>(kExpectedTypes[i]));
+            return false;
+        }
+
+        if (tensor->dims->size != kExpectedRanks[i]) {
+            printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+                   static_cast<unsigned int>(i));
+            return false;
+        }
+
+        for (int d = 0; d < kExpectedRanks[i]; ++d) {
+            if (tensor->dims->data[d] != kExpectedDimensions[i][d]) {
+                printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+                       static_cast<unsigned int>(i),
+                       static_cast<unsigned int>(d));
+                return false;
+            }
+        }
+
+        if (tensor->bytes != expected_bytes[i]) {
+            printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+                   static_cast<unsigned int>(i),
+                   static_cast<unsigned int>(tensor->bytes),
+                   static_cast<unsigned int>(expected_bytes[i]));
+            return false;
+        }
+
+        std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+
+        printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+               static_cast<unsigned int>(i),
+               static_cast<int>(tensor->type),
+               static_cast<unsigned int>(tensor->bytes));
+    }
+
+    printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+    return true;
+}
+
+bool ValidateOutput(tflite::MicroInterpreter* interpreter)
+{
+
+=== SAMPLE317 VECTOR HEADER DECLARATIONS ===
+grep: Unmatched [, [^, [:, [., or [=
