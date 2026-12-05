@@ -1,0 +1,149 @@
+============================================================
+TCN V6 TEMP RESET SUMMARY BUILD
+============================================================
+Sat Dec  5 04:16:46 PM HKT 2026
+APP=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+BUILD=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_temp_reset_summary_build_20261205_161646.log
+
+========== 1. PREFLIGHT ==========
+GRAPH_SHA256=2b571f66279eccbba8152e4e1a3b771cbaf58703e149aaf1728ccdecd82abf5e
+ETHOSU_SHA256=51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+MODEL_SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p5  275G  132G  130G  51% /
+PREFLIGHT=PASS
+
+========== 2. BACKUP GRAPH SOURCE ==========
+GRAPH_BACKUP=/tmp/heatstroke_graph_temp_summary.ON53hr
+
+========== 3. APPLY SUMMARY PATCH ==========
+TEMP_RESET_SUMMARY_PATCH=PASS
+PER_OPERATOR_UART_PRINTS=NO
+ONE_SUMMARY_PER_SUCCESSFUL_SUBGRAPH_INVOKE=YES
+RESET_BEHAVIOR_CHANGED=NO
+PATCH_RC=0
+
+========== 4. PATCH VERIFICATION ==========
+398-  }
+399-
+400-  current_subgraph_index_ = previous_subgraph_idx;
+401-  current_operator_index_ = previous_operator_idx;
+402-  MicroPrintf(
+403:      "TEMP_RESET_AUDIT subgraph=%d failures=%d first_op=%d "
+404-      "first_name=%s first_invoke=%d",
+405-      subgraph_idx, temp_reset_fail_count, first_reset_operator,
+406-      first_reset_name, first_reset_invoke_status);
+407-
+408-  return kTfLiteOk;
+409-}
+410-
+411-TfLiteStatus MicroInterpreterGraph::ResetVariableTensors() {
+198-  return kTfLiteOk;
+199-}
+200-
+201-TfLiteStatus MicroInterpreterGraph::InvokeSubgraph(int subgraph_idx) {
+202-  // Per-invocation audit: count reset failures without flooding UART.
+203:  int temp_reset_fail_count = 0;
+204-  int first_reset_operator = -1;
+205-  const char* first_reset_name = "none";
+206-  int first_reset_invoke_status = -1;
+207-
+208-  /*
+209-   * TCN V6 operator profiling.
+210-   *
+211-   * CPU cycles:
+212-   *   Time inside ordinary TFLM registered kernels.
+213-   *
+--
+308-    // memory in the allocator. This creates a chain of allocations in the
+309-    // temp section. The call below resets the chain of allocations to
+310-    // prepare for the next call.
+311-    TfLiteStatus temp_reset_status = allocator_->ResetTempAllocations();
+312-    if (temp_reset_status != kTfLiteOk) {
+313:      if (temp_reset_fail_count == 0) {
+314-        first_reset_operator = current_operator_index_;
+315-        first_reset_name = OpNameFromRegistration(registration);
+316-        first_reset_invoke_status = invoke_status;
+317-      }
+318:      ++temp_reset_fail_count;
+319-    }
+320-
+321-    if (invoke_status == kTfLiteError) {
+322-      MicroPrintf("Node %s (number %d) failed to invoke with status %d",
+323-                  OpNameFromRegistration(registration), current_operator_index_,
+324-                  invoke_status);
+325-      return kTfLiteError;
+326-    } else if (invoke_status != kTfLiteOk) {
+327-      return invoke_status;
+328-    }
+--
+400-  current_subgraph_index_ = previous_subgraph_idx;
+401-  current_operator_index_ = previous_operator_idx;
+402-  MicroPrintf(
+403-      "TEMP_RESET_AUDIT subgraph=%d failures=%d first_op=%d "
+404-      "first_name=%s first_invoke=%d",
+405:      subgraph_idx, temp_reset_fail_count, first_reset_operator,
+406-      first_reset_name, first_reset_invoke_status);
+407-
+408-  return kTfLiteOk;
+409-}
+410-
+411-TfLiteStatus MicroInterpreterGraph::ResetVariableTensors() {
+412-  for (size_t subgraph_idx = 0; subgraph_idx < subgraphs_->size();
+413-       subgraph_idx++) {
+414-    const SubGraph* subgraph = (*subgraphs_)[subgraph_idx];
+415-    for (size_t i = 0; i < subgraph->tensors()->size(); ++i) {
+
+========== 5. INCREMENTAL BUILD ==========
+[1/7] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc.obj
+[2/7] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[3/7] Linking CXX executable zephyr/zephyr_pre0.elf
+[4/7] Generating linker.cmd
+[5/7] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[6/7] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[7/7] Linking CXX executable zephyr/zephyr.elf
+Memory region         Used Size  Region Size  %age Used
+           FLASH:      257304 B      5632 KB      4.46%
+             RAM:       21024 B       256 KB      8.02%
+           SRAM0:       2624 KB         4 MB     64.06%
+ HOST_PERIPHERAL:          0 GB        16 MB      0.00%
+           SRAM1:          0 GB         4 MB      0.00%
+           OSPI1:     9690576 B        64 MB     14.44%
+        IDT_LIST:          0 GB        32 KB      0.00%
+Generating files from /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109/zephyr/zephyr.elf for board: alif_e8_dk
+WEST_BUILD_RC=0
+
+========== 6. RESTORE SOURCE ==========
+
+RESTORING ORIGINAL GRAPH SOURCE
+GRAPH_RESTORE_RC=0
+GRAPH_SHA256_AFTER=2b571f66279eccbba8152e4e1a3b771cbaf58703e149aaf1728ccdecd82abf5e
+ETHOSU_SHA256_AFTER=51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1
+MODEL_SHA256_AFTER=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+GRAPH_SOURCE_RESTORED=PASS
+ETHOSU_SOURCE_UNCHANGED=PASS
+MODEL_UNCHANGED=PASS
+
+========== 7. ARTIFACT CHECK ==========
+-rwxrwxr-x 1 user user 9.3M Dec  5 16:16 /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109/zephyr/ospi1.bin
+-rwxrwxr-x 1 user user 252K Dec  5 16:16 /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109/zephyr/zephyr.bin
+-rwxrwxr-x 1 user user  28M Dec  5 16:16 /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109/zephyr/zephyr.elf
+FIRMWARE_SHA256=ab60c4dd520109ca62ec4d3f50afa644b82fe1b4f710cd608a56a361938d167e
+TEMP_RESET_AUDIT subgraph=%d failures=%d first_op=%d first_name=%s first_invoke=%d
+TEMP_RESET_AUDIT_MARKER_IN_ELF=PASS
+OSPI1_SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+OSPI1_MODEL_MATCH=PASS
+EXACT_BUILD_DIRECTORY=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109
+EXACT_FIRMWARE_PATH=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109/zephyr/zephyr.bin
+
+========== 8. FINAL STATUS ==========
+WEST_BUILD_RC=0
+GRAPH_SOURCE_RESTORED=YES
+ETHOSU_SOURCE_UNCHANGED=YES
+MODEL_UNCHANGED=YES
+FLASH_PERFORMED=NO
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_temp_reset_summary_build_20261205_161646.log
+
+Build audit complete. Terminal will remain open.
+[?2004h(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
