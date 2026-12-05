@@ -1,0 +1,696 @@
+============================================================
+TCN CONCAT SLICE / TFLITE RESOLVER COMPARISON
+START: 2026-12-05 22:29:32 +0800
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_concat_slice_resolver_audit_20261205_222932.log
+============================================================
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796480972.606653  229178 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796480973.350063  229178 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+[0;93m2026-12-05 22:29:34.118431224 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_3_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:29:34.118452160 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_1_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:29:34.118473168 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_2_output_0'. It is not used by any node and should be removed from the model.[m
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+
+==============================================================================
+1. ARTIFACT IDENTITY
+==============================================================================
+02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+[PASS] All three artifact hashes match.
+TensorFlow=2.21.0
+ONNX=1.20.1
+ONNX Runtime=1.24.4
+NumPy=2.5.4
+
+==============================================================================
+2. LOAD SAMPLE317
+==============================================================================
+NPZ x_values: shape=(1, 900, 6) dtype=float32 CRC=5ebd8a33 range=[-9999.0,0.8574865460395813]
+NPZ missing_mask: shape=(1, 900, 6) dtype=int8 CRC=28d781d5 range=[0,1]
+NPZ x_mark: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+NPZ worker_features_18: shape=(1, 18) dtype=float32 CRC=ab77780d range=[-1.7649874687194824,1.0]
+NPZ compact_values: shape=(1, 1800, 6) dtype=float32 CRC=53f05e70 range=[-1.0634533166885376,0.8574865460395813]
+
+==============================================================================
+3. ONNX REFERENCE INTERMEDIATES
+==============================================================================
+ONNX Runtime outputs=14 requested=13
+ONNX /Div_1_output_0: shape=(1, 900, 6) dtype=float32 CRC=ddb8ee37 range=[-7.655907154083252,9.187756538391113]
+ONNX /Where_5_output_0: shape=(1, 900, 6) dtype=float32 CRC=9fc7fb85 range=[-1.0634533166885376,0.8574865460395813]
+ONNX /Reshape_output_0: shape=(1, 900, 1) dtype=float32 CRC=5a1a8458 range=[-0.12197747081518173,0.11180803179740906]
+ONNX /Concat_1_output_0: shape=(1, 900, 16) dtype=float32 CRC=928d7e0d range=[-7.655907154083252,9.187756538391113]
+ONNX /Transpose_2_output_0_QuantizeLinear_Output: shape=(1, 16, 900) dtype=int8 CRC=d305c535 range=[-13,16]
+ONNX /tcn_in/Conv_output_0_QuantizeLinear_Output: shape=(1, 32, 900) dtype=int8 CRC=e3d79982 range=[-20,18]
+
+ONNX Concat node:
+  name=/Concat_1
+  inputs=['/Div_1_output_0', '/Where_5_output_0', 'x_mark', '/Reshape_output_0']
+  outputs=['/Concat_1_output_0']
+  axis=2
+
+==============================================================================
+4. AVAILABLE TFLITE RESOLVER TYPES
+==============================================================================
+OpResolverType members=['AUTO', 'BUILTIN', 'BUILTIN_REF', 'BUILTIN_WITHOUT_DEFAULT_DELEGATES']
+
+==============================================================================
+5. RUN TFLITE RESOLVER VARIANTS
+==============================================================================
+
+------------------------------------------------------------------------------
+TFLITE RESOLVER VARIANT: BUILTIN_REF
+------------------------------------------------------------------------------
+TFLite tensor 2 x_mark: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+TFLite tensor 93 /Reshape_output_0: shape=(1, 900, 1) dtype=float32 CRC=c0375512 range=[-0.12197747081518173,0.11180803179740906]
+TFLite tensor 101 /Where_5_output_0: shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9 range=[-1.0634533166885376,0.8574865460395813]
+TFLite tensor 130 /Where_output_0: shape=(1, 900, 6) dtype=float32 CRC=f6a60667 range=[-4.3216352462768555,14.055414199829102]
+TFLite tensor 213 /cvf/cvf.8/Conv_output_0_QuantizeLinear_Output: shape=(1, 900, 6) dtype=int8 CRC=f3cde458 range=[-43,23]
+TFLite tensor 214 /cvf/cvf.8/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 6) dtype=float32 CRC=2acf0987 range=[-15.311814308166504,8.19003963470459]
+TFLite tensor 216 /Where_4_output_0: shape=(1, 900, 6) dtype=float32 CRC=11116ce5 range=[-15.311814308166504,8.19003963470459]
+TFLite tensor 217 /Add_output_0: shape=(1, 900, 6) dtype=float32 CRC=18c2fc62 range=[-15.311814308166504,18.375513076782227]
+TFLite tensor 218 /Div_1_output_0: shape=(1, 900, 6) dtype=float32 CRC=07ea5ee2 range=[-7.655907154083252,9.187756538391113]
+TFLite tensor 219 /Concat_1_output_0: shape=(1, 900, 16) dtype=float32 CRC=78468eeb range=[-7.655907154083252,9.187756538391113]
+TFLite tensor 220 /Transpose_2_output_0_DequantizeLinear_Output: shape=(1, 900, 16) dtype=int8 CRC=d2599a4c range=[-13,16]
+TFLite tensor 221 /tcn_in/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 32) dtype=int8 CRC=d440425b range=[-20,18]
+TFLite tensor 222 /Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0: shape=(1, 900, 32) dtype=int8 CRC=a4423ae5 range=[0,20]
+TFLite tensor 372 /Transpose_2_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 16) dtype=int8 CRC=d2599a4c range=[-13,16]
+TFLite tensor 373 /tcn_in/Conv_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 32) dtype=int8 CRC=d440425b range=[-20,18]
+TFLite tensor 374 /Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_4D_: shape=(1, 900, 1, 32) dtype=int8 CRC=a4423ae5 range=[0,20]
+TFLite tensor 482 missing_mask_cast_float32: shape=(1, 900, 6) dtype=float32 CRC=1be94373 range=[0.0,1.0]
+op153 CONCATENATION inputs=[218, 101, 2, 93] outputs=[219]
+op154 QUANTIZE inputs=[219] outputs=[220]
+op155 RESHAPE inputs=[220] outputs=[372]
+op156 CONV_2D inputs=[372, 7, 29] outputs=[373]
+op157 RESHAPE inputs=[373] outputs=[221]
+op158 RELU inputs=[221] outputs=[222]
+
+==============================================================================
+CONCATENATION VALIDATION: BUILTIN_REF
+==============================================================================
+TFLite concat input part 0: shape=(1, 900, 6) dtype=float32 CRC=07ea5ee2 range=[-7.655907154083252,9.187756538391113]
+TFLite concat input part 1: shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9 range=[-1.0634533166885376,0.8574865460395813]
+TFLite concat input part 2: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+TFLite concat input part 3: shape=(1, 900, 1) dtype=float32 CRC=c0375512 range=[-0.12197747081518173,0.11180803179740906]
+NumPy reconstruction from TFLite inputs: shape=(1, 900, 16) dtype=float32 CRC=78468eeb range=[-7.655907154083252,9.187756538391113]
+
+TFLite tensor219 vs NumPy concatenation of its own inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+  B shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+  mismatches=0/14400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 0:6 vs input Div
+  A shape=(1, 900, 6) dtype=float32 CRC=07ea5ee2
+  B shape=(1, 900, 6) dtype=float32 CRC=07ea5ee2
+  mismatches=0/5400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 6:12 vs input Where_5
+  A shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9
+  B shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9
+  mismatches=0/5400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 12:15 vs input x_mark
+  A shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+  B shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+  mismatches=0/2700 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 15:16 vs input Reshape
+  A shape=(1, 900, 1) dtype=float32 CRC=c0375512
+  B shape=(1, 900, 1) dtype=float32 CRC=c0375512
+  mismatches=0/900 max_abs=0.0 MAE=0
+NumPy reconstruction from ONNX inputs: shape=(1, 900, 16) dtype=float32 CRC=928d7e0d range=[-7.655907154083252,9.187756538391113]
+
+ONNX Concat node output vs NumPy concatenation of ONNX inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=0/14400 max_abs=0.0 MAE=0
+
+TFLite tensor219 vs ONNX Concat node output
+  A shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=305/14400 max_abs=0.17804443836212158 MAE=0.00205245564515
+    (0, 6, 3): A=-6.587640762329102 B=-6.765685081481934 diff=0.17804431915283203
+    (0, 8, 1): A=5.139769554138184 B=5.317813873291016 diff=-0.17804431915283203
+    (0, 9, 3): A=-6.587640762329102 B=-6.765685081481934 diff=0.17804431915283203
+    (0, 9, 15): A=-0.03374990075826645 B=-0.033749908208847046 diff=7.450580596923828e-09
+    (0, 11, 3): A=-6.587640762329102 B=-6.765685081481934 diff=0.17804431915283203
+
+TFLite tensor219 vs NumPy reconstruction from ONNX inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=305/14400 max_abs=0.17804443836212158 MAE=0.00205245564515
+    (0, 6, 3): A=-6.587640762329102 B=-6.765685081481934 diff=0.17804431915283203
+    (0, 8, 1): A=5.139769554138184 B=5.317813873291016 diff=-0.17804431915283203
+    (0, 9, 3): A=-6.587640762329102 B=-6.765685081481934 diff=0.17804431915283203
+    (0, 9, 15): A=-0.03374990075826645 B=-0.033749908208847046 diff=7.450580596923828e-09
+    (0, 11, 3): A=-6.587640762329102 B=-6.765685081481934 diff=0.17804431915283203
+
+First timestep, 16 concatenated channels:
+channel | TFLite-219 | TFLite-input reconstruction | ONNX-Concat
+      0 |  0.0000000000 |  0.0000000000 |  0.0000000000
+      1 |  8.6536235809 |  8.6536235809 |  8.6536235809
+      2 |  0.0000000000 |  0.0000000000 |  0.0000000000
+      3 | -6.5876407623 | -6.5876407623 | -6.5876407623
+      4 |  0.3560886979 |  0.3560886979 |  0.3560886979
+      5 |  1.2463104725 |  1.2463104725 |  1.2463104725
+      6 | -0.0095692854 | -0.0095692854 | -0.0095692854
+      7 | -0.0000000000 | -0.0000000000 |  0.0000000000
+      8 |  0.3637775481 |  0.3637775481 |  0.3637775481
+      9 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     10 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     11 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     12 | -0.5000000000 | -0.5000000000 | -0.5000000000
+     13 | -0.1949152499 | -0.1949152499 | -0.1949152499
+     14 |  0.0652173907 |  0.0652173907 |  0.0652173907
+     15 |  0.1118080318 |  0.1118080318 |  0.1118080318
+
+==============================================================================
+QUANTIZE BOUNDARY: BUILTIN_REF
+==============================================================================
+
+TFLite tensor220 vs ONNX QuantizeLinear output
+  A shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  mismatches=61/14400 max_abs=1 MAE=0.00423611111111
+    (0, 6, 3): A=-11 B=-12 diff=1
+    (0, 9, 3): A=-11 B=-12 diff=1
+    (0, 11, 3): A=-11 B=-12 diff=1
+    (0, 12, 3): A=-11 B=-12 diff=1
+    (0, 101, 5): A=2 B=1 diff=1
+
+TFLite tensor372 vs ONNX QuantizeLinear output reshaped
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  mismatches=61/14400 max_abs=1 MAE=0.00423611111111
+    (0, 6, 0, 3): A=-11 B=-12 diff=1
+    (0, 9, 0, 3): A=-11 B=-12 diff=1
+    (0, 11, 0, 3): A=-11 B=-12 diff=1
+    (0, 12, 0, 3): A=-11 B=-12 diff=1
+    (0, 101, 0, 5): A=2 B=1 diff=1
+
+TFLite tensor220 vs tensor372 without singleton reshape
+  A shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+  mismatches=0/14400 max_abs=0 MAE=0
+
+TFLite tensor220 vs NumPy nearest-even quantization of tensor219
+  A shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+  mismatches=0/14400 max_abs=0 MAE=0
+
+==============================================================================
+TCN_IN CONV BOUNDARY: BUILTIN_REF
+==============================================================================
+
+TFLite tensor373 vs ONNX tcn_in Conv quantized output
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=d440425b
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=5133e61b
+  mismatches=1073/28800 max_abs=2 MAE=0.0380902777778
+    (0, 6, 0, 1): A=-6 B=-7 diff=1
+    (0, 6, 0, 2): A=5 B=6 diff=-1
+    (0, 6, 0, 3): A=12 B=13 diff=-1
+    (0, 6, 0, 6): A=-2 B=-3 diff=1
+    (0, 6, 0, 7): A=-9 B=-10 diff=1
+
+TFLite tensor372 vs ONNX input to tcn_in Conv
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  mismatches=61/14400 max_abs=1 MAE=0.00423611111111
+    (0, 6, 0, 3): A=-11 B=-12 diff=1
+    (0, 9, 0, 3): A=-11 B=-12 diff=1
+    (0, 11, 0, 3): A=-11 B=-12 diff=1
+    (0, 12, 0, 3): A=-11 B=-12 diff=1
+    (0, 101, 0, 5): A=2 B=1 diff=1
+
+------------------------------------------------------------------------------
+TFLITE RESOLVER VARIANT: BUILTIN_WITHOUT_DEFAULT_DELEGATES
+------------------------------------------------------------------------------
+TFLite tensor 2 x_mark: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+TFLite tensor 93 /Reshape_output_0: shape=(1, 900, 1) dtype=float32 CRC=835cb052 range=[-0.12197745591402054,0.11180803179740906]
+TFLite tensor 101 /Where_5_output_0: shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9 range=[-1.0634533166885376,0.8574865460395813]
+TFLite tensor 130 /Where_output_0: shape=(1, 900, 6) dtype=float32 CRC=f6a60667 range=[-4.3216352462768555,14.055414199829102]
+TFLite tensor 213 /cvf/cvf.8/Conv_output_0_QuantizeLinear_Output: shape=(1, 900, 6) dtype=int8 CRC=b96bdcce range=[-43,23]
+TFLite tensor 214 /cvf/cvf.8/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 6) dtype=float32 CRC=6c06f2eb range=[-15.311814308166504,8.19003963470459]
+TFLite tensor 216 /Where_4_output_0: shape=(1, 900, 6) dtype=float32 CRC=2230593c range=[-15.311814308166504,8.19003963470459]
+TFLite tensor 217 /Add_output_0: shape=(1, 900, 6) dtype=float32 CRC=87dea3ff range=[-15.311814308166504,18.019424438476562]
+TFLite tensor 218 /Div_1_output_0: shape=(1, 900, 6) dtype=float32 CRC=06035a8f range=[-7.655907154083252,9.009712219238281]
+TFLite tensor 219 /Concat_1_output_0: shape=(1, 900, 16) dtype=float32 CRC=9919e27a range=[-7.655907154083252,9.009712219238281]
+TFLite tensor 220 /Transpose_2_output_0_DequantizeLinear_Output: shape=(1, 900, 16) dtype=int8 CRC=0eb9eba5 range=[-13,16]
+TFLite tensor 221 /tcn_in/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 32) dtype=int8 CRC=f36df3bc range=[-20,18]
+TFLite tensor 222 /Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0: shape=(1, 900, 32) dtype=int8 CRC=ae2c4bbc range=[0,20]
+TFLite tensor 372 /Transpose_2_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 16) dtype=int8 CRC=0eb9eba5 range=[-13,16]
+TFLite tensor 373 /tcn_in/Conv_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 32) dtype=int8 CRC=f36df3bc range=[-20,18]
+TFLite tensor 374 /Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_4D_: shape=(1, 900, 1, 32) dtype=int8 CRC=ae2c4bbc range=[0,20]
+TFLite tensor 482 missing_mask_cast_float32: shape=(1, 900, 6) dtype=float32 CRC=1be94373 range=[0.0,1.0]
+op153 CONCATENATION inputs=[218, 101, 2, 93] outputs=[219]
+op154 QUANTIZE inputs=[219] outputs=[220]
+op155 RESHAPE inputs=[220] outputs=[372]
+op156 CONV_2D inputs=[372, 7, 29] outputs=[373]
+op157 RESHAPE inputs=[373] outputs=[221]
+op158 RELU inputs=[221] outputs=[222]
+
+==============================================================================
+CONCATENATION VALIDATION: BUILTIN_WITHOUT_DEFAULT_DELEGATES
+==============================================================================
+TFLite concat input part 0: shape=(1, 900, 6) dtype=float32 CRC=06035a8f range=[-7.655907154083252,9.009712219238281]
+TFLite concat input part 1: shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9 range=[-1.0634533166885376,0.8574865460395813]
+TFLite concat input part 2: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+TFLite concat input part 3: shape=(1, 900, 1) dtype=float32 CRC=835cb052 range=[-0.12197745591402054,0.11180803179740906]
+NumPy reconstruction from TFLite inputs: shape=(1, 900, 16) dtype=float32 CRC=9919e27a range=[-7.655907154083252,9.009712219238281]
+
+TFLite tensor219 vs NumPy concatenation of its own inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=9919e27a
+  B shape=(1, 900, 16) dtype=float32 CRC=9919e27a
+  mismatches=0/14400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 0:6 vs input Div
+  A shape=(1, 900, 6) dtype=float32 CRC=06035a8f
+  B shape=(1, 900, 6) dtype=float32 CRC=06035a8f
+  mismatches=0/5400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 6:12 vs input Where_5
+  A shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:465: UserWarning: Warning: Enabling `experimental_preserve_all_tensors` with the BUILTIN or AUTO op resolver is intended for debugging purposes only. Be aware that this can significantly increase memory usage by storing all intermediate tensors. If you encounter memory problems or are not actively debugging, consider disabling this option.
+  warnings.warn(
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+
+  B shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9
+  mismatches=0/5400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 12:15 vs input x_mark
+  A shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+  B shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+  mismatches=0/2700 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 15:16 vs input Reshape
+  A shape=(1, 900, 1) dtype=float32 CRC=835cb052
+  B shape=(1, 900, 1) dtype=float32 CRC=835cb052
+  mismatches=0/900 max_abs=0.0 MAE=0
+NumPy reconstruction from ONNX inputs: shape=(1, 900, 16) dtype=float32 CRC=928d7e0d range=[-7.655907154083252,9.187756538391113]
+
+ONNX Concat node output vs NumPy concatenation of ONNX inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=0/14400 max_abs=0.0 MAE=0
+
+TFLite tensor219 vs ONNX Concat node output
+  A shape=(1, 900, 16) dtype=float32 CRC=9919e27a
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=628/14400 max_abs=0.17804479598999023 MAE=0.00254702342419
+    (0, 0, 5): A=1.4243547916412354 B=1.2463104724884033 diff=0.17804431915283203
+    (0, 1, 1): A=2.2115578651428223 B=2.0335135459899902 diff=0.17804431915283203
+    (0, 1, 5): A=1.4243547916412354 B=1.2463104724884033 diff=0.17804431915283203
+    (0, 2, 5): A=1.4243547916412354 B=1.2463104724884033 diff=0.17804431915283203
+    (0, 3, 15): A=0.03908222168684006 B=0.039082229137420654 diff=-7.450580596923828e-09
+
+TFLite tensor219 vs NumPy reconstruction from ONNX inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=9919e27a
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=628/14400 max_abs=0.17804479598999023 MAE=0.00254702342419
+    (0, 0, 5): A=1.4243547916412354 B=1.2463104724884033 diff=0.17804431915283203
+    (0, 1, 1): A=2.2115578651428223 B=2.0335135459899902 diff=0.17804431915283203
+    (0, 1, 5): A=1.4243547916412354 B=1.2463104724884033 diff=0.17804431915283203
+    (0, 2, 5): A=1.4243547916412354 B=1.2463104724884033 diff=0.17804431915283203
+    (0, 3, 15): A=0.03908222168684006 B=0.039082229137420654 diff=-7.450580596923828e-09
+
+First timestep, 16 concatenated channels:
+channel | TFLite-219 | TFLite-input reconstruction | ONNX-Concat
+      0 |  0.0000000000 |  0.0000000000 |  0.0000000000
+      1 |  8.6536235809 |  8.6536235809 |  8.6536235809
+      2 |  0.0000000000 |  0.0000000000 |  0.0000000000
+      3 | -6.5876407623 | -6.5876407623 | -6.5876407623
+      4 |  0.3560886979 |  0.3560886979 |  0.3560886979
+      5 |  1.4243547916 |  1.4243547916 |  1.2463104725
+      6 | -0.0095692854 | -0.0095692854 | -0.0095692854
+      7 | -0.0000000000 | -0.0000000000 |  0.0000000000
+      8 |  0.3637775481 |  0.3637775481 |  0.3637775481
+      9 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     10 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     11 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     12 | -0.5000000000 | -0.5000000000 | -0.5000000000
+     13 | -0.1949152499 | -0.1949152499 | -0.1949152499
+     14 |  0.0652173907 |  0.0652173907 |  0.0652173907
+     15 |  0.1118080318 |  0.1118080318 |  0.1118080318
+
+==============================================================================
+QUANTIZE BOUNDARY: BUILTIN_WITHOUT_DEFAULT_DELEGATES
+==============================================================================
+
+TFLite tensor220 vs ONNX QuantizeLinear output
+  A shape=(1, 900, 16) dtype=int8 CRC=0eb9eba5
+  B shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  mismatches=60/14400 max_abs=1 MAE=0.00416666666667
+    (0, 44, 3): A=-12 B=-13 diff=1
+    (0, 99, 3): A=-7 B=-8 diff=1
+    (0, 100, 1): A=5 B=6 diff=-1
+    (0, 102, 5): A=1 B=2 diff=-1
+    (0, 144, 4): A=1 B=0 diff=1
+
+TFLite tensor372 vs ONNX QuantizeLinear output reshaped
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=0eb9eba5
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  mismatches=60/14400 max_abs=1 MAE=0.00416666666667
+    (0, 44, 0, 3): A=-12 B=-13 diff=1
+    (0, 99, 0, 3): A=-7 B=-8 diff=1
+    (0, 100, 0, 1): A=5 B=6 diff=-1
+    (0, 102, 0, 5): A=1 B=2 diff=-1
+    (0, 144, 0, 4): A=1 B=0 diff=1
+
+TFLite tensor220 vs tensor372 without singleton reshape
+  A shape=(1, 900, 16) dtype=int8 CRC=0eb9eba5
+  B shape=(1, 900, 16) dtype=int8 CRC=0eb9eba5
+  mismatches=0/14400 max_abs=0 MAE=0
+
+TFLite tensor220 vs NumPy nearest-even quantization of tensor219
+  A shape=(1, 900, 16) dtype=int8 CRC=0eb9eba5
+  B shape=(1, 900, 16) dtype=int8 CRC=0eb9eba5
+  mismatches=0/14400 max_abs=0 MAE=0
+
+==============================================================================
+TCN_IN CONV BOUNDARY: BUILTIN_WITHOUT_DEFAULT_DELEGATES
+==============================================================================
+
+TFLite tensor373 vs ONNX tcn_in Conv quantized output
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=f36df3bc
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=5133e61b
+  mismatches=1068/28800 max_abs=2 MAE=0.0377083333333
+    (0, 22, 0, 24): A=11 B=10 diff=1
+    (0, 25, 0, 29): A=-10 B=-11 diff=1
+    (0, 26, 0, 16): A=-6 B=-7 diff=1
+    (0, 27, 0, 16): A=-6 B=-7 diff=1
+    (0, 28, 0, 24): A=11 B=10 diff=1
+
+TFLite tensor372 vs ONNX input to tcn_in Conv
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=0eb9eba5
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  mismatches=60/14400 max_abs=1 MAE=0.00416666666667
+    (0, 44, 0, 3): A=-12 B=-13 diff=1
+    (0, 99, 0, 3): A=-7 B=-8 diff=1
+    (0, 100, 0, 1): A=5 B=6 diff=-1
+    (0, 102, 0, 5): A=1 B=2 diff=-1
+    (0, 144, 0, 4): A=1 B=0 diff=1
+
+------------------------------------------------------------------------------
+TFLITE RESOLVER VARIANT: BUILTIN
+------------------------------------------------------------------------------
+TFLite tensor 2 x_mark: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+TFLite tensor 93 /Reshape_output_0: shape=(1, 900, 1) dtype=float32 CRC=c91c7fe6 range=[-0.12197746336460114,0.11180803179740906]
+TFLite tensor 101 /Where_5_output_0: shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9 range=[-1.0634533166885376,0.8574865460395813]
+TFLite tensor 130 /Where_output_0: shape=(1, 900, 6) dtype=float32 CRC=f6a60667 range=[-4.3216352462768555,14.055414199829102]
+TFLite tensor 213 /cvf/cvf.8/Conv_output_0_QuantizeLinear_Output: shape=(1, 900, 6) dtype=int8 CRC=04297eef range=[-43,23]
+TFLite tensor 214 /cvf/cvf.8/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 6) dtype=float32 CRC=a6ce401d range=[-15.311814308166504,8.19003963470459]
+TFLite tensor 216 /Where_4_output_0: shape=(1, 900, 6) dtype=float32 CRC=2807d866 range=[-15.311814308166504,8.19003963470459]
+TFLite tensor 217 /Add_output_0: shape=(1, 900, 6) dtype=float32 CRC=ff05f872 range=[-15.311814308166504,18.375513076782227]
+TFLite tensor 218 /Div_1_output_0: shape=(1, 900, 6) dtype=float32 CRC=ce1f71c4 range=[-7.655907154083252,9.187756538391113]
+TFLite tensor 219 /Concat_1_output_0: shape=(1, 900, 16) dtype=float32 CRC=0be33d2a range=[-7.655907154083252,9.187756538391113]
+TFLite tensor 220 /Transpose_2_output_0_DequantizeLinear_Output: shape=(1, 900, 16) dtype=int8 CRC=69482e45 range=[-13,16]
+TFLite tensor 221 /tcn_in/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 32) dtype=int8 CRC=5133e61b range=[-20,18]
+TFLite tensor 222 /Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0: shape=(1, 900, 32) dtype=int8 CRC=95d2cfbb range=[0,20]
+TFLite tensor 372 /Transpose_2_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45 range=[-13,16]
+TFLite tensor 373 /tcn_in/Conv_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 32) dtype=int8 CRC=5133e61b range=[-20,18]
+TFLite tensor 374 /Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_4D_: shape=(1, 900, 1, 32) dtype=int8 CRC=95d2cfbb range=[0,20]
+TFLite tensor 482 missing_mask_cast_float32: shape=(1, 900, 6) dtype=float32 CRC=1be94373 range=[0.0,1.0]
+op153 CONCATENATION inputs=[218, 101, 2, 93] outputs=[219]
+op154 QUANTIZE inputs=[219] outputs=[220]
+op155 RESHAPE inputs=[220] outputs=[372]
+op156 CONV_2D inputs=[372, 7, 29] outputs=[373]
+op157 RESHAPE inputs=[373] outputs=[221]
+op158 RELU inputs=[221] outputs=[222]
+
+==============================================================================
+CONCATENATION VALIDATION: BUILTIN
+==============================================================================
+TFLite concat input part 0: shape=(1, 900, 6) dtype=float32 CRC=ce1f71c4 range=[-7.655907154083252,9.187756538391113]
+TFLite concat input part 1: shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9 range=[-1.0634533166885376,0.8574865460395813]
+TFLite concat input part 2: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+TFLite concat input part 3: shape=(1, 900, 1) dtype=float32 CRC=c91c7fe6 range=[-0.12197746336460114,0.11180803179740906]
+NumPy reconstruction from TFLite inputs: shape=(1, 900, 16) dtype=float32 CRC=0be33d2a range=[-7.655907154083252,9.187756538391113]
+
+TFLite tensor219 vs NumPy concatenation of its own inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=0be33d2a
+  B shape=(1, 900, 16) dtype=float32 CRC=0be33d2a
+  mismatches=0/14400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 0:6 vs input Div
+  A shape=(1, 900, 6) dtype=float32 CRC=ce1f71c4
+  B shape=(1, 900, 6) dtype=float32 CRC=ce1f71c4
+  mismatches=0/5400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 6:12 vs input Where_5
+  A shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9
+  B shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9
+  mismatches=0/5400 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 12:15 vs input x_mark
+  A shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+  B shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+  mismatches=0/2700 max_abs=0.0 MAE=0
+
+TFLite tensor219 channels 15:16 vs input Reshape
+  A shape=(1, 900, 1) dtype=float32 CRC=c91c7fe6
+  B shape=(1, 900, 1) dtype=float32 CRC=c91c7fe6
+  mismatches=0/900 max_abs=0.0 MAE=0
+NumPy reconstruction from ONNX inputs: shape=(1, 900, 16) dtype=float32 CRC=928d7e0d range=[-7.655907154083252,9.187756538391113]
+
+ONNX Concat node output vs NumPy concatenation of ONNX inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=0/14400 max_abs=0.0 MAE=0
+
+TFLite tensor219 vs ONNX Concat node output
+  A shape=(1, 900, 16) dtype=float32 CRC=0be33d2a
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=481/14400 max_abs=7.450580596923828e-09 MAE=7.13407644071e-11
+    (0, 3, 15): A=0.039082225412130356 B=0.039082229137420654 diff=-3.725290298461914e-09
+    (0, 5, 15): A=0.01785946637392044 B=0.01785946823656559 diff=-1.862645149230957e-09
+    (0, 7, 15): A=0.05955549702048302 B=0.05955549329519272 diff=3.725290298461914e-09
+    (0, 10, 15): A=0.010806799866259098 B=0.010806798934936523 diff=9.313225746154785e-10
+    (0, 15, 15): A=-0.004765394143760204 B=-0.004765395540744066 diff=1.3969838619232178e-09
+
+TFLite tensor219 vs NumPy reconstruction from ONNX inputs
+  A shape=(1, 900, 16) dtype=float32 CRC=0be33d2a
+  B shape=(1, 900, 16) dtype=float32 CRC=928d7e0d
+  mismatches=481/14400 max_abs=7.450580596923828e-09 MAE=7.13407644071e-11
+    (0, 3, 15): A=0.039082225412130356 B=0.039082229137420654 diff=-3.725290298461914e-09
+    (0, 5, 15): A=0.01785946637392044 B=0.01785946823656559 diff=-1.862645149230957e-09
+    (0, 7, 15): A=0.05955549702048302 B=0.05955549329519272 diff=3.725290298461914e-09
+    (0, 10, 15): A=0.010806799866259098 B=0.010806798934936523 diff=9.313225746154785e-10
+    (0, 15, 15): A=-0.004765394143760204 B=-0.004765395540744066 diff=1.3969838619232178e-09
+
+First timestep, 16 concatenated channels:
+channel | TFLite-219 | TFLite-input reconstruction | ONNX-Concat
+      0 |  0.0000000000 |  0.0000000000 |  0.0000000000
+      1 |  8.6536235809 |  8.6536235809 |  8.6536235809
+      2 |  0.0000000000 |  0.0000000000 |  0.0000000000
+      3 | -6.5876407623 | -6.5876407623 | -6.5876407623
+      4 |  0.3560886979 |  0.3560886979 |  0.3560886979
+      5 |  1.2463104725 |  1.2463104725 |  1.2463104725
+      6 | -0.0095692854 | -0.0095692854 | -0.0095692854
+      7 | -0.0000000000 | -0.0000000000 |  0.0000000000
+      8 |  0.3637775481 |  0.3637775481 |  0.3637775481
+      9 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     10 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     11 | -0.0000000000 | -0.0000000000 |  0.0000000000
+     12 | -0.5000000000 | -0.5000000000 | -0.5000000000
+     13 | -0.1949152499 | -0.1949152499 | -0.1949152499
+     14 |  0.0652173907 |  0.0652173907 |  0.0652173907
+     15 |  0.1118080318 |  0.1118080318 |  0.1118080318
+
+==============================================================================
+QUANTIZE BOUNDARY: BUILTIN
+==============================================================================
+
+TFLite tensor220 vs ONNX QuantizeLinear output
+  A shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  B shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  mismatches=0/14400 max_abs=0 MAE=0
+
+TFLite tensor372 vs ONNX QuantizeLinear output reshaped
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  mismatches=0/14400 max_abs=0 MAE=0
+
+TFLite tensor220 vs tensor372 without singleton reshape
+  A shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  B shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  mismatches=0/14400 max_abs=0 MAE=0
+
+TFLite tensor220 vs NumPy nearest-even quantization of tensor219
+  A shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  B shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  mismatches=0/14400 max_abs=0 MAE=0
+
+==============================================================================
+TCN_IN CONV BOUNDARY: BUILTIN
+==============================================================================
+
+TFLite tensor373 vs ONNX tcn_in Conv quantized output
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=5133e61b
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=5133e61b
+  mismatches=0/28800 max_abs=0 MAE=0
+
+TFLite tensor372 vs ONNX input to tcn_in Conv
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  mismatches=0/14400 max_abs=0 MAE=0
+
+==============================================================================
+6. CROSS-VARIANT COMPARISON
+==============================================================================
+
+Resolver comparison: BUILTIN_REF vs BUILTIN_WITHOUT_DEFAULT_DELEGATES
+
+tensor219: BUILTIN_REF vs BUILTIN_WITHOUT_DEFAULT_DELEGATES
+  A shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+  B shape=(1, 900, 16) dtype=float32 CRC=9919e27a
+  mismatches=613/14400 max_abs=0.17804479598999023 MAE=0.00249756661861
+    (0, 0, 5): A=1.2463104724884033 B=1.4243547916412354 diff=-0.17804431915283203
+    (0, 1, 1): A=2.0335135459899902 B=2.2115578651428223 diff=-0.17804431915283203
+    (0, 1, 5): A=1.2463104724884033 B=1.4243547916412354 diff=-0.17804431915283203
+    (0, 2, 5): A=1.2463104724884033 B=1.4243547916412354 diff=-0.17804431915283203
+    (0, 3, 15): A=0.039082229137420654 B=0.03908222168684006 diff=7.450580596923828e-09
+
+tensor220: BUILTIN_REF vs BUILTIN_WITHOUT_DEFAULT_DELEGATES
+  A shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 16) dtype=int8 CRC=0eb9eba5
+  mismatches=65/14400 max_abs=1 MAE=0.00451388888889
+    (0, 6, 3): A=-11 B=-12 diff=1
+    (0, 9, 3): A=-11 B=-12 diff=1
+    (0, 11, 3): A=-11 B=-12 diff=1
+    (0, 12, 3): A=-11 B=-12 diff=1
+    (0, 44, 3): A=-13 B=-12 diff=-1
+
+tensor372: BUILTIN_REF vs BUILTIN_WITHOUT_DEFAULT_DELEGATES
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=0eb9eba5
+  mismatches=65/14400 max_abs=1 MAE=0.00451388888889
+    (0, 6, 0, 3): A=-11 B=-12 diff=1
+    (0, 9, 0, 3): A=-11 B=-12 diff=1
+    (0, 11, 0, 3): A=-11 B=-12 diff=1
+    (0, 12, 0, 3): A=-11 B=-12 diff=1
+    (0, 44, 0, 3): A=-13 B=-12 diff=-1
+
+tensor373: BUILTIN_REF vs BUILTIN_WITHOUT_DEFAULT_DELEGATES
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=d440425b
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=f36df3bc
+  mismatches=1128/28800 max_abs=2 MAE=0.0400347222222
+    (0, 6, 0, 1): A=-6 B=-7 diff=1
+    (0, 6, 0, 2): A=5 B=6 diff=-1
+    (0, 6, 0, 3): A=12 B=13 diff=-1
+    (0, 6, 0, 6): A=-2 B=-3 diff=1
+    (0, 6, 0, 7): A=-9 B=-10 diff=1
+
+tensor222: BUILTIN_REF vs BUILTIN_WITHOUT_DEFAULT_DELEGATES
+  A shape=(1, 900, 32) dtype=int8 CRC=a4423ae5
+  B shape=(1, 900, 32) dtype=int8 CRC=ae2c4bbc
+  mismatches=505/28800 max_abs=3 MAE=0.0194444444444
+    (0, 6, 2): A=6 B=7 diff=-1
+    (0, 6, 3): A=13 B=15 diff=-2
+    (0, 6, 8): A=11 B=12 diff=-1
+    (0, 6, 10): A=3 B=4 diff=-1
+    (0, 6, 12): A=7 B=8 diff=-1
+
+tensor374: BUILTIN_REF vs BUILTIN_WITHOUT_DEFAULT_DELEGATES
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=a4423ae5
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=ae2c4bbc
+  mismatches=505/28800 max_abs=3 MAE=0.0194444444444
+    (0, 6, 0, 2): A=6 B=7 diff=-1
+    (0, 6, 0, 3): A=13 B=15 diff=-2
+    (0, 6, 0, 8): A=11 B=12 diff=-1
+    (0, 6, 0, 10): A=3 B=4 diff=-1
+    (0, 6, 0, 12): A=7 B=8 diff=-1
+
+Resolver comparison: BUILTIN_REF vs BUILTIN
+
+tensor219: BUILTIN_REF vs BUILTIN
+  A shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+  B shape=(1, 900, 16) dtype=float32 CRC=0be33d2a
+  mismatches=677/14400 max_abs=0.17804443836212158 MAE=0.00205245569819
+    (0, 3, 15): A=0.039082229137420654 B=0.039082225412130356 diff=3.725290298461914e-09
+    (0, 5, 15): A=0.01785946823656559 B=0.01785946637392044 diff=1.862645149230957e-09
+    (0, 6, 3): A=-6.587640762329102 B=-6.765685081481934 diff=0.17804431915283203
+    (0, 7, 15): A=0.05955549329519272 B=0.05955549702048302 diff=-3.725290298461914e-09
+    (0, 8, 1): A=5.139769554138184 B=5.317813873291016 diff=-0.17804431915283203
+
+tensor220: BUILTIN_REF vs BUILTIN
+  A shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 16) dtype=int8 CRC=69482e45
+  mismatches=61/14400 max_abs=1 MAE=0.00423611111111
+    (0, 6, 3): A=-11 B=-12 diff=1
+    (0, 9, 3): A=-11 B=-12 diff=1
+    (0, 11, 3): A=-11 B=-12 diff=1
+    (0, 12, 3): A=-11 B=-12 diff=1
+    (0, 101, 5): A=2 B=1 diff=1
+
+tensor372: BUILTIN_REF vs BUILTIN
+  A shape=(1, 900, 1, 16) dtype=int8 CRC=d2599a4c
+  B shape=(1, 900, 1, 16) dtype=int8 CRC=69482e45
+  mismatches=61/14400 max_abs=1 MAE=0.00423611111111
+    (0, 6, 0, 3): A=-11 B=-12 diff=1
+    (0, 9, 0, 3): A=-11 B=-12 diff=1
+    (0, 11, 0, 3): A=-11 B=-12 diff=1
+    (0, 12, 0, 3): A=-11 B=-12 diff=1
+    (0, 101, 0, 5): A=2 B=1 diff=1
+
+tensor373: BUILTIN_REF vs BUILTIN
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=d440425b
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=5133e61b
+  mismatches=1073/28800 max_abs=2 MAE=0.0380902777778
+    (0, 6, 0, 1): A=-6 B=-7 diff=1
+    (0, 6, 0, 2): A=5 B=6 diff=-1
+    (0, 6, 0, 3): A=12 B=13 diff=-1
+    (0, 6, 0, 6): A=-2 B=-3 diff=1
+    (0, 6, 0, 7): A=-9 B=-10 diff=1
+
+tensor222: BUILTIN_REF vs BUILTIN
+  A shape=(1, 900, 32) dtype=int8 CRC=a4423ae5
+  B shape=(1, 900, 32) dtype=int8 CRC=95d2cfbb
+  mismatches=587/28800 max_abs=3 MAE=0.0219444444444
+    (0, 6, 2): A=6 B=7 diff=-1
+    (0, 6, 3): A=13 B=15 diff=-2
+    (0, 6, 8): A=11 B=12 diff=-1
+    (0, 6, 10): A=3 B=4 diff=-1
+    (0, 6, 12): A=7 B=8 diff=-1
+
+tensor374: BUILTIN_REF vs BUILTIN
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=a4423ae5
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=95d2cfbb
+  mismatches=587/28800 max_abs=3 MAE=0.0219444444444
+    (0, 6, 0, 2): A=6 B=7 diff=-1
+    (0, 6, 0, 3): A=13 B=15 diff=-2
+    (0, 6, 0, 8): A=11 B=12 diff=-1
+    (0, 6, 0, 10): A=3 B=4 diff=-1
+    (0, 6, 0, 12): A=7 B=8 diff=-1
+
+==============================================================================
+7. FINAL CLASSIFICATION
+==============================================================================
+
+Resolver: BUILTIN_REF
+  tensor219 equals concatenated input buffers=True
+  tensor220 equals ONNX quantized input=False
+  tensor372 equals ONNX Conv input=False
+
+Resolver: BUILTIN_WITHOUT_DEFAULT_DELEGATES
+  tensor219 equals concatenated input buffers=True
+  tensor220 equals ONNX quantized input=False
+  tensor372 equals ONNX Conv input=False
+
+Resolver: BUILTIN
+  tensor219 equals concatenated input buffers=True
+  tensor220 equals ONNX quantized input=True
+  tensor372 equals ONNX Conv input=True
+
+[PASS] CONCAT/resolver diagnostic completed.
+
+============================================================
+AUDIT EXIT CODE: 0
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_concat_slice_resolver_audit_20261205_222932.log
+END: 2026-12-05 22:29:34 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
