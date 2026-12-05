@@ -1,0 +1,1872 @@
+============================================================
+TCN V6 ALLOCATOR RESET AND MIRROR_PAD SOURCE TRACE
+============================================================
+Sat Dec  5 03:59:35 PM HKT 2026
+ROOT=/home/user/sdk-alif
+TFLM=/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_allocator_reset_and_mirrorpad_trace_20261205_155935.log
+
+========== 1. RESET TEMP ALLOCATION CALL SITES ==========
+
+--- ResetTempAllocations ---
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/ibuffer_allocator.h
+   59:   virtual bool IsAllTempDeallocated() = 0;
+   60: 
+   61:   // Signals that all temporary allocations can be reclaimed. TFLM calls this
+   62:   // API when it knows that all temporary buffers that it requested has been
+   63:   // deallocated. The goal of API is to facilitate implementations of
+   64:   // INonPersistentBufferAllocator can reuse buffer with some reasonable
+   65:   // complexity.
+   66:   virtual TfLiteStatus ResetTempAllocations() = 0;
+   67: 
+   68:   // Returns a buffer that is resizable viable ResizeBuffer().
+   69:   virtual uint8_t* AllocateResizableBuffer(size_t size, size_t alignment) = 0;
+   70: 
+   71:   // Resizes a buffer that is previously returned by the
+   72:   // AllocateResizableBuffer.
+   73:   virtual TfLiteStatus ResizeBuffer(uint8_t* resizable_buf, size_t size,
+   74:                                     size_t alignment) = 0;
+   75: 
+   76:   // Frees up the memory occupied by the resizable buffer.
+   77:   virtual TfLiteStatus DeallocateResizableBuffer(uint8_t* resizable_buf) = 0;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc
+   64: }
+   65: 
+   66: // Signals that all temporary allocations can be reclaimed. TFLM calls this
+   67: // API when it knows that all temporary buffers that it requested has been
+   68: // deallocated. The goal of API is to facilitate implementations of
+   69: // INonPersistentBufferAllocator can reuse buffer with some reasonable
+   70: // complexity.
+   71: TfLiteStatus NonPersistentArenaBufferAllocator::ResetTempAllocations() {
+   72:   if (!IsAllTempDeallocated()) {
+   73:     MicroPrintf(
+   74:         "All temp buffers must be freed before calling ResetTempAllocations()");
+   75:     return kTfLiteError;
+   76:   }
+   77:   next_temp_ = head_temp_;
+   78:   return kTfLiteOk;
+   79: }
+   80: 
+   81: // Returns a buffer that is resizable viable ResizeBuffer().
+   82: uint8_t* NonPersistentArenaBufferAllocator::AllocateResizableBuffer(
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc
+   67: // API when it knows that all temporary buffers that it requested has been
+   68: // deallocated. The goal of API is to facilitate implementations of
+   69: // INonPersistentBufferAllocator can reuse buffer with some reasonable
+   70: // complexity.
+   71: TfLiteStatus NonPersistentArenaBufferAllocator::ResetTempAllocations() {
+   72:   if (!IsAllTempDeallocated()) {
+   73:     MicroPrintf(
+   74:         "All temp buffers must be freed before calling ResetTempAllocations()");
+   75:     return kTfLiteError;
+   76:   }
+   77:   next_temp_ = head_temp_;
+   78:   return kTfLiteOk;
+   79: }
+   80: 
+   81: // Returns a buffer that is resizable viable ResizeBuffer().
+   82: uint8_t* NonPersistentArenaBufferAllocator::AllocateResizableBuffer(
+   83:     size_t size, size_t alignment) {
+   84:   // Only supports one resizable buffer, which starts at the buffer head.
+   85:   uint8_t* expected_resizable_buf = AlignPointerUp(buffer_head_, alignment);
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc
+  105:   // Only supports one resizable buffer, which starts at the buffer head.
+  106:   uint8_t* expect_resizable_buf = AlignPointerUp(buffer_head_, alignment);
+  107:   if (resizable_buf != expect_resizable_buf) {
+  108:     MicroPrintf("Internal error: buffer is not resizable");
+  109:     return kTfLiteError;
+  110:   }
+  111:   if (head_temp_ != next_temp_) {
+  112:     MicroPrintf("ResetTempAllocations() is not called before ResizeBuffer().");
+  113:     return kTfLiteError;
+  114:   }
+  115: 
+  116:   const size_t available_memory = buffer_tail_ - expect_resizable_buf;
+  117:   if (available_memory < size) {
+  118:     MicroPrintf(
+  119:         "Failed to resize buffer. Requested: %u, available %u, missing: %u",
+  120:         size, available_memory, size - available_memory);
+  121:     return kTfLiteError;
+  122:   }
+  123:   head_temp_ = expect_resizable_buf + size;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.h
+   39: 
+   40:   // Returns true if all temporary buffers are already deallocated.
+   41:   bool IsAllTempDeallocated() override;
+   42: 
+   43:   // Signals that all temporary allocations can be reclaimed. TFLM calls this
+   44:   // API when it knows that all temporary buffers that it requested has been
+   45:   // deallocated.
+   46:   TfLiteStatus ResetTempAllocations() override;
+   47: 
+   48:   // Returns a buffer that is resizable viable ResizeBuffer().
+   49:   uint8_t* AllocateResizableBuffer(size_t size, size_t alignment) override;
+   50: 
+   51:   // Resizes a buffer that is previously returned by the
+   52:   // AllocateResizableBuffer.
+   53:   TfLiteStatus ResizeBuffer(uint8_t* resizable_buf, size_t size,
+   54:                             size_t alignment) override;
+   55: 
+   56:   // Frees up the memory occupied by the resizable buffer.
+   57:   TfLiteStatus DeallocateResizableBuffer(uint8_t* resizable_buf) override;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc
+   64: 
+   65:   TF_LITE_MICRO_EXPECT_EQ(allocator.GetAvailableMemory(/*alignment=*/1),
+   66:                           arena_size - allocation_size);
+   67: 
+   68:   // Reset temp allocations and ensure GetAvailableMemory() is back to the
+   69:   // starting size:
+   70:   allocator.DeallocateTemp(temp);
+   71:   allocator.ResetTempAllocations();
+   72: 
+   73:   TF_LITE_MICRO_EXPECT_EQ(static_cast<size_t>(0),
+   74:                           allocator.GetNonPersistentUsedBytes());
+   75:   TF_LITE_MICRO_EXPECT_EQ(allocator.GetAvailableMemory(/*alignment=*/1),
+   76:                           arena_size);
+   77: }
+   78: 
+   79: // Resizable buffer cannot be allocated if there is still outstanding temp
+   80: // buffers.
+   81: TF_LITE_MICRO_TEST(TestAllocateResizeFailIfTempStillExists) {
+   82:   constexpr size_t arena_size = 1024;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc
+  100:   tflite::NonPersistentArenaBufferAllocator allocator(arena, arena_size);
+  101: 
+  102:   constexpr size_t allocation_size = 100;
+  103:   uint8_t* temp = allocator.AllocateTemp(/*size=*/allocation_size,
+  104:                                          /*alignment=*/1);
+  105:   // Deallocate does not free up temp buffer.
+  106:   allocator.DeallocateTemp(temp);
+  107:   TF_LITE_MICRO_EXPECT_EQ(allocator.ResetTempAllocations(), kTfLiteOk);
+  108: 
+  109:   TF_LITE_MICRO_EXPECT(allocator.AllocateResizableBuffer(allocation_size, 1) ==
+  110:                        arena);
+  111: }
+  112: 
+  113: // Cannot allocate more than one resizable buffer.
+  114: TF_LITE_MICRO_TEST(TestAllocateResizableFailIfResizableExists) {
+  115:   constexpr size_t arena_size = 1024;
+  116:   uint8_t arena[arena_size];
+  117:   tflite::NonPersistentArenaBufferAllocator allocator(arena, arena_size);
+  118: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc
+  122:                                         /*alignment=*/1) != nullptr);
+  123: 
+  124:   TF_LITE_MICRO_EXPECT(
+  125:       allocator.AllocateResizableBuffer(/*size=*/allocation_size,
+  126:                                         /*alignment=*/1) == nullptr);
+  127: }
+  128: 
+  129: // ResetTempAllocations() fail if there are still outstanding temp buffers
+  130: TF_LITE_MICRO_TEST(TestResetTempFailIfTempStillExists) {
+  131:   constexpr size_t arena_size = 1024;
+  132:   uint8_t arena[arena_size];
+  133:   tflite::NonPersistentArenaBufferAllocator allocator(arena, arena_size);
+  134: 
+  135:   constexpr size_t allocation_size = 100;
+  136:   allocator.AllocateTemp(/*size=*/allocation_size,
+  137:                          /*alignment=*/1);
+  138: 
+  139:   TF_LITE_MICRO_EXPECT_EQ(allocator.ResetTempAllocations(), kTfLiteError);
+  140: }
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc
+  132:   uint8_t arena[arena_size];
+  133:   tflite::NonPersistentArenaBufferAllocator allocator(arena, arena_size);
+  134: 
+  135:   constexpr size_t allocation_size = 100;
+  136:   allocator.AllocateTemp(/*size=*/allocation_size,
+  137:                          /*alignment=*/1);
+  138: 
+  139:   TF_LITE_MICRO_EXPECT_EQ(allocator.ResetTempAllocations(), kTfLiteError);
+  140: }
+  141: 
+  142: // Request more than allocated size for temp will fail
+  143: TF_LITE_MICRO_TEST(TestAllocateTempFailIfExceedAllowance) {
+  144:   constexpr size_t arena_size = 1024;
+  145:   uint8_t arena[arena_size];
+  146:   tflite::NonPersistentArenaBufferAllocator allocator(arena, arena_size);
+  147: 
+  148:   TF_LITE_MICRO_EXPECT(allocator.AllocateTemp(/*size=*/arena_size + 1,
+  149:                                               /*alignment=*/1) == nullptr);
+  150: }
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc
+   83:                                                       size_t size,
+   84:                                                       size_t alignment) {
+   85:   // Only supports one resizable buffer, which starts at the buffer head.
+   86:   uint8_t* expect_resizable_buf = AlignPointerUp(buffer_head_, alignment);
+   87:   if (head_ != temp_ || resizable_buf != expect_resizable_buf) {
+   88:     MicroPrintf(
+   89:         "Internal error: either buffer is not resizable or "
+   90:         "ResetTempAllocations() is not called before ResizeBuffer().");
+   91:     return kTfLiteError;
+   92:   }
+   93: 
+   94:   uint8_t* const aligned_result = AlignPointerUp(buffer_head_, alignment);
+   95:   const size_t available_memory = tail_ - aligned_result;
+   96:   if (available_memory < size) {
+   97:     MicroPrintf(
+   98:         "Failed to resize buffer. Requested: %u, available %u, missing: %u",
+   99:         size, available_memory, size - available_memory);
+  100:     return kTfLiteError;
+  101:   }
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc
+  150:         "Number of allocated temp buffers: %d. Checksum passing status: %d",
+  151:         temp_buffer_count_, !temp_buffer_ptr_check_sum_);
+  152:     return false;
+  153:   }
+  154:   return true;
+  155: }
+  156: 
+  157: TfLiteStatus SingleArenaBufferAllocator::ResetTempAllocations() {
+  158:   // TODO(b/209453859): enable error check based on IsAllTempDeallocated after
+  159:   // all AllocateTemp have been paird with DeallocateTemp
+  160:   if (!IsAllTempDeallocated()) {
+  161:     MicroPrintf(
+  162:         "All temp buffers must be freed before calling ResetTempAllocations()");
+  163:     return kTfLiteError;
+  164:   }
+  165:   temp_ = head_;
+  166:   return kTfLiteOk;
+  167: }
+  168: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc
+  155: }
+  156: 
+  157: TfLiteStatus SingleArenaBufferAllocator::ResetTempAllocations() {
+  158:   // TODO(b/209453859): enable error check based on IsAllTempDeallocated after
+  159:   // all AllocateTemp have been paird with DeallocateTemp
+  160:   if (!IsAllTempDeallocated()) {
+  161:     MicroPrintf(
+  162:         "All temp buffers must be freed before calling ResetTempAllocations()");
+  163:     return kTfLiteError;
+  164:   }
+  165:   temp_ = head_;
+  166:   return kTfLiteOk;
+  167: }
+  168: 
+  169: uint8_t* SingleArenaBufferAllocator::GetOverlayMemoryAddress() const {
+  170:   return buffer_head_;
+  171: }
+  172: 
+  173: size_t SingleArenaBufferAllocator::GetNonPersistentUsedBytes() const {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h
+   43: 
+   44:   // Resizes a buffer that is previously returned by the
+   45:   // AllocateResizableBuffer. In current implementation, it Adjusts the head
+   46:   // (lowest address and moving upwards) memory allocation to a given size.
+   47:   // Calls to this method will also invalidate all temporary allocation values
+   48:   // (it sets the location of temp space at the end of the head section). This
+   49:   // call will fail if a chain of allocations through AllocateTemp() have not
+   50:   // been cleaned up with a call to ResetTempAllocations().
+   51:   virtual TfLiteStatus ResizeBuffer(uint8_t* resizable_buf, size_t size,
+   52:                                     size_t alignment) override;
+   53: 
+   54:   // Returns a buffer that is resizable viable ResizeBuffer(). Only one
+   55:   // resizable buffer is currently supported.
+   56:   virtual uint8_t* AllocateResizableBuffer(size_t size,
+   57:                                            size_t alignment) override;
+   58: 
+   59:   // Frees up the memory occupied by the resizable buffer
+   60:   virtual TfLiteStatus DeallocateResizableBuffer(
+   61:       uint8_t* resizable_buf) override;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h
+   68:   // address and moving downwards).
+   69:   virtual uint8_t* AllocatePersistentBuffer(size_t size,
+   70:                                             size_t alignment) override;
+   71: 
+   72:   // Allocates a temporary buffer from the head of the arena (lowest address and
+   73:   // moving upwards) but does not update the actual head allocation size or
+   74:   // position. The returned buffer is guaranteed until either
+   75:   // ResetTempAllocations() is called or another call to AllocateFromHead().
+   76:   // Repeat calls to this function will create a chain of temp allocations. All
+   77:   // calls to AllocateTemp() must end with a call to ResetTempAllocations(). If
+   78:   // AllocateFromHead() is called before a call to ResetTempAllocations(), it
+   79:   // will fail with an error message.
+   80:   virtual uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+   81: 
+   82:   // Signals that a temporary buffer is no longer needed. This is currently for
+   83:   // book-keeping purpose and the memory region are not immediately available
+   84:   // for re-use. The deallocated memory region are only reclaimed after
+   85:   // ResetTempAllocations is called as it is right now.
+   86:   virtual void DeallocateTemp(uint8_t* buf) override;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h
+   70:                                             size_t alignment) override;
+   71: 
+   72:   // Allocates a temporary buffer from the head of the arena (lowest address and
+   73:   // moving upwards) but does not update the actual head allocation size or
+   74:   // position. The returned buffer is guaranteed until either
+   75:   // ResetTempAllocations() is called or another call to AllocateFromHead().
+   76:   // Repeat calls to this function will create a chain of temp allocations. All
+   77:   // calls to AllocateTemp() must end with a call to ResetTempAllocations(). If
+   78:   // AllocateFromHead() is called before a call to ResetTempAllocations(), it
+   79:   // will fail with an error message.
+   80:   virtual uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+   81: 
+   82:   // Signals that a temporary buffer is no longer needed. This is currently for
+   83:   // book-keeping purpose and the memory region are not immediately available
+   84:   // for re-use. The deallocated memory region are only reclaimed after
+   85:   // ResetTempAllocations is called as it is right now.
+   86:   virtual void DeallocateTemp(uint8_t* buf) override;
+   87: 
+   88:   // Returns true if all temporary buffers are already deallocated.
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h
+   71: 
+   72:   // Allocates a temporary buffer from the head of the arena (lowest address and
+   73:   // moving upwards) but does not update the actual head allocation size or
+   74:   // position. The returned buffer is guaranteed until either
+   75:   // ResetTempAllocations() is called or another call to AllocateFromHead().
+   76:   // Repeat calls to this function will create a chain of temp allocations. All
+   77:   // calls to AllocateTemp() must end with a call to ResetTempAllocations(). If
+   78:   // AllocateFromHead() is called before a call to ResetTempAllocations(), it
+   79:   // will fail with an error message.
+   80:   virtual uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+   81: 
+   82:   // Signals that a temporary buffer is no longer needed. This is currently for
+   83:   // book-keeping purpose and the memory region are not immediately available
+   84:   // for re-use. The deallocated memory region are only reclaimed after
+   85:   // ResetTempAllocations is called as it is right now.
+   86:   virtual void DeallocateTemp(uint8_t* buf) override;
+   87: 
+   88:   // Returns true if all temporary buffers are already deallocated.
+   89:   virtual bool IsAllTempDeallocated() override;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h
+   86:   virtual void DeallocateTemp(uint8_t* buf) override;
+   87: 
+   88:   // Returns true if all temporary buffers are already deallocated.
+   89:   virtual bool IsAllTempDeallocated() override;
+   90: 
+   91:   // Resets a chain of temporary allocations back to the current head of the
+   92:   // arena (lowest address).
+   93:   virtual TfLiteStatus ResetTempAllocations() override;
+   94: 
+   95:   // Returns a pointer to the buffer currently assigned to the head section.
+   96:   // This buffer is set by calling SetHeadSize().
+   97:   uint8_t* GetOverlayMemoryAddress() const override;
+   98: 
+   99:   // Returns the size of the head section in bytes.
+  100:   size_t GetNonPersistentUsedBytes() const override;
+  101: 
+  102:   // Returns the size of all allocations in the tail section in bytes.
+  103:   size_t GetPersistentUsedBytes() const override;
+  104: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  145: 
+  146:   TF_LITE_MICRO_EXPECT_EQ(allocator.GetAvailableMemory(/*alignment=*/1),
+  147:                           arena_size - allocation_size);
+  148: 
+  149:   // Reset temp allocations and ensure GetAvailableMemory() is back to the
+  150:   // starting size:
+  151:   allocator.DeallocateTemp(temp);
+  152:   allocator.ResetTempAllocations();
+  153: 
+  154:   TF_LITE_MICRO_EXPECT_EQ(allocator.GetAvailableMemory(/*alignment=*/1),
+  155:                           arena_size);
+  156: }
+  157: 
+  158: TF_LITE_MICRO_TEST(TestGetUsedBytes) {
+  159:   constexpr size_t arena_size = 1024;
+  160:   uint8_t arena[arena_size];
+  161:   tflite::SingleArenaBufferAllocator allocator(arena, arena_size);
+  162:   TF_LITE_MICRO_EXPECT_EQ(allocator.GetUsedBytes(), static_cast<size_t>(0));
+  163:   uint8_t* resizable_buf = allocator.AllocateResizableBuffer(0, 1);
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  182:                                          /*alignment=*/1);
+  183: 
+  184:   TF_LITE_MICRO_EXPECT_EQ(allocator.GetUsedBytes(), allocation_size);
+  185: 
+  186:   // Reset temp allocations and ensure GetUsedBytes() is back to the starting
+  187:   // size:
+  188:   allocator.DeallocateTemp(temp);
+  189:   allocator.ResetTempAllocations();
+  190: 
+  191:   TF_LITE_MICRO_EXPECT_EQ(allocator.GetUsedBytes(), static_cast<size_t>(0));
+  192: }
+  193: 
+  194: TF_LITE_MICRO_TEST(TestJustFits) {
+  195:   constexpr size_t arena_size = 1024;
+  196:   uint8_t arena[arena_size];
+  197:   tflite::SingleArenaBufferAllocator allocator(arena, arena_size);
+  198: 
+  199:   uint8_t* result = allocator.AllocatePersistentBuffer(arena_size, 1);
+  200:   TF_LITE_MICRO_EXPECT(nullptr != result);
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  246:   uint8_t arena[arena_size];
+  247:   tflite::SingleArenaBufferAllocator allocator(arena, arena_size);
+  248: 
+  249:   uint8_t* temp1 = allocator.AllocateTemp(100, 1);
+  250:   TF_LITE_MICRO_EXPECT(nullptr != temp1);
+  251: 
+  252:   allocator.DeallocateTemp(temp1);
+  253:   allocator.ResetTempAllocations();
+  254: 
+  255:   uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+  256:   TF_LITE_MICRO_EXPECT(nullptr != temp2);
+  257: 
+  258:   // Reset temp allocations should have the same start address:
+  259:   TF_LITE_MICRO_EXPECT_EQ(temp2 - temp1, 0);
+  260: }
+  261: 
+  262: TF_LITE_MICRO_TEST(TestEnsureHeadSizeWithoutResettingTemp) {
+  263:   constexpr size_t arena_size = 1024;
+  264:   uint8_t arena[arena_size];
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  266:   uint8_t* resizable_buf = allocator.AllocateResizableBuffer(0, 1);
+  267:   TF_LITE_MICRO_EXPECT(resizable_buf != nullptr);
+  268: 
+  269:   uint8_t* temp = allocator.AllocateTemp(100, 1);
+  270:   TF_LITE_MICRO_EXPECT(nullptr != temp);
+  271: 
+  272:   // Adjustment to head should fail since temp allocation was not followed by a
+  273:   // call to ResetTempAllocations().
+  274:   TF_LITE_MICRO_EXPECT_EQ(kTfLiteError,
+  275:                           allocator.ResizeBuffer(resizable_buf, 100, 1));
+  276: 
+  277:   allocator.DeallocateTemp(temp);
+  278:   allocator.ResetTempAllocations();
+  279: 
+  280:   // Reduce head size back to zero.
+  281:   TF_LITE_MICRO_EXPECT_EQ(kTfLiteOk,
+  282:                           allocator.ResizeBuffer(resizable_buf, 0, 1));
+  283: 
+  284:   // The most recent head allocation should be in the same location as the
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  271: 
+  272:   // Adjustment to head should fail since temp allocation was not followed by a
+  273:   // call to ResetTempAllocations().
+  274:   TF_LITE_MICRO_EXPECT_EQ(kTfLiteError,
+  275:                           allocator.ResizeBuffer(resizable_buf, 100, 1));
+  276: 
+  277:   allocator.DeallocateTemp(temp);
+  278:   allocator.ResetTempAllocations();
+  279: 
+  280:   // Reduce head size back to zero.
+  281:   TF_LITE_MICRO_EXPECT_EQ(kTfLiteOk,
+  282:                           allocator.ResizeBuffer(resizable_buf, 0, 1));
+  283: 
+  284:   // The most recent head allocation should be in the same location as the
+  285:   // original temp allocation pointer.
+  286:   TF_LITE_MICRO_EXPECT(temp == allocator.GetOverlayMemoryAddress());
+  287: }
+  288: 
+  289: TF_LITE_MICRO_TEST(TestIsAllTempDeallocated) {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+  732:   ++scratch_buffer_request_count_;
+  733:   return kTfLiteOk;
+  734: }
+  735: 
+  736: TfLiteStatus MicroAllocator::FinishPrepareNodeAllocations(int node_id) {
+  737:   // When a node has finished preparing, all temp allocations performed by the
+  738:   // kernel should be cleaned up:
+  739:   TF_LITE_ENSURE_STATUS(ResetTempAllocations());
+  740: 
+  741:   // Find and update any new scratch buffer requests for the current node:
+  742:   internal::ScratchBufferRequest* requests = GetScratchBufferRequests();
+  743: 
+  744:   for (size_t i = 0; i < scratch_buffer_request_count_; ++i) {
+  745:     // A request with a node_idx of -1 is a sentinel value used to indicate this
+  746:     // was a new request for the current node. The allocator finally knows the
+  747:     // node index at this point. Assign the value and update the list of new
+  748:     // requests so the head section can be adjusted to allow for the next kernel
+  749:     // to allocate at most kMaxScratchBuffersPerOp requests:
+  750:     if (requests[i].node_idx == kUnassignedScratchBufferRequestIndex) {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+  902:   return non_persistent_buffer_allocator_->AllocateTemp(size, alignment);
+  903: }
+  904: 
+  905: void MicroAllocator::DeallocateTempBuffer(uint8_t* buffer) {
+  906:   non_persistent_buffer_allocator_->DeallocateTemp(buffer);
+  907: }
+  908: 
+  909: TfLiteStatus MicroAllocator::ResetTempAllocations() {
+  910:   return non_persistent_buffer_allocator_->ResetTempAllocations();
+  911: }
+  912: 
+  913: bool MicroAllocator::IsAllTempDeallocated() {
+  914:   return non_persistent_buffer_allocator_->IsAllTempDeallocated();
+  915: }
+  916: 
+  917: #ifdef USE_TFLM_COMPRESSION
+  918: 
+  919: TfLiteStatus MicroAllocator::AllocateCompressedTensorsList(
+  920:     const Model* model, SubgraphAllocations* subgraph_allocations) {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+  903: }
+  904: 
+  905: void MicroAllocator::DeallocateTempBuffer(uint8_t* buffer) {
+  906:   non_persistent_buffer_allocator_->DeallocateTemp(buffer);
+  907: }
+  908: 
+  909: TfLiteStatus MicroAllocator::ResetTempAllocations() {
+  910:   return non_persistent_buffer_allocator_->ResetTempAllocations();
+  911: }
+  912: 
+  913: bool MicroAllocator::IsAllTempDeallocated() {
+  914:   return non_persistent_buffer_allocator_->IsAllTempDeallocated();
+  915: }
+  916: 
+  917: #ifdef USE_TFLM_COMPRESSION
+  918: 
+  919: TfLiteStatus MicroAllocator::AllocateCompressedTensorsList(
+  920:     const Model* model, SubgraphAllocations* subgraph_allocations) {
+  921:   TFLITE_DCHECK(subgraph_allocations != nullptr);
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+ 1174:                  non_persistent_buffer_allocator_->GetOverlayMemoryAddress(),
+ 1175:                  allocation_info, allocation_info_count));
+ 1176: 
+ 1177:   // Reset all temp allocations used above:
+ 1178:   builder.FreeAllocationInfo();
+ 1179:   non_persistent_buffer_allocator_->DeallocateTemp(planner_arena);
+ 1180:   TF_LITE_ENSURE_STATUS(
+ 1181:       non_persistent_buffer_allocator_->ResetTempAllocations());
+ 1182:   TF_LITE_ENSURE_STATUS(
+ 1183:       non_persistent_buffer_allocator_->DeallocateResizableBuffer(
+ 1184:           scratch_buffer_head_));
+ 1185: 
+ 1186: #ifdef TF_LITE_SHOW_MEMORY_USE
+ 1187:   memory_planner_->PrintMemoryPlan();
+ 1188: #endif
+ 1189:   head_usage = memory_planner_->GetMaximumMemorySize();
+ 1190: 
+ 1191:   // The head is used to store memory plans for one model at a time during the
+ 1192:   // model preparation stage, and is re-purposed to store scratch buffer handles
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.h
+  205:   virtual TfLiteTensor* AllocatePersistentTfLiteTensor(
+  206:       const Model* model, const SubgraphAllocations* subgraph_allocations,
+  207:       int tensor_index, int subgraph_index);
+  208: 
+  209:   // Allocates a TfLiteTensor struct and populates the returned value with
+  210:   // properties from the model flatbuffer. This struct is allocated from
+  211:   // temporary arena memory is only guaranteed until a call is made to
+  212:   // ResetTempAllocations(). Subgraph_allocations contains the array of
+  213:   // TfLiteEvalTensors. If the newly allocated temp at the specified subgraph
+  214:   // and tensor index is already present int the TfLiteEvalTensor array, its
+  215:   // data buffer will be re-used.
+  216:   virtual TfLiteTensor* AllocateTempTfLiteTensor(
+  217:       const Model* model, const SubgraphAllocations* subgraph_allocations,
+  218:       int tensor_index, int subgraph_index);
+  219: 
+  220:   virtual void DeallocateTempTfLiteTensor(TfLiteTensor*);
+  221: 
+  222:   // Returns a pointer to a buffer from the temporary arena memory and is only
+  223:   // guaranteed until a call is made to ResetTempAllocations().
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.h
+  216:   virtual TfLiteTensor* AllocateTempTfLiteTensor(
+  217:       const Model* model, const SubgraphAllocations* subgraph_allocations,
+  218:       int tensor_index, int subgraph_index);
+  219: 
+  220:   virtual void DeallocateTempTfLiteTensor(TfLiteTensor*);
+  221: 
+  222:   // Returns a pointer to a buffer from the temporary arena memory and is only
+  223:   // guaranteed until a call is made to ResetTempAllocations().
+  224:   virtual uint8_t* AllocateTempBuffer(size_t size, size_t alignment);
+  225: 
+  226:   // Signals that the temporary buffer no longer needed.
+  227:   virtual void DeallocateTempBuffer(uint8_t* buffer);
+  228: 
+  229:   // Resets all temporary allocations. This method should be called after a
+  230:   // chain of temp allocations (e.g. chain of TfLiteTensor objects via
+  231:   // AllocateTfLiteTensor()).
+  232:   virtual TfLiteStatus ResetTempAllocations();
+  233: 
+  234:   // Returns true if all temporary buffers including temp TfLiteTensor are
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.h
+  225: 
+  226:   // Signals that the temporary buffer no longer needed.
+  227:   virtual void DeallocateTempBuffer(uint8_t* buffer);
+  228: 
+  229:   // Resets all temporary allocations. This method should be called after a
+  230:   // chain of temp allocations (e.g. chain of TfLiteTensor objects via
+  231:   // AllocateTfLiteTensor()).
+  232:   virtual TfLiteStatus ResetTempAllocations();
+  233: 
+  234:   // Returns true if all temporary buffers including temp TfLiteTensor are
+  235:   // already deallocated.
+  236:   virtual bool IsAllTempDeallocated();
+  237: 
+  238:   // Allocates persistent buffer which has the same life time as the allocator.
+  239:   // The memory is immediately available and is allocated from the tail of the
+  240:   // arena.
+  241:   virtual void* AllocatePersistentBuffer(size_t bytes);
+  242: 
+  243:   // Register a scratch buffer of size `bytes` for Node with `node_id`.
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator_test.cc
+ 1032:   TfLiteTensor* tensor1 = allocator->AllocateTempTfLiteTensor(
+ 1033:       model, /*subgraph_allocations=*/nullptr, /*tensor_index=*/1,
+ 1034:       /*subgraph_index=*/0);
+ 1035:   TF_LITE_MICRO_EXPECT(tensor1 != nullptr);
+ 1036: 
+ 1037:   allocator->DeallocateTempTfLiteTensor(tensor1);
+ 1038: 
+ 1039:   allocator->ResetTempAllocations();
+ 1040: 
+ 1041:   TfLiteTensor* tensor2 = allocator->AllocateTempTfLiteTensor(
+ 1042:       model, /*subgraph_allocations=*/nullptr, /*tensor_index=*/2,
+ 1043:       /*subgraph_index=*/0);
+ 1044:   TF_LITE_MICRO_EXPECT(tensor2 != nullptr);
+ 1045: 
+ 1046:   // The address of tensor2 should be equal than the address of tensor1 since
+ 1047:   // allocations were not chained:
+ 1048:   TF_LITE_MICRO_EXPECT(tensor2 == tensor1);
+ 1049: }
+ 1050: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+  298:     GetMicroContext(context_)->ResetDecompressionMemoryAllocations();
+  299: #endif  // USE_TFLM_COMPRESSION
+  300: 
+  301:     // All TfLiteTensor structs used in the kernel are allocated from temp
+  302:     // memory in the allocator. This creates a chain of allocations in the
+  303:     // temp section. The call below resets the chain of allocations to
+  304:     // prepare for the next call.
+  305:     allocator_->ResetTempAllocations();
+  306: 
+  307:     if (invoke_status == kTfLiteError) {
+  308:       MicroPrintf("Node %s (number %d) failed to invoke with status %d",
+  309:                   OpNameFromRegistration(registration), current_operator_index_,
+  310:                   invoke_status);
+  311:       return kTfLiteError;
+  312:     } else if (invoke_status != kTfLiteOk) {
+  313:       return invoke_status;
+  314:     }
+  315:   }
+  316: 
+
+TOTAL_ResetTempAllocations_REFERENCES=31
+
+--- IsAllTempDeallocated ---
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/ibuffer_allocator.h
+   52:   // Allocates a temporary buffer. This buffer is not resizable.
+   53:   virtual uint8_t* AllocateTemp(size_t size, size_t alignment) = 0;
+   54: 
+   55:   // Signals that a temporary buffer is no longer needed.
+   56:   virtual void DeallocateTemp(uint8_t* buf) = 0;
+   57: 
+   58:   // Returns true if all temporary buffers are already deallocated.
+   59:   virtual bool IsAllTempDeallocated() = 0;
+   60: 
+   61:   // Signals that all temporary allocations can be reclaimed. TFLM calls this
+   62:   // API when it knows that all temporary buffers that it requested has been
+   63:   // deallocated. The goal of API is to facilitate implementations of
+   64:   // INonPersistentBufferAllocator can reuse buffer with some reasonable
+   65:   // complexity.
+   66:   virtual TfLiteStatus ResetTempAllocations() = 0;
+   67: 
+   68:   // Returns a buffer that is resizable viable ResizeBuffer().
+   69:   virtual uint8_t* AllocateResizableBuffer(size_t size, size_t alignment) = 0;
+   70: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc
+   49: // Signals that a temporary buffer is no longer needed.
+   50: void NonPersistentArenaBufferAllocator::DeallocateTemp(uint8_t* temp_buf) {
+   51:   temp_buffer_ptr_check_sum_ ^= reinterpret_cast<intptr_t>(temp_buf);
+   52:   temp_buffer_count_--;
+   53: }
+   54: 
+   55: // Returns true if all temporary buffers are already deallocated.
+   56: bool NonPersistentArenaBufferAllocator::IsAllTempDeallocated() {
+   57:   if (temp_buffer_count_ != 0 || temp_buffer_ptr_check_sum_ != 0) {
+   58:     MicroPrintf(
+   59:         "Number of allocated temp buffers: %d. Checksum passing status: %d",
+   60:         temp_buffer_count_, !temp_buffer_ptr_check_sum_);
+   61:     return false;
+   62:   }
+   63:   return true;
+   64: }
+   65: 
+   66: // Signals that all temporary allocations can be reclaimed. TFLM calls this
+   67: // API when it knows that all temporary buffers that it requested has been
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc
+   65: 
+   66: // Signals that all temporary allocations can be reclaimed. TFLM calls this
+   67: // API when it knows that all temporary buffers that it requested has been
+   68: // deallocated. The goal of API is to facilitate implementations of
+   69: // INonPersistentBufferAllocator can reuse buffer with some reasonable
+   70: // complexity.
+   71: TfLiteStatus NonPersistentArenaBufferAllocator::ResetTempAllocations() {
+   72:   if (!IsAllTempDeallocated()) {
+   73:     MicroPrintf(
+   74:         "All temp buffers must be freed before calling ResetTempAllocations()");
+   75:     return kTfLiteError;
+   76:   }
+   77:   next_temp_ = head_temp_;
+   78:   return kTfLiteOk;
+   79: }
+   80: 
+   81: // Returns a buffer that is resizable viable ResizeBuffer().
+   82: uint8_t* NonPersistentArenaBufferAllocator::AllocateResizableBuffer(
+   83:     size_t size, size_t alignment) {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.h
+   34:   // Allocates a temporary buffer. This buffer is not resizable.
+   35:   uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+   36: 
+   37:   // Signals that a temporary buffer is no longer needed.
+   38:   void DeallocateTemp(uint8_t* buf) override;
+   39: 
+   40:   // Returns true if all temporary buffers are already deallocated.
+   41:   bool IsAllTempDeallocated() override;
+   42: 
+   43:   // Signals that all temporary allocations can be reclaimed. TFLM calls this
+   44:   // API when it knows that all temporary buffers that it requested has been
+   45:   // deallocated.
+   46:   TfLiteStatus ResetTempAllocations() override;
+   47: 
+   48:   // Returns a buffer that is resizable viable ResizeBuffer().
+   49:   uint8_t* AllocateResizableBuffer(size_t size, size_t alignment) override;
+   50: 
+   51:   // Resizes a buffer that is previously returned by the
+   52:   // AllocateResizableBuffer.
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc
+  140: }
+  141: 
+  142: void SingleArenaBufferAllocator::DeallocateTemp(uint8_t* temp_buf) {
+  143:   temp_buffer_ptr_check_sum_ ^= (reinterpret_cast<intptr_t>(temp_buf));
+  144:   temp_buffer_count_--;
+  145: }
+  146: 
+  147: bool SingleArenaBufferAllocator::IsAllTempDeallocated() {
+  148:   if (temp_buffer_count_ != 0 || temp_buffer_ptr_check_sum_ != 0) {
+  149:     MicroPrintf(
+  150:         "Number of allocated temp buffers: %d. Checksum passing status: %d",
+  151:         temp_buffer_count_, !temp_buffer_ptr_check_sum_);
+  152:     return false;
+  153:   }
+  154:   return true;
+  155: }
+  156: 
+  157: TfLiteStatus SingleArenaBufferAllocator::ResetTempAllocations() {
+  158:   // TODO(b/209453859): enable error check based on IsAllTempDeallocated after
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc
+  153:   }
+  154:   return true;
+  155: }
+  156: 
+  157: TfLiteStatus SingleArenaBufferAllocator::ResetTempAllocations() {
+  158:   // TODO(b/209453859): enable error check based on IsAllTempDeallocated after
+  159:   // all AllocateTemp have been paird with DeallocateTemp
+  160:   if (!IsAllTempDeallocated()) {
+  161:     MicroPrintf(
+  162:         "All temp buffers must be freed before calling ResetTempAllocations()");
+  163:     return kTfLiteError;
+  164:   }
+  165:   temp_ = head_;
+  166:   return kTfLiteOk;
+  167: }
+  168: 
+  169: uint8_t* SingleArenaBufferAllocator::GetOverlayMemoryAddress() const {
+  170:   return buffer_head_;
+  171: }
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h
+   82:   // Signals that a temporary buffer is no longer needed. This is currently for
+   83:   // book-keeping purpose and the memory region are not immediately available
+   84:   // for re-use. The deallocated memory region are only reclaimed after
+   85:   // ResetTempAllocations is called as it is right now.
+   86:   virtual void DeallocateTemp(uint8_t* buf) override;
+   87: 
+   88:   // Returns true if all temporary buffers are already deallocated.
+   89:   virtual bool IsAllTempDeallocated() override;
+   90: 
+   91:   // Resets a chain of temporary allocations back to the current head of the
+   92:   // arena (lowest address).
+   93:   virtual TfLiteStatus ResetTempAllocations() override;
+   94: 
+   95:   // Returns a pointer to the buffer currently assigned to the head section.
+   96:   // This buffer is set by calling SetHeadSize().
+   97:   uint8_t* GetOverlayMemoryAddress() const override;
+   98: 
+   99:   // Returns the size of the head section in bytes.
+  100:   size_t GetNonPersistentUsedBytes() const override;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  288: 
+  289: TF_LITE_MICRO_TEST(TestIsAllTempDeallocated) {
+  290:   constexpr size_t arena_size = 1024;
+  291:   uint8_t arena[arena_size];
+  292:   tflite::SingleArenaBufferAllocator allocator(arena, arena_size);
+  293: 
+  294:   uint8_t* temp1 = allocator.AllocateTemp(100, 1);
+  295:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  296: 
+  297:   uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+  298:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  299: 
+  300:   allocator.DeallocateTemp(temp1);
+  301:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  302: 
+  303:   allocator.DeallocateTemp(temp2);
+  304:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == true);
+  305: }
+  306: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  291:   uint8_t arena[arena_size];
+  292:   tflite::SingleArenaBufferAllocator allocator(arena, arena_size);
+  293: 
+  294:   uint8_t* temp1 = allocator.AllocateTemp(100, 1);
+  295:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  296: 
+  297:   uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+  298:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  299: 
+  300:   allocator.DeallocateTemp(temp1);
+  301:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  302: 
+  303:   allocator.DeallocateTemp(temp2);
+  304:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == true);
+  305: }
+  306: 
+  307: TF_LITE_MICRO_TESTS_END
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  294:   uint8_t* temp1 = allocator.AllocateTemp(100, 1);
+  295:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  296: 
+  297:   uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+  298:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  299: 
+  300:   allocator.DeallocateTemp(temp1);
+  301:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  302: 
+  303:   allocator.DeallocateTemp(temp2);
+  304:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == true);
+  305: }
+  306: 
+  307: TF_LITE_MICRO_TESTS_END
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc
+  297:   uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+  298:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  299: 
+  300:   allocator.DeallocateTemp(temp1);
+  301:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == false);
+  302: 
+  303:   allocator.DeallocateTemp(temp2);
+  304:   TF_LITE_MICRO_EXPECT(allocator.IsAllTempDeallocated() == true);
+  305: }
+  306: 
+  307: TF_LITE_MICRO_TESTS_END
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+  906:   non_persistent_buffer_allocator_->DeallocateTemp(buffer);
+  907: }
+  908: 
+  909: TfLiteStatus MicroAllocator::ResetTempAllocations() {
+  910:   return non_persistent_buffer_allocator_->ResetTempAllocations();
+  911: }
+  912: 
+  913: bool MicroAllocator::IsAllTempDeallocated() {
+  914:   return non_persistent_buffer_allocator_->IsAllTempDeallocated();
+  915: }
+  916: 
+  917: #ifdef USE_TFLM_COMPRESSION
+  918: 
+  919: TfLiteStatus MicroAllocator::AllocateCompressedTensorsList(
+  920:     const Model* model, SubgraphAllocations* subgraph_allocations) {
+  921:   TFLITE_DCHECK(subgraph_allocations != nullptr);
+  922: 
+  923:   for (size_t subgraph_idx = 0; subgraph_idx < model->subgraphs()->size();
+  924:        subgraph_idx++) {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+  907: }
+  908: 
+  909: TfLiteStatus MicroAllocator::ResetTempAllocations() {
+  910:   return non_persistent_buffer_allocator_->ResetTempAllocations();
+  911: }
+  912: 
+  913: bool MicroAllocator::IsAllTempDeallocated() {
+  914:   return non_persistent_buffer_allocator_->IsAllTempDeallocated();
+  915: }
+  916: 
+  917: #ifdef USE_TFLM_COMPRESSION
+  918: 
+  919: TfLiteStatus MicroAllocator::AllocateCompressedTensorsList(
+  920:     const Model* model, SubgraphAllocations* subgraph_allocations) {
+  921:   TFLITE_DCHECK(subgraph_allocations != nullptr);
+  922: 
+  923:   for (size_t subgraph_idx = 0; subgraph_idx < model->subgraphs()->size();
+  924:        subgraph_idx++) {
+  925:     subgraph_allocations[subgraph_idx].compressed.tensors = nullptr;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.h
+  229:   // Resets all temporary allocations. This method should be called after a
+  230:   // chain of temp allocations (e.g. chain of TfLiteTensor objects via
+  231:   // AllocateTfLiteTensor()).
+  232:   virtual TfLiteStatus ResetTempAllocations();
+  233: 
+  234:   // Returns true if all temporary buffers including temp TfLiteTensor are
+  235:   // already deallocated.
+  236:   virtual bool IsAllTempDeallocated();
+  237: 
+  238:   // Allocates persistent buffer which has the same life time as the allocator.
+  239:   // The memory is immediately available and is allocated from the tail of the
+  240:   // arena.
+  241:   virtual void* AllocatePersistentBuffer(size_t bytes);
+  242: 
+  243:   // Register a scratch buffer of size `bytes` for Node with `node_id`.
+  244:   // This method only requests a buffer with a given size to be used after a
+  245:   // model has finished allocation via FinishModelAllocation(). All requested
+  246:   // buffers will be accessible by the out-param in that method.
+  247:   TfLiteStatus RequestScratchBufferInArena(size_t bytes, int subgraph_idx,
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator_test.cc
+  995: 
+  996:   // The address of tensor2 should be higher than the address of tensor1
+  997:   // (chained allocations):
+  998:   TF_LITE_MICRO_EXPECT_GT(tensor2, tensor1);
+  999: 
+ 1000:   // Deallocate only one temp TfLiteTensor does not deallocate all temp buffers.
+ 1001:   allocator->DeallocateTempTfLiteTensor(tensor1);
+ 1002:   TF_LITE_MICRO_EXPECT_FALSE(allocator->IsAllTempDeallocated());
+ 1003: 
+ 1004:   // Deallocate both temp TfLiteTensor deallocate all temp buffers.
+ 1005:   allocator->DeallocateTempTfLiteTensor(tensor2);
+ 1006:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1007: }
+ 1008: 
+ 1009: TF_LITE_MICRO_TEST(TestAllocateAndDeallocateTempBuffer) {
+ 1010:   constexpr size_t arena_size = 1024;
+ 1011:   uint8_t arena[arena_size];
+ 1012:   tflite::MicroAllocator* allocator =
+ 1013:       tflite::MicroAllocator::Create(arena, arena_size);
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator_test.cc
+  999: 
+ 1000:   // Deallocate only one temp TfLiteTensor does not deallocate all temp buffers.
+ 1001:   allocator->DeallocateTempTfLiteTensor(tensor1);
+ 1002:   TF_LITE_MICRO_EXPECT_FALSE(allocator->IsAllTempDeallocated());
+ 1003: 
+ 1004:   // Deallocate both temp TfLiteTensor deallocate all temp buffers.
+ 1005:   allocator->DeallocateTempTfLiteTensor(tensor2);
+ 1006:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1007: }
+ 1008: 
+ 1009: TF_LITE_MICRO_TEST(TestAllocateAndDeallocateTempBuffer) {
+ 1010:   constexpr size_t arena_size = 1024;
+ 1011:   uint8_t arena[arena_size];
+ 1012:   tflite::MicroAllocator* allocator =
+ 1013:       tflite::MicroAllocator::Create(arena, arena_size);
+ 1014:   TF_LITE_MICRO_EXPECT(allocator != nullptr);
+ 1015:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1016:   uint8_t* buffer1 =
+ 1017:       allocator->AllocateTempBuffer(10, tflite::MicroArenaBufferAlignment());
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator_test.cc
+ 1008: 
+ 1009: TF_LITE_MICRO_TEST(TestAllocateAndDeallocateTempBuffer) {
+ 1010:   constexpr size_t arena_size = 1024;
+ 1011:   uint8_t arena[arena_size];
+ 1012:   tflite::MicroAllocator* allocator =
+ 1013:       tflite::MicroAllocator::Create(arena, arena_size);
+ 1014:   TF_LITE_MICRO_EXPECT(allocator != nullptr);
+ 1015:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1016:   uint8_t* buffer1 =
+ 1017:       allocator->AllocateTempBuffer(10, tflite::MicroArenaBufferAlignment());
+ 1018:   TF_LITE_MICRO_EXPECT(buffer1 != nullptr);
+ 1019:   TF_LITE_MICRO_EXPECT_FALSE(allocator->IsAllTempDeallocated());
+ 1020:   allocator->DeallocateTempBuffer(buffer1);
+ 1021:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1022: }
+ 1023: 
+ 1024: TF_LITE_MICRO_TEST(TestAllocateTfLiteTensorWithReset) {
+ 1025:   const tflite::Model* model = tflite::testing::GetSimpleMockModel();
+ 1026:   constexpr size_t arena_size = 1024;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator_test.cc
+ 1012:   tflite::MicroAllocator* allocator =
+ 1013:       tflite::MicroAllocator::Create(arena, arena_size);
+ 1014:   TF_LITE_MICRO_EXPECT(allocator != nullptr);
+ 1015:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1016:   uint8_t* buffer1 =
+ 1017:       allocator->AllocateTempBuffer(10, tflite::MicroArenaBufferAlignment());
+ 1018:   TF_LITE_MICRO_EXPECT(buffer1 != nullptr);
+ 1019:   TF_LITE_MICRO_EXPECT_FALSE(allocator->IsAllTempDeallocated());
+ 1020:   allocator->DeallocateTempBuffer(buffer1);
+ 1021:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1022: }
+ 1023: 
+ 1024: TF_LITE_MICRO_TEST(TestAllocateTfLiteTensorWithReset) {
+ 1025:   const tflite::Model* model = tflite::testing::GetSimpleMockModel();
+ 1026:   constexpr size_t arena_size = 1024;
+ 1027:   uint8_t arena[arena_size];
+ 1028:   tflite::MicroAllocator* allocator =
+ 1029:       tflite::MicroAllocator::Create(arena, arena_size);
+ 1030:   TF_LITE_MICRO_EXPECT(allocator != nullptr);
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator_test.cc
+ 1014:   TF_LITE_MICRO_EXPECT(allocator != nullptr);
+ 1015:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1016:   uint8_t* buffer1 =
+ 1017:       allocator->AllocateTempBuffer(10, tflite::MicroArenaBufferAlignment());
+ 1018:   TF_LITE_MICRO_EXPECT(buffer1 != nullptr);
+ 1019:   TF_LITE_MICRO_EXPECT_FALSE(allocator->IsAllTempDeallocated());
+ 1020:   allocator->DeallocateTempBuffer(buffer1);
+ 1021:   TF_LITE_MICRO_EXPECT_TRUE(allocator->IsAllTempDeallocated());
+ 1022: }
+ 1023: 
+ 1024: TF_LITE_MICRO_TEST(TestAllocateTfLiteTensorWithReset) {
+ 1025:   const tflite::Model* model = tflite::testing::GetSimpleMockModel();
+ 1026:   constexpr size_t arena_size = 1024;
+ 1027:   uint8_t arena[arena_size];
+ 1028:   tflite::MicroAllocator* allocator =
+ 1029:       tflite::MicroAllocator::Create(arena, arena_size);
+ 1030:   TF_LITE_MICRO_EXPECT(allocator != nullptr);
+ 1031: 
+ 1032:   TfLiteTensor* tensor1 = allocator->AllocateTempTfLiteTensor(
+
+TOTAL_IsAllTempDeallocated_REFERENCES=19
+
+--- TEMP ALLOCATION CALL SITES (first 100 matches each) ---
+
+AllocateTemp:
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/ibuffer_allocator.h:53: virtual uint8_t* AllocateTemp(size_t size, size_t alignment) = 0;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc:32: uint8_t* NonPersistentArenaBufferAllocator::AllocateTemp(size_t size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.h:35: uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:60: uint8_t* temp = allocator.AllocateTemp(/*size=*/allocation_size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:87: uint8_t* temp = allocator.AllocateTemp(/*size=*/allocation_size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:103: uint8_t* temp = allocator.AllocateTemp(/*size=*/allocation_size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:136: allocator.AllocateTemp(/*size=*/allocation_size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:148: TF_LITE_MICRO_EXPECT(allocator.AllocateTemp(/*size=*/arena_size + 1,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:187: allocator.AllocateTemp(/*size=*/arena_size - allocation_size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc:125: uint8_t* SingleArenaBufferAllocator::AllocateTemp(size_t size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h:49: // call will fail if a chain of allocations through AllocateTemp() have not
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h:77: // calls to AllocateTemp() must end with a call to ResetTempAllocations(). If
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h:80: virtual uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:143: uint8_t* temp = allocator.AllocateTemp(/*size=*/allocation_size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:181: uint8_t* temp = allocator.AllocateTemp(/*size=*/allocation_size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:234: uint8_t* temp1 = allocator.AllocateTemp(100, 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:237: uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:249: uint8_t* temp1 = allocator.AllocateTemp(100, 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:255: uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:269: uint8_t* temp = allocator.AllocateTemp(100, 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:294: uint8_t* temp1 = allocator.AllocateTemp(100, 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:297: uint8_t* temp2 = allocator.AllocateTemp(100, 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/fake_micro_context.cc:59: return allocator_->AllocateTemp(size, alignment);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/fake_micro_context.cc:69: reinterpret_cast<TfLiteEvalTensor*>(allocator_->AllocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc:107: reinterpret_cast<size_t*>(non_persistent_allocator_->AllocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc:136: non_persistent_allocator_->AllocateTemp(bytes, alignof(AllocationInfo)));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:293: non_persistent_buffer_allocator->AllocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:311: non_persistent_buffer_allocator->AllocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:872: non_persistent_buffer_allocator_->AllocateTemp(sizeof(TfLiteTensor),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:902: return non_persistent_buffer_allocator_->AllocateTemp(size, alignment);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:1160: uint8_t* planner_arena = non_persistent_buffer_allocator_->AllocateTemp(
+DISPLAYED_AllocateTemp_REFERENCES=31
+
+DeallocateTemp:
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/ibuffer_allocator.h:56: virtual void DeallocateTemp(uint8_t* buf) = 0;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc:50: void NonPersistentArenaBufferAllocator::DeallocateTemp(uint8_t* temp_buf) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.h:38: void DeallocateTemp(uint8_t* buf) override;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:70: allocator.DeallocateTemp(temp);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:90: allocator.DeallocateTemp(temp);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator_test.cc:106: allocator.DeallocateTemp(temp);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc:142: void SingleArenaBufferAllocator::DeallocateTemp(uint8_t* temp_buf) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h:86: virtual void DeallocateTemp(uint8_t* buf) override;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:151: allocator.DeallocateTemp(temp);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:188: allocator.DeallocateTemp(temp);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:252: allocator.DeallocateTemp(temp1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:277: allocator.DeallocateTemp(temp);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:300: allocator.DeallocateTemp(temp1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator_test.cc:303: allocator.DeallocateTemp(temp2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/fake_micro_context.cc:64: allocator_->DeallocateTemp(buffer);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc:147: non_persistent_allocator_->DeallocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc:149: non_persistent_allocator_->DeallocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:847: non_persistent_buffer_allocator_->DeallocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:849: non_persistent_buffer_allocator_->DeallocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:858: non_persistent_buffer_allocator_->DeallocateTemp(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:906: non_persistent_buffer_allocator_->DeallocateTemp(buffer);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc:1179: non_persistent_buffer_allocator_->DeallocateTemp(planner_arena);
+DISPLAYED_DeallocateTemp_REFERENCES=22
+
+========== 2. GRAPH INVOKE / RESET CONTROL FLOW ==========
+
+--- FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc ---
+
+Context around line 201:
+  196:   current_operator_index_ = previous_operator_idx;
+  197: 
+  198:   return kTfLiteOk;
+  199: }
+  200: 
+  201: TfLiteStatus MicroInterpreterGraph::InvokeSubgraph(int subgraph_idx) {
+  202:   /*
+  203:    * TCN V6 operator profiling.
+  204:    *
+  205:    * CPU cycles:
+  206:    *   Time inside ordinary TFLM registered kernels.
+  207:    *
+  208:    * Ethos-U call cycles:
+  209:    *   Time inside the synchronous Ethos-U custom kernel, including
+
+Context around line 305:
+  300: 
+  301:     // All TfLiteTensor structs used in the kernel are allocated from temp
+  302:     // memory in the allocator. This creates a chain of allocations in the
+  303:     // temp section. The call below resets the chain of allocations to
+  304:     // prepare for the next call.
+  305:     allocator_->ResetTempAllocations();
+  306: 
+  307:     if (invoke_status == kTfLiteError) {
+  308:       MicroPrintf("Node %s (number %d) failed to invoke with status %d",
+  309:                   OpNameFromRegistration(registration), current_operator_index_,
+  310:                   invoke_status);
+  311:       return kTfLiteError;
+  312:     } else if (invoke_status != kTfLiteOk) {
+  313:       return invoke_status;
+
+--- FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc ---
+
+Context around line 283:
+  278:   micro_context_.SetInterpreterState(
+  279:       MicroInterpreterContext::InterpreterState::kInvoke);
+  280:   return kTfLiteOk;
+  281: }
+  282: 
+  283: TfLiteStatus MicroInterpreter::Invoke() {
+  284:   if (initialization_status_ != kTfLiteOk) {
+  285:     MicroPrintf("Invoke() called after initialization failed\n");
+  286:     return kTfLiteError;
+  287:   }
+  288: 
+  289:   // Ensure tensors are allocated before the interpreter is invoked to avoid
+  290:   // difficult to debug segfaults.
+  291:   if (!tensors_allocated_) {
+
+--- FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc ---
+
+Context around line 293:
+  288:     // Populate per-channel quantization params.
+  289:     int channels = src_quantization->scale()->size();
+  290:     TfLiteAffineQuantization* quantization =
+  291:         allocate_temp
+  292:             ? reinterpret_cast<TfLiteAffineQuantization*>(
+  293:                   non_persistent_buffer_allocator->AllocateTemp(
+  294:                       sizeof(TfLiteAffineQuantization),
+  295:                       alignof(TfLiteAffineQuantization)))
+  296:             : reinterpret_cast<TfLiteAffineQuantization*>(
+  297:                   persistent_buffer_allocator->AllocatePersistentBuffer(
+  298:                       sizeof(TfLiteAffineQuantization),
+  299:                       alignof(TfLiteAffineQuantization)));
+  300:     if (quantization == nullptr) {
+  301:       MicroPrintf("Unable to allocate TfLiteAffineQuantization.\n");
+
+Context around line 311:
+  306:     // buffer. This value can not be reused from the flatbuffer since the
+  307:     // zero_point is stored as a int64_t.
+  308:     quantization->zero_point =
+  309:         allocate_temp
+  310:             ? reinterpret_cast<TfLiteIntArray*>(
+  311:                   non_persistent_buffer_allocator->AllocateTemp(
+  312:                       TfLiteIntArrayGetSizeInBytes(channels),
+  313:                       alignof(TfLiteIntArray)))
+  314:             : reinterpret_cast<TfLiteIntArray*>(
+  315:                   persistent_buffer_allocator->AllocatePersistentBuffer(
+  316:                       TfLiteIntArrayGetSizeInBytes(channels),
+  317:                       alignof(TfLiteIntArray)));
+  318:     if (quantization->zero_point == nullptr) {
+  319:       MicroPrintf("Unable to allocate quantization->zero_point.\n");
+
+Context around line 739:
+  734: }
+  735: 
+  736: TfLiteStatus MicroAllocator::FinishPrepareNodeAllocations(int node_id) {
+  737:   // When a node has finished preparing, all temp allocations performed by the
+  738:   // kernel should be cleaned up:
+  739:   TF_LITE_ENSURE_STATUS(ResetTempAllocations());
+  740: 
+  741:   // Find and update any new scratch buffer requests for the current node:
+  742:   internal::ScratchBufferRequest* requests = GetScratchBufferRequests();
+  743: 
+  744:   for (size_t i = 0; i < scratch_buffer_request_count_; ++i) {
+  745:     // A request with a node_idx of -1 is a sentinel value used to indicate this
+  746:     // was a new request for the current node. The allocator finally knows the
+  747:     // node index at this point. Assign the value and update the list of new
+
+Context around line 838:
+  833:         subgraph_allocations[subgraph_index].tensors[tensor_index].dims;
+  834:   }
+  835:   return tensor;
+  836: }
+  837: 
+  838: void MicroAllocator::DeallocateTempTfLiteTensor(TfLiteTensor* tensor) {
+  839:   TFLITE_DCHECK(tensor != nullptr);
+  840: 
+  841:   if (tensor->quantization.type == kTfLiteAffineQuantization) {
+  842:     TFLITE_DCHECK(tensor->quantization.params != nullptr);
+  843:     TfLiteAffineQuantization* quantization =
+  844:         reinterpret_cast<TfLiteAffineQuantization*>(
+  845:             tensor->quantization.params);
+  846: 
+
+Context around line 858:
+  853:   // Clear the data in case someone still access tensor arena by mistake
+  854:   tensor->quantization.type = kTfLiteNoQuantization;
+  855:   tensor->quantization.params = nullptr;
+  856:   tensor->data.data = nullptr;
+  857:   tensor->dims = nullptr;
+  858:   non_persistent_buffer_allocator_->DeallocateTemp(
+  859:       reinterpret_cast<uint8_t*>(tensor));
+  860: }
+  861: 
+  862: TfLiteTensor* MicroAllocator::AllocateTempTfLiteTensor(
+  863:     const Model* model, const SubgraphAllocations* subgraph_allocations,
+  864:     int tensor_index, int subgraph_index) {
+  865:   const SubGraph* subgraph = model->subgraphs()->Get(subgraph_index);
+  866:   TFLITE_DCHECK(subgraph != nullptr);
+
+Context around line 872:
+  867: 
+  868:   // This value is allocated from temporary arena space. It is guaranteed to be
+  869:   // around for at least the scope of the calling function. Since this struct
+  870:   // allocation takes place in temp space, no need to own or cleanup.
+  871:   TfLiteTensor* tensor = reinterpret_cast<TfLiteTensor*>(
+  872:       non_persistent_buffer_allocator_->AllocateTemp(sizeof(TfLiteTensor),
+  873:                                                      alignof(TfLiteTensor)));
+  874: 
+  875:   // Populate any fields from the flatbuffer, since this TfLiteTensor struct is
+  876:   // allocated in the temp section of the arena, ensure that additional
+  877:   // allocations also take place in that section of the arena.
+  878:   if (PopulateTfLiteTensorFromFlatbuffer(model, tensor, tensor_index,
+  879:                                          subgraph_index,
+  880:                                          /*allocate_temp=*/true) != kTfLiteOk) {
+
+Context around line 901:
+  896:         subgraph_allocations[subgraph_index].tensors[tensor_index].dims;
+  897:   }
+  898:   return tensor;
+  899: }
+  900: 
+  901: uint8_t* MicroAllocator::AllocateTempBuffer(size_t size, size_t alignment) {
+  902:   return non_persistent_buffer_allocator_->AllocateTemp(size, alignment);
+  903: }
+  904: 
+  905: void MicroAllocator::DeallocateTempBuffer(uint8_t* buffer) {
+  906:   non_persistent_buffer_allocator_->DeallocateTemp(buffer);
+  907: }
+  908: 
+  909: TfLiteStatus MicroAllocator::ResetTempAllocations() {
+
+Context around line 1160:
+ 1155: 
+ 1156:   // Remaining arena size that memory planner can use for calculating offsets.
+ 1157:   size_t remaining_arena_size =
+ 1158:       non_persistent_buffer_allocator_->GetAvailableMemory(
+ 1159:           MicroArenaBufferAlignment());
+ 1160:   uint8_t* planner_arena = non_persistent_buffer_allocator_->AllocateTemp(
+ 1161:       remaining_arena_size, MicroArenaBufferAlignment());
+ 1162: 
+ 1163:   if (planner_arena == nullptr) {
+ 1164:     return kTfLiteError;
+ 1165:   }
+ 1166: 
+ 1167:   memory_planner_->Init(planner_arena, remaining_arena_size);
+ 1168:   TF_LITE_ENSURE_STATUS(
+
+Context around line 1179:
+ 1174:                  non_persistent_buffer_allocator_->GetOverlayMemoryAddress(),
+ 1175:                  allocation_info, allocation_info_count));
+ 1176: 
+ 1177:   // Reset all temp allocations used above:
+ 1178:   builder.FreeAllocationInfo();
+ 1179:   non_persistent_buffer_allocator_->DeallocateTemp(planner_arena);
+ 1180:   TF_LITE_ENSURE_STATUS(
+ 1181:       non_persistent_buffer_allocator_->ResetTempAllocations());
+ 1182:   TF_LITE_ENSURE_STATUS(
+ 1183:       non_persistent_buffer_allocator_->DeallocateResizableBuffer(
+ 1184:           scratch_buffer_head_));
+ 1185: 
+ 1186: #ifdef TF_LITE_SHOW_MEMORY_USE
+ 1187:   memory_planner_->PrintMemoryPlan();
+
+--- FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.h ---
+
+Context around line 212:
+  207:       int tensor_index, int subgraph_index);
+  208: 
+  209:   // Allocates a TfLiteTensor struct and populates the returned value with
+  210:   // properties from the model flatbuffer. This struct is allocated from
+  211:   // temporary arena memory is only guaranteed until a call is made to
+  212:   // ResetTempAllocations(). Subgraph_allocations contains the array of
+  213:   // TfLiteEvalTensors. If the newly allocated temp at the specified subgraph
+  214:   // and tensor index is already present int the TfLiteEvalTensor array, its
+  215:   // data buffer will be re-used.
+  216:   virtual TfLiteTensor* AllocateTempTfLiteTensor(
+  217:       const Model* model, const SubgraphAllocations* subgraph_allocations,
+  218:       int tensor_index, int subgraph_index);
+  219: 
+  220:   virtual void DeallocateTempTfLiteTensor(TfLiteTensor*);
+
+Context around line 227:
+  222:   // Returns a pointer to a buffer from the temporary arena memory and is only
+  223:   // guaranteed until a call is made to ResetTempAllocations().
+  224:   virtual uint8_t* AllocateTempBuffer(size_t size, size_t alignment);
+  225: 
+  226:   // Signals that the temporary buffer no longer needed.
+  227:   virtual void DeallocateTempBuffer(uint8_t* buffer);
+  228: 
+  229:   // Resets all temporary allocations. This method should be called after a
+  230:   // chain of temp allocations (e.g. chain of TfLiteTensor objects via
+  231:   // AllocateTfLiteTensor()).
+  232:   virtual TfLiteStatus ResetTempAllocations();
+  233: 
+  234:   // Returns true if all temporary buffers including temp TfLiteTensor are
+  235:   // already deallocated.
+
+--- FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_context.cc ---
+
+Context around line 42:
+   37:   return -1;
+   38: }
+   39: 
+   40: }  // namespace
+   41: 
+   42: TfLiteTensor* MicroContext::AllocateTempInputTensor(const TfLiteNode* node,
+   43:                                                     int index) {
+   44:   const int tensor_index =
+   45:       GetTensorIndex(index, node->inputs->size, node->inputs->data);
+   46:   if (tensor_index < 0) {
+   47:     return nullptr;
+   48:   }
+   49:   return AllocateTempTfLiteTensor(tensor_index);
+   50: }
+
+Context around line 59:
+   54:   const int tensor_index =
+   55:       GetTensorIndex(index, node->outputs->size, node->outputs->data);
+   56:   if (tensor_index < 0) {
+   57:     return nullptr;
+   58:   }
+   59:   return AllocateTempTfLiteTensor(tensor_index);
+   60: }
+   61: 
+   62: TfLiteTensor* MicroContext::AllocateTempIntermediateTensor(
+   63:     const TfLiteNode* node, int index) {
+   64:   const int tensor_index = GetTensorIndex(index, node->intermediates->size,
+   65:                                           node->intermediates->data);
+   66:   if (tensor_index < 0) {
+   67:     return nullptr;
+
+--- FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_context.h ---
+
+Context around line 63:
+   58:   // Get the scratch buffer pointer.
+   59:   // This method is only available in Eval stage.
+   60:   virtual void* GetScratchBuffer(int buffer_idx) = 0;
+   61: 
+   62:   // Returns a temporary TfLiteTensor struct for a given index.
+   63:   virtual TfLiteTensor* AllocateTempTfLiteTensor(int tensor_idx) = 0;
+   64: 
+   65:   // Returns a temporary TfLiteTensor struct for the specified input tensor of a
+   66:   // given mode. This is the recommended API over the deprecated
+   67:   // GetInput/GetInputSafe to get a temp input tensor. The returned tensor shall
+   68:   // be freed via calling DeallocateTempTfLiteTensor.
+   69:   TfLiteTensor* AllocateTempInputTensor(const TfLiteNode* node, int index);
+   70: 
+   71:   // Returns a temporary TfLiteTensor struct for the specified output tensor of
+
+Context around line 80:
+   75:   TfLiteTensor* AllocateTempOutputTensor(const TfLiteNode* node, int index);
+   76: 
+   77:   // Returns a temporary TfLiteTensor struct for the specified intermediate
+   78:   // tensor of a given mode. This is the recommended API over the deprecated
+   79:   // GetIntermediates/GetIntermediatesSafe to get a temp intermediate tensor.
+   80:   // The returned tensor shall be freed via calling DeallocateTempTfLiteTensor.
+   81:   TfLiteTensor* AllocateTempIntermediateTensor(const TfLiteNode* node,
+   82:                                                int index);
+   83: 
+   84:   // Deallocates a temp TfLiteTensor.
+   85:   virtual void DeallocateTempTfLiteTensor(TfLiteTensor* tensor) = 0;
+   86: 
+   87:   // Returns a pointer to a temporary buffer (from the arena).
+   88:   // This API is only valid from the kernel's Prepare function and
+
+Context around line 197:
+  192: inline void* MicroContextGetScratchBuffer(TfLiteContext* ctx, int buffer_idx) {
+  193:   return GetMicroContext(ctx)->GetScratchBuffer(buffer_idx);
+  194: }
+  195: inline TfLiteTensor* MicroContextGetTensor(const struct TfLiteContext* context,
+  196:                                            int tensor_idx) {
+  197:   return GetMicroContext(context)->AllocateTempTfLiteTensor(tensor_idx);
+  198: }
+  199: inline TfLiteEvalTensor* MicroContextGetEvalTensor(
+  200:     const struct TfLiteContext* context, int tensor_idx) {
+  201:   return GetMicroContext(context)->GetEvalTensor(tensor_idx);
+  202: }
+  203: inline TfLiteExternalContext* MicroContextGetExternalContext(
+  204:     TfLiteContext* context, TfLiteExternalContextType unused) {
+  205:   return reinterpret_cast<TfLiteExternalContext*>(
+
+========== 3. ALLOCATOR CONSTRUCTORS / COUNTER LIFECYCLE ==========
+
+----- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc -----
+26-#include "tensorflow/lite/micro/memory_helpers.h"
+27-#include "tensorflow/lite/micro/micro_log.h"
+28-
+29-namespace tflite {
+30-
+31:SingleArenaBufferAllocator::SingleArenaBufferAllocator(uint8_t* buffer_head,
+32-                                                       uint8_t* buffer_tail)
+33-    : buffer_head_(buffer_head),
+34-      buffer_tail_(buffer_tail),
+35-      head_(buffer_head),
+36-      tail_(buffer_tail),
+37-      temp_(buffer_head_) {}
+38-
+39:SingleArenaBufferAllocator::SingleArenaBufferAllocator(uint8_t* buffer,
+40-                                                       size_t buffer_size)
+41-    : SingleArenaBufferAllocator(buffer, buffer + buffer_size) {}
+42-
+43-/* static */
+44-SingleArenaBufferAllocator* SingleArenaBufferAllocator::Create(
+--
+85-  // Only supports one resizable buffer, which starts at the buffer head.
+86-  uint8_t* expect_resizable_buf = AlignPointerUp(buffer_head_, alignment);
+87-  if (head_ != temp_ || resizable_buf != expect_resizable_buf) {
+88-    MicroPrintf(
+89-        "Internal error: either buffer is not resizable or "
+90:        "ResetTempAllocations() is not called before ResizeBuffer().");
+91-    return kTfLiteError;
+92-  }
+93-
+94-  uint8_t* const aligned_result = AlignPointerUp(buffer_head_, alignment);
+95-  const size_t available_memory = tail_ - aligned_result;
+--
+120-  }
+121-  tail_ = aligned_result;
+122-  return aligned_result;
+123-}
+124-
+125:uint8_t* SingleArenaBufferAllocator::AllocateTemp(size_t size,
+126-                                                  size_t alignment) {
+127-  uint8_t* const aligned_result = AlignPointerUp(temp_, alignment);
+128-  const size_t available_memory = tail_ - aligned_result;
+129-  if (available_memory < size) {
+130-    MicroPrintf(
+--
+132-        "available %u, missing: %u",
+133-        size, available_memory, size - available_memory);
+134-    return nullptr;
+135-  }
+136-  temp_ = aligned_result + size;
+137:  temp_buffer_ptr_check_sum_ ^= (reinterpret_cast<intptr_t>(aligned_result));
+138:  temp_buffer_count_++;
+139-  return aligned_result;
+140-}
+141-
+142:void SingleArenaBufferAllocator::DeallocateTemp(uint8_t* temp_buf) {
+143:  temp_buffer_ptr_check_sum_ ^= (reinterpret_cast<intptr_t>(temp_buf));
+144:  temp_buffer_count_--;
+145-}
+146-
+147:bool SingleArenaBufferAllocator::IsAllTempDeallocated() {
+148:  if (temp_buffer_count_ != 0 || temp_buffer_ptr_check_sum_ != 0) {
+149-    MicroPrintf(
+150-        "Number of allocated temp buffers: %d. Checksum passing status: %d",
+151:        temp_buffer_count_, !temp_buffer_ptr_check_sum_);
+152-    return false;
+153-  }
+154-  return true;
+155-}
+156-
+157:TfLiteStatus SingleArenaBufferAllocator::ResetTempAllocations() {
+158:  // TODO(b/209453859): enable error check based on IsAllTempDeallocated after
+159:  // all AllocateTemp have been paird with DeallocateTemp
+160:  if (!IsAllTempDeallocated()) {
+161-    MicroPrintf(
+162:        "All temp buffers must be freed before calling ResetTempAllocations()");
+163-    return kTfLiteError;
+164-  }
+165-  temp_ = head_;
+166-  return kTfLiteOk;
+167-}
+
+----- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.h -----
+44-  // Resizes a buffer that is previously returned by the
+45-  // AllocateResizableBuffer. In current implementation, it Adjusts the head
+46-  // (lowest address and moving upwards) memory allocation to a given size.
+47-  // Calls to this method will also invalidate all temporary allocation values
+48-  // (it sets the location of temp space at the end of the head section). This
+49:  // call will fail if a chain of allocations through AllocateTemp() have not
+50:  // been cleaned up with a call to ResetTempAllocations().
+51-  virtual TfLiteStatus ResizeBuffer(uint8_t* resizable_buf, size_t size,
+52-                                    size_t alignment) override;
+53-
+54-  // Returns a buffer that is resizable viable ResizeBuffer(). Only one
+55-  // resizable buffer is currently supported.
+--
+70-                                            size_t alignment) override;
+71-
+72-  // Allocates a temporary buffer from the head of the arena (lowest address and
+73-  // moving upwards) but does not update the actual head allocation size or
+74-  // position. The returned buffer is guaranteed until either
+75:  // ResetTempAllocations() is called or another call to AllocateFromHead().
+76-  // Repeat calls to this function will create a chain of temp allocations. All
+77:  // calls to AllocateTemp() must end with a call to ResetTempAllocations(). If
+78:  // AllocateFromHead() is called before a call to ResetTempAllocations(), it
+79-  // will fail with an error message.
+80:  virtual uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+81-
+82-  // Signals that a temporary buffer is no longer needed. This is currently for
+83-  // book-keeping purpose and the memory region are not immediately available
+84-  // for re-use. The deallocated memory region are only reclaimed after
+85:  // ResetTempAllocations is called as it is right now.
+86:  virtual void DeallocateTemp(uint8_t* buf) override;
+87-
+88-  // Returns true if all temporary buffers are already deallocated.
+89:  virtual bool IsAllTempDeallocated() override;
+90-
+91-  // Resets a chain of temporary allocations back to the current head of the
+92-  // arena (lowest address).
+93:  virtual TfLiteStatus ResetTempAllocations() override;
+94-
+95-  // Returns a pointer to the buffer currently assigned to the head section.
+96-  // This buffer is set by calling SetHeadSize().
+97-  uint8_t* GetOverlayMemoryAddress() const override;
+98-
+--
+131-  // AND the count of outstanding temporary buffer provide a low cost mechanism
+132-  // to audit temporary buffers' allocation and deallocation.
+133-  //
+134-  // XOR Check sum for outstanding temp buffers.
+135-  // If all temp buffers are deallocated OR no temp buffers are allocated,
+136:  // temp_buffer_ptr_check_sum_ == nullptr.
+137:  intptr_t temp_buffer_ptr_check_sum_ = 0;
+138-  // Count of outstanding temp buffers.
+139:  int temp_buffer_count_ = 0;
+140-};
+141-
+142-}  // namespace tflite
+143-
+144-#endif  // TENSORFLOW_LITE_MICRO_ARENA_ALLOCATOR_SINGLE_ARENA_BUFFER_ALLOCATOR_H_
+
+----- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc -----
+17-#include "tensorflow/lite/micro/memory_helpers.h"
+18-#include "tensorflow/lite/micro/micro_log.h"
+19-
+20-namespace tflite {
+21-
+22:NonPersistentArenaBufferAllocator::NonPersistentArenaBufferAllocator(
+23-    uint8_t* buffer, size_t buffer_size)
+24-    : buffer_head_(buffer),
+25-      buffer_tail_(buffer + buffer_size),
+26-      head_temp_(buffer),
+27-      next_temp_(buffer) {}
+28-
+29-NonPersistentArenaBufferAllocator::~NonPersistentArenaBufferAllocator() {}
+30-
+31-// Allocates a temporary buffer. This buffer is not resizable.
+32:uint8_t* NonPersistentArenaBufferAllocator::AllocateTemp(size_t size,
+33-                                                         size_t alignment) {
+34-  uint8_t* const aligned_result = AlignPointerUp(next_temp_, alignment);
+35-  const size_t available_memory = buffer_tail_ - aligned_result;
+36-  if (available_memory < size) {
+37-    MicroPrintf(
+--
+39-        "available %u, missing: %u",
+40-        size, available_memory, size - available_memory);
+41-    return nullptr;
+42-  }
+43-  next_temp_ = aligned_result + size;
+44:  temp_buffer_ptr_check_sum_ ^= reinterpret_cast<intptr_t>(aligned_result);
+45:  temp_buffer_count_++;
+46-  return aligned_result;
+47-}
+48-
+49-// Signals that a temporary buffer is no longer needed.
+50:void NonPersistentArenaBufferAllocator::DeallocateTemp(uint8_t* temp_buf) {
+51:  temp_buffer_ptr_check_sum_ ^= reinterpret_cast<intptr_t>(temp_buf);
+52:  temp_buffer_count_--;
+53-}
+54-
+55-// Returns true if all temporary buffers are already deallocated.
+56:bool NonPersistentArenaBufferAllocator::IsAllTempDeallocated() {
+57:  if (temp_buffer_count_ != 0 || temp_buffer_ptr_check_sum_ != 0) {
+58-    MicroPrintf(
+59-        "Number of allocated temp buffers: %d. Checksum passing status: %d",
+60:        temp_buffer_count_, !temp_buffer_ptr_check_sum_);
+61-    return false;
+62-  }
+63-  return true;
+64-}
+65-
+66-// Signals that all temporary allocations can be reclaimed. TFLM calls this
+67-// API when it knows that all temporary buffers that it requested has been
+68-// deallocated. The goal of API is to facilitate implementations of
+69-// INonPersistentBufferAllocator can reuse buffer with some reasonable
+70-// complexity.
+71:TfLiteStatus NonPersistentArenaBufferAllocator::ResetTempAllocations() {
+72:  if (!IsAllTempDeallocated()) {
+73-    MicroPrintf(
+74:        "All temp buffers must be freed before calling ResetTempAllocations()");
+75-    return kTfLiteError;
+76-  }
+77-  next_temp_ = head_temp_;
+78-  return kTfLiteOk;
+79-}
+--
+107-  if (resizable_buf != expect_resizable_buf) {
+108-    MicroPrintf("Internal error: buffer is not resizable");
+109-    return kTfLiteError;
+110-  }
+111-  if (head_temp_ != next_temp_) {
+112:    MicroPrintf("ResetTempAllocations() is not called before ResizeBuffer().");
+113-    return kTfLiteError;
+114-  }
+115-
+116-  const size_t available_memory = buffer_tail_ - expect_resizable_buf;
+117-  if (available_memory < size) {
+
+----- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.h -----
+30- public:
+31-  NonPersistentArenaBufferAllocator(uint8_t* buffer, size_t buffer_size);
+32-  virtual ~NonPersistentArenaBufferAllocator();
+33-
+34-  // Allocates a temporary buffer. This buffer is not resizable.
+35:  uint8_t* AllocateTemp(size_t size, size_t alignment) override;
+36-
+37-  // Signals that a temporary buffer is no longer needed.
+38:  void DeallocateTemp(uint8_t* buf) override;
+39-
+40-  // Returns true if all temporary buffers are already deallocated.
+41:  bool IsAllTempDeallocated() override;
+42-
+43-  // Signals that all temporary allocations can be reclaimed. TFLM calls this
+44-  // API when it knows that all temporary buffers that it requested has been
+45-  // deallocated.
+46:  TfLiteStatus ResetTempAllocations() override;
+47-
+48-  // Returns a buffer that is resizable viable ResizeBuffer().
+49-  uint8_t* AllocateResizableBuffer(size_t size, size_t alignment) override;
+50-
+51-  // Resizes a buffer that is previously returned by the
+--
+90-  // its range is between head_temp_ and buffer_tail_
+91-  uint8_t* next_temp_;
+92-
+93-  // XOR Check sum for outstanding temp buffers.
+94-  // If all temp buffers are deallocated OR no temp buffers are allocated,
+95:  // temp_buffer_ptr_check_sum_ == nullptr.
+96:  intptr_t temp_buffer_ptr_check_sum_ = 0;
+97-  // Count of outstanding temp buffers.
+98:  int temp_buffer_count_ = 0;
+99-  bool resizable_buffer_allocated_ = false;
+100-};
+101-
+102-}  // namespace tflite
+103-
+
+========== 4. MIRROR_PAD IMPLEMENTATION LOCATIONS ==========
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/micro_ops.h
+   90: TFLMRegistration Register_MAXIMUM();
+   91: TFLMRegistration Register_MEAN();
+   92: TFLMRegistration Register_MINIMUM();
+   93: TFLMRegistration Register_MIRROR_PAD();
+   94: TFLMRegistration Register_MUL();
+   95: TFLMRegistration Register_NEG();
+   96: TFLMRegistration Register_NOT_EQUAL();
+   97: TFLMRegistration Register_PACK();
+
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc
+   21: namespace tflite {
+   22: namespace {
+   23: 
+   24: struct OpDataMirrorPad {
+   25:   int input_dims;
+   26:   int output_size;
+   27:   int offset;
+   28:   int output_dims_num_elements_buffer_index;
+
+   88: }
+   89: 
+   90: template <typename T>
+   91: void MirrorPad(const TfLiteEvalTensor* padding_matrix,
+   92:                const TfLiteIntArray* input_dims, int* output_dims_num_elements,
+   93:                int* input_dims_num_elements, const T* input_data,
+   94:                T* output_data, const int offset, const int num_dims,
+   95:                const int output_size) {
+
+  100:   }
+  101: }
+  102: 
+  103: TfLiteStatus MirrorPadEval(TfLiteContext* context, TfLiteNode* node) {
+  104:   TFLITE_DCHECK(node->user_data != nullptr);
+  105:   TfLiteStatus status = kTfLiteOk;
+  106:   const OpDataMirrorPad* data =
+  107:       static_cast<const OpDataMirrorPad*>(node->user_data);
+
+  136: 
+  137:   switch (output_tensor->type) {
+  138:     case kTfLiteFloat32: {
+  139:       MirrorPad(padding_matrix, input_tensor->dims, output_dims_num_elements,
+  140:                 input_dims_num_elements,
+  141:                 tflite::micro::GetTensorData<float>(input_tensor),
+  142:                 tflite::micro::GetTensorData<float>(output_tensor),
+  143:                 data->offset, input_dims, output_size);
+
+  144:       break;
+  145:     }
+  146:     case kTfLiteInt8: {
+  147:       MirrorPad(padding_matrix, input_tensor->dims, output_dims_num_elements,
+  148:                 input_dims_num_elements,
+  149:                 tflite::micro::GetTensorData<int8_t>(input_tensor),
+  150:                 tflite::micro::GetTensorData<int8_t>(output_tensor),
+  151:                 data->offset, input_dims, output_size);
+
+  156:       break;
+  157:   }
+  158: 
+  159: #undef TF_LITE_MIRROR_PAD
+  160: 
+  161:   return status;
+  162: }
+  163: 
+
+  166:   return context->AllocatePersistentBuffer(context, sizeof(OpDataMirrorPad));
+  167: }
+  168: 
+  169: TfLiteStatus MirrorPadPrepare(TfLiteContext* context, TfLiteNode* node) {
+  170:   MicroContext* micro_context = GetMicroContext(context);
+  171: 
+  172:   TFLITE_DCHECK(node->user_data != nullptr);
+  173:   OpDataMirrorPad* data = static_cast<OpDataMirrorPad*>(node->user_data);
+
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad_test.cc
+   24: namespace {
+   25: 
+   26: template <typename T>
+   27: void ValidateMirrorPadGoldens(TfLiteTensor* tensors, int tensors_size,
+   28:                               const T* golden, T* output, int output_size,
+   29:                               TfLiteMirrorPaddingMode mode) {
+   30:   TfLiteMirrorPaddingParams builtin_data;
+   31:   builtin_data.mode = mode;
+
+   35:   int outputs_array_data[] = {1, 2};
+   36:   TfLiteIntArray* outputs_array = IntArrayFromInts(outputs_array_data);
+   37: 
+   38:   const TFLMRegistration registration = Register_MIRROR_PAD();
+   39:   micro::KernelRunner runner(registration, tensors, tensors_size, inputs_array,
+   40:                              outputs_array, &builtin_data);
+   41: 
+   42:   TF_LITE_MICRO_EXPECT_EQ(kTfLiteOk, runner.InitAndPrepare());
+
+   48: }
+   49: 
+   50: template <typename T>
+   51: void TestMirrorPad(int* input_shape, const T* input_data, int* pad_shape,
+   52:                    const int32_t* pad_data, int* output_shape,
+   53:                    const T* golden_data, TfLiteMirrorPaddingMode mode,
+   54:                    T* output_data) {
+   55:   TfLiteIntArray* input_dims = tflite::testing::IntArrayFromInts(input_shape);
+
+   65:       tflite::testing::CreateTensor(output_data, output_dims),
+   66:   };
+   67: 
+   68:   ValidateMirrorPadGoldens(tensors, tensors_size, golden_data, output_data,
+   69:                            tflite::ElementCount(*output_dims), mode);
+   70: }
+   71: 
+   72: }  // namespace
+
+   85:   int8_t output_data[6];
+   86:   const int8_t golden_data[] = {1, 2, 3, 4, 5, 6};
+   87: 
+   88:   tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+   89:                                  output_shape, golden_data,
+   90:                                  kTfLiteMirrorPaddingReflect, output_data);
+   91: }
+   92: 
+
+  100:   int8_t output_data[12];
+  101:   const int8_t golden_data[] = {1, 2, 3, 2, 4, 5, 6, 5, 1, 2, 3, 2};
+  102: 
+  103:   tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+  104:                                  output_shape, golden_data,
+  105:                                  kTfLiteMirrorPaddingReflect, output_data);
+  106: }
+  107: 
+
+  115:   int8_t output_data[12];
+  116:   const int8_t golden_data[] = {5, 4, 5, 6, 2, 1, 2, 3, 5, 4, 5, 6};
+  117: 
+  118:   tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+  119:                                  output_shape, golden_data,
+  120:                                  kTfLiteMirrorPaddingReflect, output_data);
+  121: }
+  122: 
+
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_mutable_op_resolver.h
+  446:     return AddBuiltin(BuiltinOperator_MAX_POOL_2D, registration, ParsePool);
+  447:   }
+  448: 
+  449:   TfLiteStatus AddMirrorPad() {
+  450:     return AddBuiltin(BuiltinOperator_MIRROR_PAD, tflite::Register_MIRROR_PAD(),
+  451:                       ParseMirrorPad);
+  452:   }
+  453: 
+
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/tools/benchmarking/op_resolver.h
+   91:   TF_LITE_ENSURE_STATUS(op_resolver.AddMaximum());
+   92:   TF_LITE_ENSURE_STATUS(op_resolver.AddMean());
+   93:   TF_LITE_ENSURE_STATUS(op_resolver.AddMinimum());
+   94:   TF_LITE_ENSURE_STATUS(op_resolver.AddMirrorPad());
+   95:   TF_LITE_ENSURE_STATUS(op_resolver.AddMul());
+   96:   TF_LITE_ENSURE_STATUS(op_resolver.AddNeg());
+   97:   TF_LITE_ENSURE_STATUS(op_resolver.AddNotEqual());
+   98:   TF_LITE_ENSURE_STATUS(op_resolver.AddOverlapAdd());
+
+TOTAL_MIRROR_PAD_MATCHES=53
+
+========== 5. SOURCE INTEGRITY ==========
+2b571f66279eccbba8152e4e1a3b771cbaf58703e149aaf1728ccdecd82abf5e  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+e655ef3dd9afcd40461476e2d4cef042dab7adc1cc0d8c18cd732e952d5e7a74  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+187f3dae1e6a12d4b7fbe95631163d729f401afcad65da5f739f50c596433f83  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc
+b7874e9c5b9c291e75709203036c0a1c7711033d2c89d34b93967a1ef59bc929  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc
+51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+
+READ_ONLY=YES
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_allocator_reset_and_mirrorpad_trace_20261205_155935.log
+
+Audit complete. Terminal will remain open.
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
