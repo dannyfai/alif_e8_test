@@ -1,0 +1,489 @@
+============================================================
+CVF8 PAD INPUT / CONV ACCUMULATOR / REQUANTIZATION AUDIT
+START: 2026-12-05 22:46:33 +0800
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf8_conv_input_accumulator_audit_20261205_224633.log
+============================================================
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796481993.961117  229400 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796481994.698471  229400 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+[0;93m2026-12-05 22:46:35.494421596 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_3_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:46:35.494445682 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_1_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:46:35.494466386 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_2_output_0'. It is not used by any node and should be removed from the model.[m
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:465: UserWarning: Warning: Enabling `experimental_preserve_all_tensors` with the BUILTIN or AUTO op resolver is intended for debugging purposes only. Be aware that this can significantly increase memory usage by storing all intermediate tensors. If you encounter memory problems or are not actively debugging, consider disabling this option.
+  warnings.warn(
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+
+==============================================================================
+1. ARTIFACT IDENTITY
+==============================================================================
+02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+[PASS] Artifact hashes match.
+TensorFlow=2.21.0 ONNX=1.20.1 ORT=1.24.4 NumPy=2.5.4
+
+==============================================================================
+2. LOAD SAMPLE317
+==============================================================================
+
+==============================================================================
+3. BUILD ONNX CVF8 REFERENCE
+==============================================================================
+
+ONNX CVF8 Conv node:
+  name=/cvf/cvf.8/Conv
+  inputs=['/cvf/cvf.8/Pad_output_0_DequantizeLinear_Output', 'model.cvf.8.weight_DequantizeLinear_Output', 'model.cvf.8.bias']
+  outputs=['/cvf/cvf.8/Conv_output_0']
+
+ONNX CVF8 Pad node:
+  name=/cvf/cvf.8/Pad
+  inputs=['/cvf/cvf.7/Mul_11_output_0', '/cvf/cvf.8/Cast_output_0']
+  outputs=['/cvf/cvf.8/Pad_output_0']
+
+ONNX quantized Pad output:
+  value=/cvf/cvf.8/Pad_output_0_QuantizeLinear_Output
+  scale input=/cvf/cvf.8/Pad_output_0_scale
+  zero-point input=/cvf/cvf.8/Pad_output_0_zero_point
+
+Conv input DQ:
+  op=DequantizeLinear name=/cvf/cvf.8/Pad_output_0_DequantizeLinear
+  inputs=['/cvf/cvf.8/Pad_output_0_QuantizeLinear_Output', '/cvf/cvf.8/Pad_output_0_scale', '/cvf/cvf.8/Pad_output_0_zero_point']
+  outputs=['/cvf/cvf.8/Pad_output_0_DequantizeLinear_Output']
+
+Conv filter DQ:
+  op=DequantizeLinear name=model.cvf.8.weight_DequantizeLinear
+  inputs=['model.cvf.8.weight_quantized', 'model.cvf.8.weight_scale', 'model.cvf.8.weight_zero_point']
+  outputs=['model.cvf.8.weight_DequantizeLinear_Output']
+
+Conv bias DQ:
+  op=DequantizeLinear name=model.cvf.8.bias_DequantizeLinear
+  inputs=['model.cvf.8.bias_quantized', 'model.cvf.8.bias_quantized_scale', 'model.cvf.8.bias_quantized_zero_point']
+  outputs=['model.cvf.8.bias']
+
+CVF8 Conv output quantizer:
+  inputs=['/cvf/cvf.8/Conv_output_0', '/cvf/cvf.8/Conv_output_0_scale', '/cvf/cvf.8/Conv_output_0_zero_point']
+  outputs=['/cvf/cvf.8/Conv_output_0_QuantizeLinear_Output']
+ONNX /cvf/cvf.7/Mul_11_output_0: shape=(1, 128, 900) dtype=float32 CRC=bbc1797d range=[-0.16997119784355164,2.8259222507476807]
+ONNX /cvf/cvf.8/Pad_output_0: shape=(1, 128, 910) dtype=float32 CRC=ebc554b4 range=[-0.16997119784355164,2.8259222507476807]
+ONNX /cvf/cvf.8/Pad_output_0_QuantizeLinear_Output: shape=(1, 128, 910) dtype=int8 CRC=12552e78 range=[-4,58]
+ONNX /cvf/cvf.8/Conv_output_0: shape=(1, 6, 900) dtype=float32 CRC=1164cc8a range=[-15.223698616027832,8.119369506835938]
+ONNX /cvf/cvf.8/Conv_output_0_QuantizeLinear_Output: shape=(1, 6, 900) dtype=int8 CRC=31c26582 range=[-43,23]
+
+ONNX quantized Conv operands:
+  weight initializer=model.cvf.8.weight_quantized present=True
+  weight scale=[0.00025454 0.00031751 0.00027737 0.00044208 0.00033773 0.0005242 ]
+  weight zero-point=[0 0 0 0 0 0]
+  bias initializer=model.cvf.8.bias_quantized present=True
+  bias scale=[1.2350194e-05 1.5405401e-05 1.3457917e-05 2.1449407e-05 1.6386635e-05
+ 2.5433928e-05]
+  bias zero-point=[0 0 0 0 0 0]
+
+==============================================================================
+4. RUN TFLITE RESOLVER VARIANTS
+==============================================================================
+
+==============================================================================
+TFLITE RESOLVER: BUILTIN_REF
+==============================================================================
+
+TFLite CVF8 operators:
+op143 MUL inputs=[188, 209] outputs=[210]
+op144 MIRROR_PAD inputs=[210, 369] outputs=[211]
+op145 QUANTIZE inputs=[211] outputs=[212]
+op146 RESHAPE inputs=[212] outputs=[370]
+op147 CONV_2D inputs=[370, 61, 72] outputs=[371]
+op148 RESHAPE inputs=[371] outputs=[213]
+
+Tensor 210: /cvf/cvf.7/Mul_11_output_0 shape=[  1 900 128] dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[] quantized_dimension=0
+  value: shape=(1, 900, 128) dtype=float32 CRC=235700a6 range=[-0.16997121274471283,2.844890832901001]
+
+Tensor 211: /cvf/cvf.8/Pad_output_0 shape=[  1 910 128] dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[] quantized_dimension=0
+  value: shape=(1, 910, 128) dtype=float32 CRC=28dec1a5 range=[-0.16997121274471283,2.844890832901001]
+
+Tensor 212: /cvf/cvf.8/Pad_output_0_DequantizeLinear_Output shape=[  1 910 128] dtype=<class 'numpy.int8'>
+  scales=[0.04851966] zero_points=[0] quantized_dimension=0
+  value: shape=(1, 910, 128) dtype=int8 CRC=4f0e3ea5 range=[-4,59]
+
+Tensor 370: /cvf/cvf.8/Pad_output_0_DequantizeLinear_Output_4D_ shape=[  1 910   1 128] dtype=<class 'numpy.int8'>
+  scales=[0.04851966] zero_points=[0] quantized_dimension=0
+  value: shape=(1, 910, 1, 128) dtype=int8 CRC=4f0e3ea5 range=[-4,59]
+
+Tensor 371: /cvf/cvf.8/Conv_output_0_QuantizeLinear_Output_4D_ shape=[  1 900   1   6] dtype=<class 'numpy.int8'>
+  scales=[0.3560887] zero_points=[0] quantized_dimension=0
+  value: shape=(1, 900, 1, 6) dtype=int8 CRC=f3cde458 range=[-43,23]
+
+Tensor 61: model.cvf.8.weight_DequantizeLinear_Output shape=[  6  11   1 128] dtype=<class 'numpy.int8'>
+  scales=[0.00025454 0.00031751 0.00027737 0.00044208 0.00033773 0.0005242 ] zero_points=[0 0 0 0 0 0] quantized_dimension=0
+  value: shape=(6, 11, 1, 128) dtype=int8 CRC=5514f306 range=[-127,127]
+
+Tensor 72: model.cvf.8.bias shape=[6] dtype=<class 'numpy.int32'>
+  scales=[1.23501941e-05 1.54054014e-05 1.34579168e-05 2.14494066e-05
+ 1.63866353e-05 2.54339284e-05] zero_points=[0 0 0 0 0 0] quantized_dimension=0
+  value: shape=(6,) dtype=int32 CRC=fc0a36c2 range=[-1356,3063]
+
+Conv output tensor producer:
+op147 CONV_2D inputs=[370, 61, 72] outputs=[371]
+
+==============================================================================
+TFLITE RESOLVER: BUILTIN
+==============================================================================
+
+TFLite CVF8 operators:
+op143 MUL inputs=[188, 209] outputs=[210]
+op144 MIRROR_PAD inputs=[210, 369] outputs=[211]
+op145 QUANTIZE inputs=[211] outputs=[212]
+op146 RESHAPE inputs=[212] outputs=[370]
+op147 CONV_2D inputs=[370, 61, 72] outputs=[371]
+op148 RESHAPE inputs=[371] outputs=[213]
+
+Tensor 210: /cvf/cvf.7/Mul_11_output_0 shape=[  1 900 128] dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[] quantized_dimension=0
+  value: shape=(1, 900, 128) dtype=float32 CRC=f617befd range=[-0.16997119784355164,2.8259224891662598]
+
+Tensor 211: /cvf/cvf.8/Pad_output_0 shape=[  1 910 128] dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[] quantized_dimension=0
+  value: shape=(1, 910, 128) dtype=float32 CRC=54b0d5d4 range=[-0.16997119784355164,2.8259224891662598]
+
+Tensor 212: /cvf/cvf.8/Pad_output_0_DequantizeLinear_Output shape=[  1 910 128] dtype=<class 'numpy.int8'>
+  scales=[0.04851966] zero_points=[0] quantized_dimension=0
+  value: shape=(1, 910, 128) dtype=int8 CRC=ce694e8b range=[-4,58]
+
+Tensor 370: /cvf/cvf.8/Pad_output_0_DequantizeLinear_Output_4D_ shape=[  1 910   1 128] dtype=<class 'numpy.int8'>
+  scales=[0.04851966] zero_points=[0] quantized_dimension=0
+  value: shape=(1, 910, 1, 128) dtype=int8 CRC=ce694e8b range=[-4,58]
+
+Tensor 371: /cvf/cvf.8/Conv_output_0_QuantizeLinear_Output_4D_ shape=[  1 900   1   6] dtype=<class 'numpy.int8'>
+  scales=[0.3560887] zero_points=[0] quantized_dimension=0
+  value: shape=(1, 900, 1, 6) dtype=int8 CRC=04297eef range=[-43,23]
+
+Tensor 61: model.cvf.8.weight_DequantizeLinear_Output shape=[  6  11   1 128] dtype=<class 'numpy.int8'>
+  scales=[0.00025454 0.00031751 0.00027737 0.00044208 0.00033773 0.0005242 ] zero_points=[0 0 0 0 0 0] quantized_dimension=0
+  value: shape=(6, 11, 1, 128) dtype=int8 CRC=5514f306 range=[-127,127]
+
+Tensor 72: model.cvf.8.bias shape=[6] dtype=<class 'numpy.int32'>
+  scales=[1.23501941e-05 1.54054014e-05 1.34579168e-05 2.14494066e-05
+ 1.63866353e-05 2.54339284e-05] zero_points=[0 0 0 0 0 0] quantized_dimension=0
+  value: shape=(6,) dtype=int32 CRC=fc0a36c2 range=[-1356,3063]
+
+Conv output tensor producer:
+op431 DELEGATE inputs=[61, 72, 370] outputs=[371]
+
+==============================================================================
+5. COMPARE CVF8 PAD INPUT AND QUANTIZED PAD OUTPUT
+==============================================================================
+
+######## BUILTIN_REF ########
+  ONNX layout=transpose_NCT_to_NTC
+
+TFLite tensor210 vs ONNX pre-Pad float input
+  A shape=(1, 900, 128) dtype=float32 CRC=235700a6
+  B shape=(1, 900, 128) dtype=float32 CRC=d3e6c1c1
+  mismatches=115194/115200 max_abs=0.33522820472717285 MAE=0.00641402064822
+    (0, 0, 0): A=1.063918113708496 B=1.0623152256011963 diff=0.0016028881072998047
+    (0, 0, 1): A=-0.11809597909450531 B=-0.11861231178045273 diff=0.0005163326859474182
+    (0, 0, 2): A=1.1415131092071533 B=1.1389437913894653 diff=0.0025693178176879883
+    (0, 0, 3): A=-0.14537584781646729 B=-0.14565539360046387 diff=0.00027954578399658203
+    (0, 0, 4): A=-0.12618060410022736 B=-0.12549959123134613 diff=-0.0006810128688812256
+    (0, 0, 5): A=0.34276083111763 B=0.34302496910095215 diff=-0.00026413798332214355
+  ONNX layout=transpose_NCT_to_NTC
+
+TFLite tensor211 vs ONNX MirrorPad float output
+  A shape=(1, 910, 128) dtype=float32 CRC=28dec1a5
+  B shape=(1, 910, 128) dtype=float32 CRC=5ca7e67f
+  mismatches=116474/116480 max_abs=0.33522820472717285 MAE=0.00639368527397
+    (0, 0, 0): A=1.1926935911178589 B=1.1909074783325195 diff=0.0017861127853393555
+    (0, 0, 1): A=-0.13370054960250854 B=-0.11836348474025726 diff=-0.015337064862251282
+    (0, 0, 2): A=1.2855979204177856 B=1.2828394174575806 diff=0.002758502960205078
+    (0, 0, 3): A=-0.13660572469234467 B=-0.13692858815193176 diff=0.00032286345958709717
+    (0, 0, 4): A=-0.12603014707565308 B=-0.12534025311470032 diff=-0.0006898939609527588
+    (0, 0, 5): A=0.29272571206092834 B=0.29307061433792114 diff=-0.00034490227699279785
+  ONNX layout=transpose_NCT_to_NTC
+
+TFLite tensor212 vs ONNX Pad INT8 quantized output
+  A shape=(1, 910, 128) dtype=int8 CRC=4f0e3ea5
+  B shape=(1, 910, 128) dtype=int8 CRC=ce694e8b
+  mismatches=11051/116480 max_abs=7 MAE=0.13361092033
+    (0, 0, 1): A=-3 B=-2 diff=-1
+    (0, 0, 43): A=29 B=30 diff=-1
+    (0, 0, 48): A=24 B=23 diff=1
+    (0, 0, 50): A=19 B=21 diff=-2
+    (0, 0, 54): A=11 B=9 diff=2
+    (0, 0, 56): A=28 B=29 diff=-1
+  ONNX layout=transpose_NCT_to_NT1C
+
+TFLite tensor370 vs ONNX reshaped Pad INT8 Conv input
+  A shape=(1, 910, 1, 128) dtype=int8 CRC=4f0e3ea5
+  B shape=(1, 910, 1, 128) dtype=int8 CRC=ce694e8b
+  mismatches=11051/116480 max_abs=7 MAE=0.13361092033
+    (0, 0, 0, 1): A=-3 B=-2 diff=-1
+    (0, 0, 0, 43): A=29 B=30 diff=-1
+    (0, 0, 0, 48): A=24 B=23 diff=1
+    (0, 0, 0, 50): A=19 B=21 diff=-2
+    (0, 0, 0, 54): A=11 B=9 diff=2
+    (0, 0, 0, 56): A=28 B=29 diff=-1
+
+######## BUILTIN ########
+  ONNX layout=transpose_NCT_to_NTC
+
+TFLite tensor210 vs ONNX pre-Pad float input
+  A shape=(1, 900, 128) dtype=float32 CRC=f617befd
+  B shape=(1, 900, 128) dtype=float32 CRC=d3e6c1c1
+  mismatches=99492/115200 max_abs=1.3113021850585938e-06 MAE=9.75149018087e-08
+    (0, 0, 0): A=1.0623153448104858 B=1.0623152256011963 diff=1.1920928955078125e-07
+    (0, 0, 1): A=-0.1186123937368393 B=-0.11861231178045273 diff=-8.195638656616211e-08
+    (0, 0, 2): A=1.1389440298080444 B=1.1389437913894653 diff=2.384185791015625e-07
+    (0, 0, 3): A=-0.14565536379814148 B=-0.14565539360046387 diff=2.9802322387695312e-08
+    (0, 0, 4): A=-0.12549962103366852 B=-0.12549959123134613 diff=-2.9802322387695312e-08
+    (0, 0, 6): A=1.184727430343628 B=1.1847271919250488 diff=2.384185791015625e-07
+  ONNX layout=transpose_NCT_to_NTC
+
+TFLite tensor211 vs ONNX MirrorPad float output
+  A shape=(1, 910, 128) dtype=float32 CRC=54b0d5d4
+  B shape=(1, 910, 128) dtype=float32 CRC=5ca7e67f
+  mismatches=100525/116480 max_abs=1.3113021850585938e-06 MAE=9.79222737963e-08
+    (0, 0, 0): A=1.190907597541809 B=1.1909074783325195 diff=1.1920928955078125e-07
+    (0, 0, 1): A=-0.11836356669664383 B=-0.11836348474025726 diff=-8.195638656616211e-08
+    (0, 0, 2): A=1.2828396558761597 B=1.2828394174575806 diff=2.384185791015625e-07
+    (0, 0, 3): A=-0.1369285136461258 B=-0.13692858815193176 diff=7.450580596923828e-08
+    (0, 0, 6): A=1.2937511205673218 B=1.2937508821487427 diff=2.384185791015625e-07
+    (0, 0, 7): A=1.351130485534668 B=1.3511310815811157 diff=-5.960464477539062e-07
+  ONNX layout=transpose_NCT_to_NTC
+
+TFLite tensor212 vs ONNX Pad INT8 quantized output
+  A shape=(1, 910, 128) dtype=int8 CRC=ce694e8b
+  B shape=(1, 910, 128) dtype=int8 CRC=ce694e8b
+  mismatches=0/116480 max_abs=0 MAE=0
+  ONNX layout=transpose_NCT_to_NT1C
+
+TFLite tensor370 vs ONNX reshaped Pad INT8 Conv input
+  A shape=(1, 910, 1, 128) dtype=int8 CRC=ce694e8b
+  B shape=(1, 910, 1, 128) dtype=int8 CRC=ce694e8b
+  mismatches=0/116480 max_abs=0 MAE=0
+
+==============================================================================
+6. COMPARE FILTER AND BIAS WITH ONNX
+==============================================================================
+
+Resolver: BUILTIN_REF
+
+TFLite CVF8 quantized filter vs ONNX quantized filter
+  A shape=(6, 128, 11) dtype=int8 CRC=750b6855
+  B shape=(6, 128, 11) dtype=int8 CRC=750b6855
+  mismatches=0/8448 max_abs=0 MAE=0
+
+TFLite CVF8 INT32 bias vs ONNX quantized bias
+  A shape=(6,) dtype=int32 CRC=fc0a36c2
+  B shape=(6,) dtype=int32 CRC=fc0a36c2
+  mismatches=0/6 max_abs=0 MAE=0
+
+Resolver: BUILTIN
+
+TFLite CVF8 quantized filter vs ONNX quantized filter
+  A shape=(6, 128, 11) dtype=int8 CRC=750b6855
+  B shape=(6, 128, 11) dtype=int8 CRC=750b6855
+  mismatches=0/8448 max_abs=0 MAE=0
+
+TFLite CVF8 INT32 bias vs ONNX quantized bias
+  A shape=(6,) dtype=int32 CRC=fc0a36c2
+  B shape=(6,) dtype=int32 CRC=fc0a36c2
+  mismatches=0/6 max_abs=0 MAE=0
+
+==============================================================================
+7. TFLITE CONV QUANTIZATION PARAMETERS
+==============================================================================
+input scales=[0.04851966] zps=[0] axis=0
+filter scales=[0.00025454 0.00031751 0.00027737 0.00044208 0.00033773 0.0005242 ] zps=[0 0 0 0 0 0] axis=0
+bias scales=[1.23501941e-05 1.54054014e-05 1.34579168e-05 2.14494066e-05
+ 1.63866353e-05 2.54339284e-05] zps=[0 0 0 0 0 0] axis=0
+output scales=[0.3560887] zps=[0] axis=0
+Bias scale max abs error=8.43583449622e-13
+ONNX Conv output scale=0.35608869791030884
+ONNX Conv output zero-point=0
+
+==============================================================================
+8. RECONSTRUCT INTEGER CONV ACCUMULATORS
+==============================================================================
+ONNX reconstructed INT64 Conv accumulator: shape=(900, 6) dtype=int64 CRC=b2a48092 range=[-709749,527047]
+BUILTIN_REF reconstructed INT64 Conv accumulator: shape=(900, 6) dtype=int64 CRC=d50bdd99 range=[-708591,525691]
+
+BUILTIN_REF TFLite-input accumulator vs ONNX-input accumulator
+  A shape=(900, 6) dtype=int64 CRC=d50bdd99
+  B shape=(900, 6) dtype=int64 CRC=b2a48092
+  mismatches=5397/5400 max_abs=12049 MAE=948.831666667
+    (0, 0): A=-7270 B=-7299 diff=29
+    (0, 1): A=429327 B=428488 diff=839
+    (0, 2): A=184193 B=183742 diff=451
+    (0, 3): A=-612569 B=-611690 diff=-879
+    (0, 4): A=48413 B=47295 diff=1118
+    (0, 5): A=102348 B=102835 diff=-487
+BUILTIN reconstructed INT64 Conv accumulator: shape=(900, 6) dtype=int64 CRC=b2a48092 range=[-709749,527047]
+
+BUILTIN TFLite-input accumulator vs ONNX-input accumulator
+  A shape=(900, 6) dtype=int64 CRC=b2a48092
+  B shape=(900, 6) dtype=int64 CRC=b2a48092
+  mismatches=0/5400 max_abs=0 MAE=0
+
+==============================================================================
+9. TEST Q31 AND LEGACY REQUANTIZATION
+==============================================================================
+
+Resolver: BUILTIN_REF
+Per-channel real multipliers=[3.46829162e-05 4.32628210e-05 3.77937210e-05 6.02361319e-05
+ 4.60184105e-05 7.14258227e-05]
+Per-channel Q31 multiplier/shift=[(1220296630, -14), (1522175191, -14), (1329748344, -14), (2119370479, -14), (1619128877, -14), (1256536361, -13)]
+
+BUILTIN_REF Q31 ties-even candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=f3cde458
+  B shape=(900, 6) dtype=int8 CRC=f3cde458
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN_REF legacy double-round candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=f3cde458
+  B shape=(900, 6) dtype=int8 CRC=f3cde458
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN_REF exact FP64 scaling candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=f3cde458
+  B shape=(900, 6) dtype=int8 CRC=f3cde458
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN_REF FP32 scaling candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=f3cde458
+  B shape=(900, 6) dtype=int8 CRC=f3cde458
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN_REF Q31 candidate vs ONNX Conv QuantizeLinear output
+  A shape=(900, 6) dtype=int8 CRC=f3cde458
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=220/5400 max_abs=1 MAE=0.0407407407407
+    (6, 3): A=-37 B=-38 diff=1
+    (8, 1): A=19 B=20 diff=-1
+    (9, 3): A=-37 B=-38 diff=1
+    (11, 3): A=-37 B=-38 diff=1
+    (12, 3): A=-37 B=-38 diff=1
+    (13, 1): A=19 B=20 diff=-1
+
+BUILTIN_REF legacy candidate vs ONNX Conv output
+  A shape=(900, 6) dtype=int8 CRC=f3cde458
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=220/5400 max_abs=1 MAE=0.0407407407407
+    (6, 3): A=-37 B=-38 diff=1
+    (8, 1): A=19 B=20 diff=-1
+    (9, 3): A=-37 B=-38 diff=1
+    (11, 3): A=-37 B=-38 diff=1
+    (12, 3): A=-37 B=-38 diff=1
+    (13, 1): A=19 B=20 diff=-1
+
+Resolver: BUILTIN
+Per-channel real multipliers=[3.46829162e-05 4.32628210e-05 3.77937210e-05 6.02361319e-05
+ 4.60184105e-05 7.14258227e-05]
+Per-channel Q31 multiplier/shift=[(1220296630, -14), (1522175191, -14), (1329748344, -14), (2119370479, -14), (1619128877, -14), (1256536361, -13)]
+
+BUILTIN Q31 ties-even candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN legacy double-round candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN exact FP64 scaling candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN FP32 scaling candidate vs observed Conv output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN Q31 candidate vs ONNX Conv QuantizeLinear output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+BUILTIN legacy candidate vs ONNX Conv output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+ONNX accumulator candidate comparisons:
+
+ONNX accumulator Q31 ties-even vs ONNX observed output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+ONNX accumulator legacy double-round vs ONNX observed output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+ONNX accumulator exact FP64 scaling vs ONNX observed output
+  A shape=(900, 6) dtype=int8 CRC=04297eef
+  B shape=(900, 6) dtype=int8 CRC=04297eef
+  mismatches=0/5400 max_abs=0 MAE=0
+
+==============================================================================
+10. CROSS-RESOLVER INPUT AND OUTPUT
+==============================================================================
+
+BUILTIN_REF vs BUILTIN tensor 370
+  A shape=(1, 910, 1, 128) dtype=int8 CRC=4f0e3ea5
+  B shape=(1, 910, 1, 128) dtype=int8 CRC=ce694e8b
+  mismatches=11051/116480 max_abs=7 MAE=0.13361092033
+    (0, 0, 0, 1): A=-3 B=-2 diff=-1
+    (0, 0, 0, 43): A=29 B=30 diff=-1
+    (0, 0, 0, 48): A=24 B=23 diff=1
+    (0, 0, 0, 50): A=19 B=21 diff=-2
+    (0, 0, 0, 54): A=11 B=9 diff=2
+    (0, 0, 0, 56): A=28 B=29 diff=-1
+
+BUILTIN_REF vs BUILTIN tensor 61
+  A shape=(6, 11, 1, 128) dtype=int8 CRC=5514f306
+  B shape=(6, 11, 1, 128) dtype=int8 CRC=5514f306
+  mismatches=0/8448 max_abs=0 MAE=0
+
+BUILTIN_REF vs BUILTIN tensor 72
+  A shape=(6,) dtype=int32 CRC=fc0a36c2
+  B shape=(6,) dtype=int32 CRC=fc0a36c2
+  mismatches=0/6 max_abs=0 MAE=0
+
+BUILTIN_REF vs BUILTIN tensor 371
+  A shape=(1, 900, 1, 6) dtype=int8 CRC=f3cde458
+  B shape=(1, 900, 1, 6) dtype=int8 CRC=04297eef
+  mismatches=220/5400 max_abs=1 MAE=0.0407407407407
+    (0, 6, 0, 3): A=-37 B=-38 diff=1
+    (0, 8, 0, 1): A=19 B=20 diff=-1
+    (0, 9, 0, 3): A=-37 B=-38 diff=1
+    (0, 11, 0, 3): A=-37 B=-38 diff=1
+    (0, 12, 0, 3): A=-37 B=-38 diff=1
+    (0, 13, 0, 1): A=19 B=20 diff=-1
+
+==============================================================================
+11. FINAL CLASSIFICATION
+==============================================================================
+
+Resolver: BUILTIN_REF
+
+Resolver: BUILTIN
+
+[PASS] CVF8 Pad/input/accumulator/requantization audit completed.
+
+============================================================
+AUDIT EXIT CODE: 0
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf8_conv_input_accumulator_audit_20261205_224633.log
+END: 2026-12-05 22:46:36 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
