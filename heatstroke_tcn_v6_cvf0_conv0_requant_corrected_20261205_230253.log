@@ -1,0 +1,363 @@
+============================================================
+CVF0 CONV0 CORRECTED ACCUMULATOR / REQUANTIZATION AUDIT
+START: 2026-12-05 23:02:53 +0800
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf0_conv0_requant_corrected_20261205_230253.log
+============================================================
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796482973.834514  229714 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796482974.615591  229714 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+[0;93m2026-12-05 23:02:55.428843361 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_3_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 23:02:55.428864540 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_1_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 23:02:55.428885340 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_2_output_0'. It is not used by any node and should be removed from the model.[m
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:465: UserWarning: Warning: Enabling `experimental_preserve_all_tensors` with the BUILTIN or AUTO op resolver is intended for debugging purposes only. Be aware that this can significantly increase memory usage by storing all intermediate tensors. If you encounter memory problems or are not actively debugging, consider disabling this option.
+  warnings.warn(
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+
+==============================================================================
+1. ARTIFACT HASH CHECK
+==============================================================================
+02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+[PASS] Artifact hashes match.
+TensorFlow=2.21.0 ONNX=1.20.1 ORT=1.24.4 NumPy=2.5.4
+
+==============================================================================
+2. SAMPLE317
+==============================================================================
+
+==============================================================================
+3. ONNX CVF0 REFERENCE
+==============================================================================
+
+ONNX CVF0 Conv:
+  inputs=['/cvf/cvf.0/Pad_output_0_DequantizeLinear_Output', 'model.cvf.0.weight_DequantizeLinear_Output', 'model.cvf.0.bias']
+  outputs=['/cvf/cvf.0/Conv_output_0']
+ONNX Pad QuantizeLinear INT8: shape=(1, 6, 902) dtype=int8 CRC=0530e9a3 range=[-28,23]
+ONNX Conv float output: shape=(1, 16, 900) dtype=float32 CRC=a3f51cc8 range=[-0.5751668214797974,0.4611573815345764]
+ONNX Conv QuantizeLinear INT8: shape=(1, 16, 900) dtype=int8 CRC=69c67bb1 range=[-26,21]
+
+ONNX CVF0 quantized parameter layouts:
+  Filter original shape=(16, 6, 3)
+  Filter dtype=int8 CRC=7fefdc05
+  Bias shape=(16,) dtype=int32
+  Bias CRC=9eb70222
+ONNX filter converted OIK -> OHWI: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f range=[-127,127]
+
+==============================================================================
+4. RUN TFLITE REFERENCE AND DELEGATE
+==============================================================================
+
+Running resolver BUILTIN_REF
+BUILTIN_REF tensor310 /cvf/cvf.0/Pad_output_0_DequantizeLinear_Output_4D_: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4 range=[-28,23]
+  scales=[0.03777619] zero_points=[0] axis=0
+BUILTIN_REF tensor311 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 16) dtype=int8 CRC=dd790162 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN_REF tensor133 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 16) dtype=int8 CRC=dd790162 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN_REF tensor57 model.cvf.0.weight_DequantizeLinear_Output: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f range=[-127,127]
+  scales=[0.0018623  0.00176057 0.0016866  0.00164394 0.00169739 0.00172647
+ 0.00162885 0.00183142 0.0017146  0.00190595 0.00165356 0.00170848
+ 0.00137379 0.0017556  0.00175747 0.00173607] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+BUILTIN_REF tensor68 model.cvf.0.bias: shape=(16,) dtype=int32 CRC=9eb70222 range=[-305,203]
+  scales=[7.0350725e-05 6.6507651e-05 6.3713262e-05 6.2101957e-05 6.4120904e-05
+ 6.5219356e-05 6.1531668e-05 6.9184229e-05 6.4771040e-05 7.1999610e-05
+ 6.2465078e-05 6.4539789e-05 5.1896455e-05 6.6319873e-05 6.6390618e-05
+ 6.5582259e-05] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+
+Running resolver BUILTIN
+BUILTIN tensor310 /cvf/cvf.0/Pad_output_0_DequantizeLinear_Output_4D_: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4 range=[-28,23]
+  scales=[0.03777619] zero_points=[0] axis=0
+BUILTIN tensor311 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 16) dtype=int8 CRC=3150bb90 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN tensor133 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 16) dtype=int8 CRC=3150bb90 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN tensor57 model.cvf.0.weight_DequantizeLinear_Output: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f range=[-127,127]
+  scales=[0.0018623  0.00176057 0.0016866  0.00164394 0.00169739 0.00172647
+ 0.00162885 0.00183142 0.0017146  0.00190595 0.00165356 0.00170848
+ 0.00137379 0.0017556  0.00175747 0.00173607] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+BUILTIN tensor68 model.cvf.0.bias: shape=(16,) dtype=int32 CRC=9eb70222 range=[-305,203]
+  scales=[7.0350725e-05 6.6507651e-05 6.3713262e-05 6.2101957e-05 6.4120904e-05
+ 6.5219356e-05 6.1531668e-05 6.9184229e-05 6.4771040e-05 7.1999610e-05
+ 6.2465078e-05 6.4539789e-05 5.1896455e-05 6.6319873e-05 6.6390618e-05
+ 6.5582259e-05] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+
+==============================================================================
+5. VERIFY INPUT, FILTER, AND BIAS
+==============================================================================
+
+CVF0 input tensor310 vs ONNX Pad QuantizeLinear
+  A: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4
+  B: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4
+  mismatches=0/5412 max_abs=0 MAE=0
+
+CVF0 filter tensor57 vs ONNX filter converted to OHWI
+  A: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f
+  B: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f
+  mismatches=0/288 max_abs=0 MAE=0
+
+CVF0 bias tensor68 vs ONNX quantized INT32 bias
+  A: shape=(16,) dtype=int32 CRC=9eb70222
+  B: shape=(16,) dtype=int32 CRC=9eb70222
+  mismatches=0/16 max_abs=0 MAE=0
+
+CVF0 input: BUILTIN_REF vs BUILTIN
+  A: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4
+  B: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4
+  mismatches=0/5412 max_abs=0 MAE=0
+
+CVF0 filter: BUILTIN_REF vs BUILTIN
+  A: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f
+  B: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f
+  mismatches=0/288 max_abs=0 MAE=0
+
+CVF0 bias: BUILTIN_REF vs BUILTIN
+  A: shape=(16,) dtype=int32 CRC=9eb70222
+  B: shape=(16,) dtype=int32 CRC=9eb70222
+  mismatches=0/16 max_abs=0 MAE=0
+
+==============================================================================
+6. ONNX OUTPUT COMPARISON
+==============================================================================
+
+BUILTIN_REF output tensor311 vs ONNX Conv Q output
+  A: shape=(1, 900, 1, 16) dtype=int8 CRC=dd790162
+  B: shape=(1, 900, 1, 16) dtype=int8 CRC=3150bb90
+  mismatches=25/14400 max_abs=1 MAE=0.00173611111111
+  First differences:
+    (0, 13, 0, 14): A=-16 B=-15 diff=-1
+    (0, 16, 0, 3): A=3 B=2 diff=1
+    (0, 22, 0, 5): A=-13 B=-12 diff=-1
+    (0, 48, 0, 7): A=5 B=4 diff=1
+    (0, 90, 0, 8): A=-15 B=-14 diff=-1
+    (0, 147, 0, 8): A=-17 B=-16 diff=-1
+
+BUILTIN output tensor311 vs ONNX Conv Q output
+  A: shape=(1, 900, 1, 16) dtype=int8 CRC=3150bb90
+  B: shape=(1, 900, 1, 16) dtype=int8 CRC=3150bb90
+  mismatches=0/14400 max_abs=0 MAE=0
+
+BUILTIN_REF vs BUILTIN output tensor311
+  A: shape=(1, 900, 1, 16) dtype=int8 CRC=dd790162
+  B: shape=(1, 900, 1, 16) dtype=int8 CRC=3150bb90
+  mismatches=25/14400 max_abs=1 MAE=0.00173611111111
+  First differences:
+    (0, 13, 0, 14): A=-16 B=-15 diff=-1
+    (0, 16, 0, 3): A=3 B=2 diff=1
+    (0, 22, 0, 5): A=-13 B=-12 diff=-1
+    (0, 48, 0, 7): A=5 B=4 diff=1
+    (0, 90, 0, 8): A=-15 B=-14 diff=-1
+    (0, 147, 0, 8): A=-17 B=-16 diff=-1
+
+==============================================================================
+7. RECONSTRUCT INT64 ACCUMULATORS
+==============================================================================
+Reconstructed CVF0 accumulator: shape=(900, 16) dtype=int64 CRC=dee351a1 range=[-8880,6616]
+
+Reconstructed accumulator: BUILTIN_REF vs BUILTIN
+  A: shape=(900, 16) dtype=int64 CRC=dee351a1
+  B: shape=(900, 16) dtype=int64 CRC=dee351a1
+  mismatches=0/14400 max_abs=0 MAE=0
+
+==============================================================================
+8. QUANTIZATION PARAMETERS
+==============================================================================
+TFLite input scales=[0.03777619] zps=[0]
+TFLite filter scales=[0.0018623  0.00176057 0.0016866  0.00164394 0.00169739 0.00172647
+ 0.00162885 0.00183142 0.0017146  0.00190595 0.00165356 0.00170848
+ 0.00137379 0.0017556  0.00175747 0.00173607] zps=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+TFLite bias scales=[7.03507249e-05 6.65076514e-05 6.37132616e-05 6.21019572e-05
+ 6.41209044e-05 6.52193557e-05 6.15316676e-05 6.91842288e-05
+ 6.47710403e-05 7.19996096e-05 6.24650784e-05 6.45397886e-05
+ 5.18964553e-05 6.63198734e-05 6.63906176e-05 6.55822587e-05] zps=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+TFLite output scales=[0.02214023] zps=[0]
+ONNX Pad scale=0.037776194512844086
+ONNX Pad zero-point=0
+ONNX filter scales=[0.0018623  0.00176057 0.0016866  0.00164394 0.00169739 0.00172647
+ 0.00162885 0.00183142 0.0017146  0.00190595 0.00165356 0.00170848
+ 0.00137379 0.0017556  0.00175747 0.00173607]
+ONNX filter zero-points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+ONNX bias scales=[7.0350725e-05 6.6507651e-05 6.3713262e-05 6.2101957e-05 6.4120904e-05
+ 6.5219356e-05 6.1531668e-05 6.9184229e-05 6.4771040e-05 7.1999610e-05
+ 6.2465078e-05 6.4539789e-05 5.1896455e-05 6.6319873e-05 6.6390618e-05
+ 6.5582259e-05]
+ONNX bias zero-points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+ONNX Conv output scale=0.022140227258205414
+ONNX Conv output zero-point=0
+
+Filter scales: TFLite vs ONNX
+  A: shape=(16,) dtype=float64 CRC=d2073fba
+  B: shape=(16,) dtype=float64 CRC=d2073fba
+  mismatches=0/16 max_abs=0.0 MAE=0
+
+Filter zero-points: TFLite vs ONNX
+  A: shape=(16,) dtype=int64 CRC=c2a8fa9d
+  B: shape=(16,) dtype=int64 CRC=c2a8fa9d
+  mismatches=0/16 max_abs=0 MAE=0
+
+Bias scales: TFLite vs ONNX
+  A: shape=(16,) dtype=float64 CRC=cff0519b
+  B: shape=(16,) dtype=float64 CRC=cff0519b
+  mismatches=0/16 max_abs=0.0 MAE=0
+
+Bias scales vs input_scale * filter_scales
+  A: shape=(16,) dtype=float64 CRC=cff0519b
+  B: shape=(16,) dtype=float64 CRC=9a37be3d
+  mismatches=16/16 max_abs=3.46931077616075e-12 MAE=1.53350476848e-12
+  First differences:
+    (0,): A=7.035072485450655e-05 B=7.035072494135548e-05 diff=-8.684893082477885e-14
+    (1,): A=6.650765135418624e-05 B=6.650765172831318e-05 diff=-3.7412694470218e-13
+    (2,): A=6.371326162479818e-05 B=6.371326509410895e-05 diff=-3.46931077616075e-12
+    (3,): A=6.210195715539157e-05 B=6.210195520385455e-05 diff=1.9515370222600303e-12
+    (4,): A=6.412090442609042e-05 B=6.412090368093128e-05 diff=7.451591427232174e-13
+    (5,): A=6.521935574710369e-05 B=6.5219354948025e-05 diff=7.990786851652665e-13
+
+Real multipliers per output channel:
+[0.00317751 0.00300393 0.00287772 0.00280494 0.00289613 0.00294574
+ 0.00277918 0.00312482 0.00292549 0.00325198 0.00282134 0.00291505
+ 0.00234399 0.00299545 0.00299864 0.00296213]
+
+==============================================================================
+9. COMPARE FLOAT ACCUMULATION WITH ONNX FLOAT CONV
+==============================================================================
+
+Integer accumulator dequantized vs ONNX FP32 Conv
+  A: shape=(900, 16) dtype=float32 CRC=c68001a1
+  B: shape=(900, 16) dtype=float32 CRC=fb9e370f
+  mismatches=9439/14400 max_abs=1.1920928955078125e-07 MAE=1.08693608228e-08
+  First differences:
+    (0, 0): A=-0.004432095680385828 B=-0.004432092420756817 diff=-3.259629011154175e-09
+    (0, 1): A=0.15004126727581024 B=0.15004125237464905 diff=1.4901161193847656e-08
+    (0, 2): A=-0.10716570913791656 B=-0.10716571658849716 diff=7.450580596923828e-09
+    (0, 4): A=-0.01891566626727581 B=-0.01891566999256611 diff=3.725290298461914e-09
+    (0, 5): A=-0.21965879201889038 B=-0.2196587771177292 diff=-1.4901161193847656e-08
+    (0, 11): A=0.012907957658171654 B=0.012907959520816803 diff=-1.862645149230957e-09
+
+==============================================================================
+10. TEST REQUANTIZATION CANDIDATES
+==============================================================================
+Q31 multiplier/shift pairs=[(1746852893, -8), (1651426960, -8), (1582040577, -8), (1542030736, -8), (1592162500, -8), (1619437738, -8), (1527870220, -8), (1717888029, -8), (1608305730, -8), (1787795726, -8), (1551047244, -8), (1602563644, -8), (1288621752, -8), (1646764300, -8), (1648520865, -8), (1628448896, -8)]
+Two-stage multiplier/shift pairs=[(1746852893, -8), (1651426960, -8), (1582040577, -8), (1542030736, -8), (1592162500, -8), (1619437738, -8), (1527870220, -8), (1717888029, -8), (1608305730, -8), (1787795726, -8), (1551047244, -8), (1602563644, -8), (1288621752, -8), (1646764300, -8), (1648520865, -8), (1628448896, -8)]
+
+Direct FP64 multiplier + nearest-even vs BUILTIN_REF
+  A: shape=(900, 16) dtype=int8 CRC=3150bb90
+  B: shape=(900, 16) dtype=int8 CRC=dd790162
+  mismatches=25/14400 max_abs=1 MAE=0.00173611111111
+  First differences:
+    (13, 14): A=-15 B=-16 diff=1
+    (16, 3): A=2 B=3 diff=-1
+    (22, 5): A=-12 B=-13 diff=1
+    (48, 7): A=4 B=5 diff=-1
+    (90, 8): A=-14 B=-15 diff=1
+    (147, 8): A=-16 B=-17 diff=1
+
+Direct FP64 multiplier + nearest-even vs BUILTIN
+  A: shape=(900, 16) dtype=int8 CRC=3150bb90
+  B: shape=(900, 16) dtype=int8 CRC=3150bb90
+  mismatches=0/14400 max_abs=0 MAE=0
+
+Direct FP64 multiplier + nearest-even vs ONNX
+  A: shape=(900, 16) dtype=int8 CRC=3150bb90
+  B: shape=(900, 16) dtype=int8 CRC=3150bb90
+  mismatches=0/14400 max_abs=0 MAE=0
+
+Q31 nearest-even candidate vs BUILTIN_REF
+  A: shape=(900, 16) dtype=int8 CRC=3150bb90
+  B: shape=(900, 16) dtype=int8 CRC=dd790162
+  mismatches=25/14400 max_abs=1 MAE=0.00173611111111
+  First differences:
+    (13, 14): A=-15 B=-16 diff=1
+    (16, 3): A=2 B=3 diff=-1
+    (22, 5): A=-12 B=-13 diff=1
+    (48, 7): A=4 B=5 diff=-1
+    (90, 8): A=-14 B=-15 diff=1
+    (147, 8): A=-16 B=-17 diff=1
+
+Q31 nearest-even candidate vs BUILTIN
+  A: shape=(900, 16) dtype=int8 CRC=3150bb90
+  B: shape=(900, 16) dtype=int8 CRC=3150bb90
+  mismatches=0/14400 max_abs=0 MAE=0
+
+Q31 nearest-even candidate vs ONNX
+  A: shape=(900, 16) dtype=int8 CRC=3150bb90
+  B: shape=(900, 16) dtype=int8 CRC=3150bb90
+  mismatches=0/14400 max_abs=0 MAE=0
+
+TFLite two-stage rounding candidate vs BUILTIN_REF
+  A: shape=(900, 16) dtype=int8 CRC=dd790162
+  B: shape=(900, 16) dtype=int8 CRC=dd790162
+  mismatches=0/14400 max_abs=0 MAE=0
+
+TFLite two-stage rounding candidate vs BUILTIN
+  A: shape=(900, 16) dtype=int8 CRC=dd790162
+  B: shape=(900, 16) dtype=int8 CRC=3150bb90
+  mismatches=25/14400 max_abs=1 MAE=0.00173611111111
+  First differences:
+    (13, 14): A=-16 B=-15 diff=-1
+    (16, 3): A=3 B=2 diff=1
+    (22, 5): A=-13 B=-12 diff=-1
+    (48, 7): A=5 B=4 diff=1
+    (90, 8): A=-15 B=-14 diff=-1
+    (147, 8): A=-17 B=-16 diff=-1
+
+TFLite two-stage rounding candidate vs ONNX
+  A: shape=(900, 16) dtype=int8 CRC=dd790162
+  B: shape=(900, 16) dtype=int8 CRC=3150bb90
+  mismatches=25/14400 max_abs=1 MAE=0.00173611111111
+  First differences:
+    (13, 14): A=-16 B=-15 diff=-1
+    (16, 3): A=3 B=2 diff=1
+    (22, 5): A=-13 B=-12 diff=-1
+    (48, 7): A=5 B=4 diff=1
+    (90, 8): A=-15 B=-14 diff=-1
+    (147, 8): A=-17 B=-16 diff=-1
+
+==============================================================================
+11. PER-CHANNEL DIFFERENCE COUNTS
+==============================================================================
+channel | REF-vs-ONNX | BUILTIN-vs-ONNX | REF-vs-BUILTIN | legacy-vs-REF | Q31-vs-ONNX
+      0 |           1 |               0 |              1 |             0 |            0
+      1 |           0 |               0 |              0 |             0 |            0
+      2 |           0 |               0 |              0 |             0 |            0
+      3 |           2 |               0 |              2 |             0 |            0
+      4 |           0 |               0 |              0 |             0 |            0
+      5 |           1 |               0 |              1 |             0 |            0
+      6 |           3 |               0 |              3 |             0 |            0
+      7 |           4 |               0 |              4 |             0 |            0
+      8 |           8 |               0 |              8 |             0 |            0
+      9 |           2 |               0 |              2 |             0 |            0
+     10 |           1 |               0 |              1 |             0 |            0
+     11 |           0 |               0 |              0 |             0 |            0
+     12 |           0 |               0 |              0 |             0 |            0
+     13 |           2 |               0 |              2 |             0 |            0
+     14 |           1 |               0 |              1 |             0 |            0
+     15 |           0 |               0 |              0 |             0 |            0
+
+==============================================================================
+12. FINAL CLASSIFICATION
+==============================================================================
+Resolver operands identical=True
+Accumulator arrays identical=True
+BUILTIN_REF exactly matches ONNX=False
+BUILTIN exactly matches ONNX=True
+Direct FP64 candidate matches ONNX=True
+Q31 candidate matches ONNX=True
+Two-stage candidate matches BUILTIN_REF=True
+Two-stage candidate matches BUILTIN=False
+[RESULT] Both resolver paths have identical mathematical INT64 accumulators. The output difference occurs during the convolution kernel's accumulation/requantization implementation or its floating-point evaluation.
+
+[PASS] Corrected CVF0 audit completed.
+
+============================================================
+AUDIT EXIT CODE: 0
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf0_conv0_requant_corrected_20261205_230253.log
+END: 2026-12-05 23:02:56 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
