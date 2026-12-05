@@ -1,0 +1,894 @@
+============================================================
+TCN V6 ORDINAL-6 ALIAS AND CPU PROFILER SOURCE AUDIT
+============================================================
+Sat Dec  5 02:44:33 PM HKT 2026
+APP=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+TFLM=/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro
+KERNEL=/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+GRAPH=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_regor_ignore_mirrorpad_current_model_graph_audit_retry1_20261204.log
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_20261205_144433.log
+
+========== 1. SOURCE IDENTITY ==========
+79ef36745cf7515aa8bbfd94b30f22c3ece7970b824bd23603bbaf25a03c7b39  /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+270f74fd1dea99c067e4d2f18d6adbadb5b52c39b6d8dd40448304d90b08c08d  /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc
+fde754fd1c316a24be97a99c83bd3c968add97719ecabc6ce71c05fcb2c9603d  /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+
+========== 2. APPLICATION PROFILER AND REFERENCE HOOKS ==========
+Traceback (most recent call last):
+  File "<stdin>", line 7, in <module>
+  File "/usr/lib/python3.12/re/__init__.py", line 228, in compile
+    return _compile(pattern, flags)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/re/__init__.py", line 307, in _compile
+    p = _compiler.compile(pattern, flags)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/re/_compiler.py", line 750, in compile
+    p = _parser.parse(p, flags)
+        ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/re/_parser.py", line 979, in parse
+    p = _parse_sub(source, state, flags & SRE_FLAG_VERBOSE, 0)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/re/_parser.py", line 460, in _parse_sub
+    itemsappend(_parse(source, state, verbose, nested + 1,
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/re/_parser.py", line 864, in _parse
+    raise source.error("missing ), unterminated subpattern",
+re.error: missing ), unterminated subpattern at position 152
+
+========== 3. TFLM PROFILER IMPLEMENTATION ==========
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.h ---
+17-#define TENSORFLOW_LITE_MICRO_MICRO_PROFILER_H_
+18-
+19-#include "tensorflow/lite/micro/compatibility.h"
+20:#include "tensorflow/lite/micro/micro_profiler_interface.h"
+21-
+22-namespace tflite {
+23-
+24:// MicroProfiler creates a common way to gain fine-grained insight into runtime
+25-// performance. Bottleck operators can be identified along with slow code
+26-// sections. This can be used in conjunction with running the relevant micro
+27-// benchmark to evaluate end-to-end performance.
+28:class MicroProfiler : public MicroProfilerInterface {
+29- public:
+30:  MicroProfiler() = default;
+31:  virtual ~MicroProfiler() = default;
+32-
+33-  // Marks the start of a new event and returns an event handle that can be used
+34:  // to mark the end of the event via EndEvent. The lifetime of the tag
+35:  // parameter must exceed that of the MicroProfiler.
+36:  virtual uint32_t BeginEvent(const char* tag) override;
+37-
+38-  // Marks the end of an event associated with event_handle. It is the
+39:  // responsibility of the caller to ensure than EndEvent is called once and
+40-  // only once per event_handle.
+41-  //
+42:  // If EndEvent is called more than once for the same event_handle, the last
+43:  // call will be used as the end of event marker. If EndEvent is called 0 times
+44-  // for a particular event_handle, the duration of that event will be 0 ticks.
+45:  virtual void EndEvent(uint32_t event_handle) override;
+46-
+47-  // Clears all the events that have been currently profiled.
+48-  void ClearEvents();
+--
+67-
+68- private:
+69-  // Maximum number of events that this class can keep track of. The
+70:  // MicroProfiler will abort if AddEvent is called more than kMaxEvents number
+71-  // of times. Increase this number if you need more events.
+72-  static constexpr int kMaxEvents = 4096;
+73-
+--
+91-};
+92-
+93-#if defined(TF_LITE_STRIP_ERROR_STRINGS)
+94:// For release builds, the ScopedMicroProfiler is a noop.
+95-//
+96:// This is done because the ScipedProfiler is used as part of the
+97-// MicroInterpreter and we want to ensure zero overhead for the release builds.
+98:class ScopedMicroProfiler {
+99- public:
+100:  explicit ScopedMicroProfiler(const char* tag,
+101:                               MicroProfilerInterface* profiler) {}
+102-};
+103-
+104-#else
+105-
+106:// This class can be used to add events to a MicroProfiler object that span the
+107:// lifetime of the ScopedMicroProfiler object.
+108-// Usage example:
+109-//
+110:// MicroProfiler profiler();
+111-// ...
+112-// {
+113://   ScopedMicroProfiler scoped_profiler("custom_tag", profiler);
+114-//   work_to_profile();
+115-// }
+116:class ScopedMicroProfiler {
+117- public:
+118:  explicit ScopedMicroProfiler(const char* tag,
+119:                               MicroProfilerInterface* profiler)
+120:      : profiler_(profiler) {
+121:    if (profiler_ != nullptr) {
+122:      event_handle_ = profiler_->BeginEvent(tag);
+123-    }
+124-  }
+125-
+126:  ~ScopedMicroProfiler() {
+127:    if (profiler_ != nullptr) {
+128:      profiler_->EndEvent(event_handle_);
+129-    }
+130-  }
+131-
+132- private:
+133-  uint32_t event_handle_ = 0;
+134:  MicroProfilerInterface* profiler_ = nullptr;
+135-};
+136-#endif  // !defined(TF_LITE_STRIP_ERROR_STRINGS)
+137-
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.cc ---
+12-See the License for the specific language governing permissions and
+13-limitations under the License.
+14-==============================================================================*/
+15:#include "tensorflow/lite/micro/micro_profiler.h"
+16-
+17-#include <cinttypes>
+18-#include <cstdint>
+--
+24-
+25-namespace tflite {
+26-
+27:uint32_t MicroProfiler::BeginEvent(const char* tag) {
+28-  if (num_events_ == kMaxEvents) {
+29-    MicroPrintf(
+30:        "MicroProfiler errored out because total number of events exceeded the "
+31-        "maximum of %d.",
+32-        kMaxEvents);
+33-    TFLITE_ASSERT_FALSE;
+--
+39-  return num_events_++;
+40-}
+41-
+42:void MicroProfiler::EndEvent(uint32_t event_handle) {
+43-  TFLITE_DCHECK(event_handle < kMaxEvents);
+44-  end_ticks_[event_handle] = GetCurrentTimeTicks();
+45-}
+46-
+47:uint32_t MicroProfiler::GetTotalTicks() const {
+48-  int32_t ticks = 0;
+49-  for (int i = 0; i < num_events_; ++i) {
+50-    ticks += end_ticks_[i] - start_ticks_[i];
+--
+52-  return ticks;
+53-}
+54-
+55:void MicroProfiler::Log() const {
+56-#if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+57-  for (int i = 0; i < num_events_; ++i) {
+58-    uint32_t ticks = end_ticks_[i] - start_ticks_[i];
+--
+61-#endif
+62-}
+63-
+64:void MicroProfiler::LogCsv() const {
+65-#if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+66-  MicroPrintf("\"Event\",\"Tag\",\"Ticks\"");
+67-  for (int i = 0; i < num_events_; ++i) {
+--
+76-#endif
+77-}
+78-
+79:void MicroProfiler::LogTicksPerTagCsv() {
+80-#if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+81-  MicroPrintf(
+82-      "\"Unique Tag\",\"Total ticks across all events with that tag.\"");
+--
+109-// position of the matching element. But if it unable to find a matching element
+110-// with the given tag_name, it will return the next available empty position
+111-// from the array.
+112:int MicroProfiler::FindExistingOrNextPosition(const char* tag_name) {
+113-  int pos = 0;
+114-  for (; pos < num_events_; pos++) {
+115-    TicksPerTag each_tag_entry = total_ticks_per_tag_[pos];
+--
+121-  return pos < num_events_ ? pos : -1;
+122-}
+123-
+124:void MicroProfiler::ClearEvents() {
+125-  for (int i = 0; i < num_events_; i++) {
+126-    total_ticks_per_tag_[i].tag = nullptr;
+127-  }
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc ---
+27-#include "tensorflow/lite/micro/micro_interpreter_context.h"
+28-#include "tensorflow/lite/micro/micro_log.h"
+29-#include "tensorflow/lite/micro/micro_op_resolver.h"
+30:#include "tensorflow/lite/micro/micro_profiler_interface.h"
+31-#include "tensorflow/lite/micro/tflite_bridge/flatbuffer_conversions_bridge.h"
+32-#include "tensorflow/lite/schema/schema_generated.h"
+33-#include "tensorflow/lite/schema/schema_utils.h"
+--
+48-                                   uint8_t* tensor_arena,
+49-                                   size_t tensor_arena_size,
+50-                                   MicroResourceVariables* resource_variables,
+51:                                   MicroProfilerInterface* profiler,
+52-                                   bool preserve_all_tensors)
+53-    : model_(model),
+54-      op_resolver_(op_resolver),
+--
+61-      input_tensors_(nullptr),
+62-      output_tensors_(nullptr),
+63-      micro_context_(&allocator_, model_, &graph_) {
+64:  Init(profiler);
+65-}
+66-
+67-MicroInterpreter::MicroInterpreter(const Model* model,
+68-                                   const MicroOpResolver& op_resolver,
+69-                                   MicroAllocator* allocator,
+70-                                   MicroResourceVariables* resource_variables,
+71:                                   MicroProfilerInterface* profiler)
+72-    : model_(model),
+73-      op_resolver_(op_resolver),
+74-      allocator_(*allocator),
+--
+78-      input_tensors_(nullptr),
+79-      output_tensors_(nullptr),
+80-      micro_context_(&allocator_, model_, &graph_) {
+81:  Init(profiler);
+82-}
+83-
+84-MicroInterpreter::~MicroInterpreter() {
+--
+87-  }
+88-}
+89-
+90:void MicroInterpreter::Init(MicroProfilerInterface* profiler) {
+91-  micro_context_.SetInterpreterState(
+92-      MicroInterpreterContext::InterpreterState::kInit);
+93-  context_.impl_ = static_cast<void*>(&micro_context_);
+94:  context_.ReportError = MicroContextReportOpError;
+95-  context_.GetTensor = MicroContextGetTensor;
+96:  context_.GetEvalTensor = MicroContextGetEvalTensor;
+97:  context_.profiler = profiler;
+98-  context_.RequestScratchBufferInArena =
+99-      MicroContextRequestScratchBufferInArena;
+100-  context_.GetExternalContext = MicroContextGetExternalContext;
+--
+229-  micro_context_.SetScratchBufferHandles(scratch_buffer_handles_);
+230-
+231-  // TODO(b/162311891): Drop these allocations when the interpreter supports
+232:  // handling buffers from TfLiteEvalTensor.
+233-  input_tensors_ =
+234-      reinterpret_cast<TfLiteTensor**>(allocator_.AllocatePersistentBuffer(
+235-          sizeof(TfLiteTensor*) * inputs_size()));
+--
+251-  }
+252-
+253-  // TODO(b/162311891): Drop these allocations when the interpreter supports
+254:  // handling buffers from TfLiteEvalTensor.
+255-  output_tensors_ =
+256-      reinterpret_cast<TfLiteTensor**>(allocator_.AllocatePersistentBuffer(
+257-          sizeof(TfLiteTensor*) * outputs_size()));
+--
+276-
+277-  tensors_allocated_ = true;
+278-  micro_context_.SetInterpreterState(
+279:      MicroInterpreterContext::InterpreterState::kInvoke);
+280-  return kTfLiteOk;
+281-}
+282-
+283:TfLiteStatus MicroInterpreter::Invoke() {
+284-  if (initialization_status_ != kTfLiteOk) {
+285:    MicroPrintf("Invoke() called after initialization failed\n");
+286-    return kTfLiteError;
+287-  }
+288-
+--
+291-  if (!tensors_allocated_) {
+292-    TF_LITE_ENSURE_OK(&context_, AllocateTensors());
+293-  }
+294:  return graph_.InvokeSubgraph(0);
+295-}
+296-
+297-TfLiteTensor* MicroInterpreter::input(size_t index) {
+--
+320-  return graph_.ResetVariableTensors();
+321-}
+322-
+323:TfLiteEvalTensor* MicroInterpreter::GetTensor(int tensor_index,
+324-                                              int subgraph_index) {
+325-  if (!allocator_.preserves_all_tensor()) {
+326-    MicroPrintf("GetTensor requires all tensors to be preserved");
+--
+334-  return micro_context_.set_external_context(external_context_payload);
+335-}
+336-
+337:TfLiteStatus MicroInterpreter::SetAlternateProfiler(
+338:    MicroProfilerInterface* alt_profiler) {
+339:  return micro_context_.SetAlternateProfiler(alt_profiler);
+340-}
+341-
+342-#ifdef USE_TFLM_COMPRESSION
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc ---
+25-#include "tensorflow/lite/micro/flatbuffer_utils.h"
+26-#include "tensorflow/lite/micro/memory_helpers.h"
+27-#include "tensorflow/lite/micro/micro_log.h"
+28:#include "tensorflow/lite/micro/micro_profiler.h"
+29-#include "tensorflow/lite/schema/schema_generated.h"
+30-
+31-#ifdef USE_TFLM_COMPRESSION
+--
+198-  return kTfLiteOk;
+199-}
+200-
+201:TfLiteStatus MicroInterpreterGraph::InvokeSubgraph(int subgraph_idx) {
+202-  /*
+203-   * TCN V6 operator profiling.
+204-   *
+--
+262-            .node_and_registrations[current_operator_index_]
+263-            .registration;
+264-
+265:// This ifdef is needed (even though ScopedMicroProfiler itself is a no-op with
+266-// -DTF_LITE_STRIP_ERROR_STRINGS) because the function OpNameFromRegistration is
+267-// only defined for builds with the error strings.
+268-#if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+269:    ScopedMicroProfiler scoped_profiler(
+270-        OpNameFromRegistration(registration),
+271:        reinterpret_cast<MicroProfilerInterface*>(context_->profiler));
+272-#endif
+273-
+274-    TFLITE_DCHECK(registration->invoke);
+--
+396-      auto* tensor = subgraph->tensors()->Get(i);
+397-      if (tensor->is_variable()) {
+398-        size_t buffer_size;
+399:        TF_LITE_ENSURE_STATUS(TfLiteEvalTensorByteLength(
+400-            &subgraph_allocations_[subgraph_idx].tensors[i], &buffer_size));
+401-
+402-        int value = 0;
+--
+428-  return model_->subgraphs()->Get(subgraph_idx)->inputs()->size();
+429-}
+430-
+431:TfLiteEvalTensor* MicroInterpreterGraph::GetSubgraphInput(int subgraph_idx,
+432-                                                          int input_idx) {
+433-  int tensor_idx =
+434-      model_->subgraphs()->Get(subgraph_idx)->inputs()->Get(input_idx);
+--
+441-             : model_->subgraphs()->Get(subgraph_idx)->outputs()->size();
+442-}
+443-
+444:TfLiteEvalTensor* MicroInterpreterGraph::GetSubgraphOutput(int subgraph_idx,
+445-                                                           int output_idx) {
+446-  int tensor_idx =
+447-      model_->subgraphs()->Get(subgraph_idx)->outputs()->Get(output_idx);
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_context.cc ---
+73-}
+74-
+75-void* MicroInterpreterContext::GetScratchBuffer(int buffer_idx) {
+76:  TFLITE_DCHECK(state_ == InterpreterState::kInvoke);
+77-  ScratchBufferHandle* handle = scratch_buffer_handles_ + buffer_idx;
+78-  return handle->data;
+79-}
+--
+100-  allocator_.DeallocateTempBuffer(buffer);
+101-}
+102-
+103:TfLiteEvalTensor* MicroInterpreterContext::GetEvalTensor(int tensor_idx) {
+104-  return &graph_.GetAllocations()[graph_.GetCurrentSubgraphIndex()]
+105-              .tensors[tensor_idx];
+106-}
+--
+113-TfLiteStatus MicroInterpreterContext::set_external_context(
+114-    void* external_context_payload) {
+115-  TFLITE_DCHECK(state_ == InterpreterState::kPrepare ||
+116:                state_ == InterpreterState::kInvoke);
+117-  if (external_context_payload == nullptr ||
+118-      external_context_payload_ != nullptr) {
+119-    MicroPrintf(
+--
+137-
+138-#ifdef USE_TFLM_COMPRESSION
+139-
+140:// Available during Prepare & Eval. Returns false if tensor is not
+141-// compressed.
+142-bool MicroInterpreterContext::IsTensorCompressed(const TfLiteNode* node,
+143-                                                 int tensor_idx) {
+144-  TFLITE_DCHECK(state_ == InterpreterState::kPrepare ||
+145:                state_ == InterpreterState::kInvoke);
+146-
+147-  const SubgraphAllocations* allocations =
+148-      &graph_.GetAllocations()[graph_.GetCurrentSubgraphIndex()];
+--
+171-  if (index == -1 || allocations->compressed.tensors[index] == nullptr) {
+172-    return -1;
+173-  }
+174:  const TfLiteEvalTensor* tensor = &allocations->tensors[index];
+175:  const size_t byte_count = EvalTensorBytes(tensor);
+176-
+177-  if (AllocateDecompressionMemory(byte_count, MicroArenaBufferAlignment()) !=
+178-      nullptr) {
+--
+188-  return scratch_index;
+189-}
+190-
+191:// Available during Prepare & Eval. Returns nullptr if tensor is not
+192-// compressed.
+193-const CompressionTensorData* MicroInterpreterContext::GetTensorCompressionData(
+194-    const TfLiteNode* node, int tensor_idx) {
+195-  TFLITE_DCHECK(state_ == InterpreterState::kPrepare ||
+196:                state_ == InterpreterState::kInvoke);
+197-
+198-  const SubgraphAllocations* allocations =
+199-      &graph_.GetAllocations()[graph_.GetCurrentSubgraphIndex()];
+--
+207-  return allocations->compressed.tensors[index];
+208-}
+209-
+210:// Only available during Prepare & Eval. Returns nullptr on failure, otherwise
+211-// returns a pointer to the buffer.
+212-void* MicroInterpreterContext::DecompressTensorToBuffer(
+213:    const TfLiteEvalTensor& tensor,
+214-    const CompressionTensorData& compression_data, void* buffer) {
+215-  TFLITE_DCHECK(state_ == InterpreterState::kPrepare ||
+216:                state_ == InterpreterState::kInvoke);
+217-
+218-  return MicroContext::DecompressTensorToBuffer(tensor, compression_data,
+219-                                                buffer);
+--
+239-void* MicroInterpreterContext::AllocateDecompressionMemory(size_t bytes,
+240-                                                           size_t alignment) {
+241-  TFLITE_DCHECK(state_ == InterpreterState::kPrepare ||
+242:                state_ == InterpreterState::kInvoke);
+243-  if (decompress_regions_ != nullptr) {
+244-    for (size_t i = 0; i < decompress_regions_->size(); i++) {
+245-      const AlternateMemoryRegion* region = &decompress_regions_->begin()[i];
+--
+267-
+268-#endif  // USE_TFLM_COMPRESSION
+269-
+270:TfLiteStatus MicroInterpreterContext::SetAlternateProfiler(
+271:    tflite::MicroProfilerInterface* alt_profiler) {
+272:  alt_profiler_ = alt_profiler;
+273-  return kTfLiteOk;
+274-}
+275-
+276:MicroProfilerInterface* MicroInterpreterContext::GetAlternateProfiler() const {
+277:  return alt_profiler_;
+278-}
+279-
+280-}  // namespace tflite
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/kernel_runner.cc ---
+55-      ) {
+56-  // Prepare TfLiteContext:
+57-  context_.impl_ = static_cast<void*>(&fake_micro_context_);
+58:  context_.ReportError = MicroContextReportOpError;
+59-  context_.recommended_num_threads = 1;
+60-  context_.GetTensor = MicroContextGetTensor;
+61:  context_.GetEvalTensor = MicroContextGetEvalTensor;
+62-  tflite::micro::ClearBufferApi(&context_);
+63-  context_.AllocatePersistentBuffer = MicroContextAllocatePersistentBuffer;
+64-
+--
+99-  return kTfLiteOk;
+100-}
+101-
+102:TfLiteStatus KernelRunner::Invoke() {
+103-  tflite::micro::ClearBufferApi(&context_);
+104-  context_.GetScratchBuffer = MicroContextGetScratchBuffer;
+105-
+
+========== 4. TFLM MEMORY PLANNER AND LIFETIME RULES ==========
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner.cc ---
+
+
+========== 5. ETHOS-U TENSOR ADDRESS MAPPING ==========
+
+
+========== 6. MODEL GRAPH: ORDINALS 5, 6, 7 ==========
+
+--- ETHOS_U_ORDINAL=5, around line 97 ---
+   97: ETHOS_U_ORDINAL=5 SUBGRAPH=0 OP_INDEX=118 CUSTOM_CODE='ethos-u'
+   98:   INPUTS:
+   99:     0 tensor=193 name='ethos_u_command_stream' shape=[680] type=UINT8 bytes=680
+  100:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  101:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  102:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  103:     4 tensor=192 name='/cvf/cvf.8/Pad_output_0_DequantizeLinear_Output' shape=[1, 910, 128] type=INT8 bytes=116480 scale=[0.04851965978741646] zero_point=[0]
+  104:     5 tensor=35 name='/Gather_5_output_0_DequantizeLinear_Output' shape=[1, 1800] type=INT8 bytes=1800 scale=[0.02881852351129055] zero_point=[0]
+  105:     6 tensor=38 name='/Gather_4_output_0_DequantizeLinear_Output' shape=[1, 1800] type=INT8 bytes=1800 scale=[0.0263220202177763] zero_point=[0]
+  106:     7 tensor=41 name='/Gather_3_output_0_DequantizeLinear_Output' shape=[1, 1800] type=INT8 bytes=1800 scale=[0.02819562889635563] zero_point=[0]
+  107:     8 tensor=44 name='/Gather_2_output_0_DequantizeLinear_Output' shape=[1, 1800] type=INT8 bytes=1800 scale=[0.026440665125846863] zero_point=[0]
+  108:     9 tensor=47 name='/Gather_1_output_0_DequantizeLinear_Output' shape=[1, 1800] type=INT8 bytes=1800 scale=[0.037776194512844086] zero_point=[0]
+  109:     10 tensor=50 name='/Gather_output_0_DequantizeLinear_Output' shape=[1, 1800] type=INT8 bytes=1800 scale=[0.028659837320446968] zero_point=[0]
+  110:   OUTPUTS:
+  111:     0 tensor=194 name='/cvf/cvf.8/Conv_output_0_QuantizeLinear_Output' shape=[1, 900, 6] type=INT8 bytes=5400 scale=[0.35608869791030884] zero_point=[0]
+  112:     1 tensor=195 name='/svf.5/Gemm_output_0_QuantizeLinear_Output' shape=[1, 900] type=INT8 bytes=900 scale=[0.19671890139579773] zero_point=[0]
+  113:     2 tensor=196 name='/svf.4/Gemm_output_0_QuantizeLinear_Output' shape=[1, 900] type=INT8 bytes=900 scale=[0.17539432644844055] zero_point=[0]
+  114:     3 tensor=197 name='/svf.3/Gemm_output_0_QuantizeLinear_Output' shape=[1, 900] type=INT8 bytes=900 scale=[0.49247631430625916] zero_point=[0]
+  115:     4 tensor=198 name='/svf.2/Gemm_output_0_QuantizeLinear_Output' shape=[1, 900] type=INT8 bytes=900 scale=[0.12326247990131378] zero_point=[0]
+  116:     5 tensor=199 name='/svf.1/Gemm_output_0_QuantizeLinear_Output' shape=[1, 900] type=INT8 bytes=900 scale=[1.171284556388855] zero_point=[0]
+  117:     6 tensor=200 name='/svf.0/Gemm_output_0_QuantizeLinear_Output' shape=[1, 900] type=INT8 bytes=900 scale=[0.18789717555046082] zero_point=[0]
+  118:   NEIGHBOR_OPERATORS:
+
+--- ETHOS_U_ORDINAL=6, around line 123 ---
+  123: ETHOS_U_ORDINAL=6 SUBGRAPH=0 OP_INDEX=139 CUSTOM_CODE='ethos-u'
+  124:   INPUTS:
+  125:     0 tensor=229 name='ethos_u_command_stream' shape=[1332] type=UINT8 bytes=1332
+  126:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  127:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  128:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  129:     4 tensor=228 name='/Transpose_2_output_0_DequantizeLinear_Output' shape=[1, 900, 16] type=INT8 bytes=14400 scale=[0.5809819102287292] zero_point=[0]
+  130:   OUTPUTS:
+  131:     0 tensor=230 name='/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_copy' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.23490256071090698] zero_point=[0]
+  132:     1 tensor=231 name='/tcn_blocks.0/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.1111641526222229] zero_point=[0]
+  133:   NEIGHBOR_OPERATORS:
+  134:     index=138 name=QUANTIZE
+  135:     index=139 name=ethos-u
+  136:     index=140 name=DEQUANTIZE
+  137: 
+  138: ETHOS_U_ORDINAL=7 SUBGRAPH=0 OP_INDEX=145 CUSTOM_CODE='ethos-u'
+  139:   INPUTS:
+  140:     0 tensor=237 name='ethos_u_command_stream' shape=[996] type=UINT8 bytes=996
+  141:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  142:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  143:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  144:     4 tensor=236 name='/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.2410353571176529] zero_point=[0]
+
+--- ETHOS_U_ORDINAL=7, around line 138 ---
+  138: ETHOS_U_ORDINAL=7 SUBGRAPH=0 OP_INDEX=145 CUSTOM_CODE='ethos-u'
+  139:   INPUTS:
+  140:     0 tensor=237 name='ethos_u_command_stream' shape=[996] type=UINT8 bytes=996
+  141:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  142:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  143:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  144:     4 tensor=236 name='/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.2410353571176529] zero_point=[0]
+  145:   OUTPUTS:
+  146:     0 tensor=238 name='/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output_copy' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.2410353571176529] zero_point=[0]
+  147:     1 tensor=239 name='/tcn_blocks.1/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.11245092749595642] zero_point=[0]
+  148:   NEIGHBOR_OPERATORS:
+  149:     index=144 name=QUANTIZE
+  150:     index=145 name=ethos-u
+  151:     index=146 name=DEQUANTIZE
+  152: 
+  153: ETHOS_U_ORDINAL=8 SUBGRAPH=0 OP_INDEX=151 CUSTOM_CODE='ethos-u'
+  154:   INPUTS:
+  155:     0 tensor=245 name='ethos_u_command_stream' shape=[980] type=UINT8 bytes=980
+  156:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  157:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  158:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  159:     4 tensor=244 name='/tcn_blocks.1/Relu_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.26148852705955505] zero_point=[0]
+
+========== 7. EXISTING SAMPLE-317 REFERENCE HEADERS ==========
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_ifm_shadow_bypass_20261203_094455/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_ifm_shadow_bypass_20261203_094455/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_boundary_capture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_boundary_capture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_cvf4_cvf5_reference_bytes_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_diag_20261203_110000/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_diag_20261203_110000/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_model_crc_20261124_225307/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_alignment_diag_20261124_223555/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_validation_20261124_213459/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_validation_20261124_213926/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_validation_20261124_214049/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ethosu_output_lifetime_20261125_121526/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ethosu_output_lifetime_20261125_121526/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_boundary_20261125_091320/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_boundary_20261125_091320/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152516/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152516/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152558/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152558/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152904/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152904/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_153400/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_153400/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_timeline_20261127_090219/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_timeline_20261127_090219/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_preinvoke_crc_20261127_220823/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_preinvoke_crc_20261127_220823/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_scan_crc_20261127_222019/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_scan_crc_20261127_222019/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_224012/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_224012/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_20261127_203440_53042/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_20261127_203440_53042/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_v2_20261127_203741_53254/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_v2_20261127_203741_53254/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_quiet_repeat_capture_v2_20261127_201157_49558/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_quiet_repeat_capture_v2_20261127_201157_49558/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_repeat_invoke_20261127_184029/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_repeat_invoke_20261127_184029/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/sample317_ethosu_first_node_reference_20261125_090938.hpp
+
+========== 8. EXISTING RELATED AUDIT LOGS ==========
+heatstroke_tflm_operator_profiler_integration_audit_20261111.log
+heatstroke_tflm_profiler_access_and_compile_flags_20261111.log
+heatstroke_tflm_profiler_api_and_mlek_access_audit_20261111.log
+
+========== 9. FINAL STATUS ==========
+READ_ONLY_AUDIT=YES
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_20261205_144433.log
+============================================================
+Audit finished. Terminal will remain open.
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [7mLOGDIR="/home/user/sdk-alif/beeinventor/te[27m[7ms[27m[7mt_heatstroke/log" [27m
+[7mLOG="$(ls -t "$LOGDIR"/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_*.log 2>/[27m[7md[27m[7mev/null | head -n 1)" [27m
+
+[7mecho "AUDIT_LOG=$LOG"[27m
+[7mtail -n 160 "$LOG"[27m[A[A[A[A[A[A]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ LOGDIR="/home/user/sdk-alif/beeinventor/test_heatstroke/log"
+LOG="$(ls -t "$LOGDIR"/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_*.log 2>/dev/null | head -n 1)"
+
+echo "AUDIT_LOG=$LOG"
+tail -n 160 "$LOG"
+[?2004lAUDIT_LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_20261205_144433.log
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_cvf4_cvf5_reference_bytes_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_diag_20261203_110000/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_diag_20261203_110000/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_ofm_probe_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_build_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_build_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_model_crc_20261124_225307/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_alignment_diag_20261124_223555/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_validation_20261124_213459/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_validation_20261124_213926/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_e8_sample317_validation_20261124_214049/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ethosu_output_lifetime_20261125_121526/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ethosu_output_lifetime_20261125_121526/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_boundary_20261125_091320/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_boundary_20261125_091320/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152516/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152516/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152558/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152558/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152904/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_152904/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_153400/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_immediate_20261127_153400/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_timeline_20261127_090219/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_first_ethosu_timeline_20261127_090219/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_preinvoke_crc_20261127_220823/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_preinvoke_crc_20261127_220823/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_scan_crc_20261127_222019/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_scan_crc_20261127_222019/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_224012/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_224012/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_20261127_203440_53042/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_20261127_203440_53042/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_v2_20261127_203741_53254/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_prerelease_cache_probe_v2_20261127_203741_53254/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_quiet_repeat_capture_v2_20261127_201157_49558/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_quiet_repeat_capture_v2_20261127_201157_49558/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_repeat_invoke_20261127_184029/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_repeat_invoke_20261127_184029/src/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_tcn_v6_vectors.hpp
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/sample317_ethosu_first_node_reference_20261125_090938.hpp
+
+========== 8. EXISTING RELATED AUDIT LOGS ==========
+heatstroke_tflm_operator_profiler_integration_audit_20261111.log
+heatstroke_tflm_profiler_access_and_compile_flags_20261111.log
+heatstroke_tflm_profiler_api_and_mlek_access_audit_20261111.log
+
+========== 9. FINAL STATUS ==========
+READ_ONLY_AUDIT=YES
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_20261205_144433.log
+============================================================
+Audit finished. Terminal will remain open.
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [7mLOGDIR="/home/user/sdk-alif/beeinventor/te[27m[7ms[27m[7mt_heatstroke/log" [27m
+[7mLOG="$(ls -t "$LOGDIR"/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_*.log 2>/[27m[7md[27m[7mev/null | head -n 1)" [27m
+
+[7mecho "AUDIT_LOG=$LOG"[27m
+[7mtail -n 160 "$LOG"[27m[A[A[A[A[A[A]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ LOGDIR="/home/user/sdk-alif/beeinventor/test_heatstroke/log"
+LOG="$(ls -t "$LOGDIR"/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_*.log 2>/dev/null | head -n 1)"
+
+echo "AUDIT_LOG=$LOG"
+tail -n 160 "$LOG"
+[?2004lAUDIT_LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_ordinal6_alias_cpu_hook_audit_20261205_144433.log
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
