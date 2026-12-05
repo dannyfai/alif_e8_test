@@ -1,0 +1,780 @@
+============================================================
+READ-ONLY DEPTHWISE REQUANTIZATION CALL-SITE INSPECTION
+START: 2026-12-05 23:51:09 +0800
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_depthwise_requant_callsite_20261205_235109.log
+============================================================
+
+========== 1. DEPTHWISE REFERENCE KERNEL ==========
+
+==========================================================================================
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/depthwise_conv.h
+==========================================================================================
+Lines: 291
+SHA256: 98d0e11ff47bb32e3485f3f891be77cf733f6a47d52b6fc236d437fc581a069c
+Matching lines: 43
+    ...
+    8: 
+    9: Unless required by applicable law or agreed to in writing, software
+   10: distributed under the License is distributed on an "AS IS" BASIS,
+   11: WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   12: See the License for the specific language governing permissions and
+   13: limitations under the License.
+   14: ==============================================================================*/
+   15: #ifndef TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_INTEGER_OPS_DEPTHWISE_CONV_H_
+   16: #define TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_INTEGER_OPS_DEPTHWISE_CONV_H_
+   17: 
+   18: #include <algorithm>
+   19: 
+   20: #include "tensorflow/lite/kernels/internal/common.h"
+   21: 
+   22: namespace tflite {
+   23: namespace reference_integer_ops {
+   24: inline void DepthwiseConvPerChannel(
+   25:     const DepthwiseParams& params, const int32_t* output_multiplier,
+   26:     const int32_t* output_shift, const RuntimeShape& input_shape,
+   27:     const int8_t* input_data, const RuntimeShape& filter_shape,
+   28:     const int8_t* filter_data, const RuntimeShape& bias_shape,
+   29:     const int32_t* bias_data, const RuntimeShape& output_shape,
+   30:     int8_t* output_data) {
+   31:   // Get parameters.
+   32:   // TODO(b/141565753): Re-introduce ScopedProfilingLabel on Micro.
+   33:   const int stride_width = params.stride_width;
+   34:   const int stride_height = params.stride_height;
+   35:   const int dilation_width_factor = params.dilation_width_factor;
+   36:   const int dilation_height_factor = params.dilation_height_factor;
+   37:   const int pad_width = params.padding_values.width;
+   38:   const int pad_height = params.padding_values.height;
+   39:   const int depth_multiplier = params.depth_multiplier;
+   40:   const int32_t input_offset = params.input_offset;
+   41:   const int32_t output_offset = params.output_offset;
+   42:   const int32_t output_activation_min = params.quantized_activation_min;
+   43:   const int32_t output_activation_max = params.quantized_activation_max;
+   44: 
+   45:   // Check dimensions of the tensors.
+   46:   TFLITE_DCHECK_EQ(input_shape.DimensionsCount(), 4);
+   47:   TFLITE_DCHECK_EQ(filter_shape.DimensionsCount(), 4);
+   48:   TFLITE_DCHECK_EQ(output_shape.DimensionsCount(), 4);
+   49: 
+   50:   TFLITE_DCHECK_LE(output_activation_min, output_activation_max);
+   51:   const int batches = MatchingDim(input_shape, 0, output_shape, 0);
+   52:   const int output_depth = MatchingDim(filter_shape, 3, output_shape, 3);
+   53:   const int input_height = input_shape.Dims(1);
+   54:   const int input_width = input_shape.Dims(2);
+   55:   const int input_depth = input_shape.Dims(3);
+   56:   const int filter_height = filter_shape.Dims(1);
+   57:   const int filter_width = filter_shape.Dims(2);
+   58:   const int output_height = output_shape.Dims(1);
+   59:   const int output_width = output_shape.Dims(2);
+   60:   TFLITE_DCHECK_EQ(output_depth, input_depth * depth_multiplier);
+   61:   TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+   62: 
+   63:   for (int batch = 0; batch < batches; ++batch) {
+   64:     for (int out_y = 0; out_y < output_height; ++out_y) {
+   65:       for (int out_x = 0; out_x < output_width; ++out_x) {
+   66:         for (int in_channel = 0; in_channel < input_depth; ++in_channel) {
+   67:           for (int m = 0; m < depth_multiplier; ++m) {
+   68:             const int output_channel = m + in_channel * depth_multiplier;
+   69:             const int in_x_origin = (out_x * stride_width) - pad_width;
+   70:             const int in_y_origin = (out_y * stride_height) - pad_height;
+   71:             int32_t acc = 0;
+   72:             for (int filter_y = 0; filter_y < filter_height; ++filter_y) {
+   73:               for (int filter_x = 0; filter_x < filter_width; ++filter_x) {
+   74:                 const int in_x = in_x_origin + dilation_width_factor * filter_x;
+   75:                 const int in_y =
+   76:                     in_y_origin + dilation_height_factor * filter_y;
+   77:                 // Zero padding by omitting the areas outside the image.
+   78:                 const bool is_point_inside_image =
+   79:                     (in_x >= 0) && (in_x < input_width) && (in_y >= 0) &&
+   80:                     (in_y < input_height);
+   81:                 if (is_point_inside_image) {
+   82:                   int32_t input_val = input_data[Offset(
+   83:                       input_shape, batch, in_y, in_x, in_channel)];
+   84:                   int32_t filter_val = filter_data[Offset(
+   85:                       filter_shape, 0, filter_y, filter_x, output_channel)];
+   86:                   // Accumulate with 32 bits accumulator.
+   87:                   // In the nudging process during model quantization, we force
+   88:                   // real value of 0.0 be represented by a quantized value. This
+   89:                   // guarantees that the input_offset is a int8_t, even though
+   90:                   // it is represented using int32_t. int32_t += int8_t *
+   91:                   // (int8_t - int8_t) so the highest value we can get from each
+   92:                   // accumulation is [-127, 127] * ([-128, 127] -
+   93:                   // [-128, 127]), which is [-32512, 32512]. log2(32512)
+   94:                   // = 14.98, which means we can accumulate at least 2^16
+   95:                   // multiplications without overflow. The accumulator is
+   96:                   // applied to a filter so the accumulation logic will hold as
+   97:                   // long as the filter size (filter_y * filter_x * in_channel)
+   98:                   // does not exceed 2^16, which is the case in all the models
+   99:                   // we have seen so far.
+  100:                   // TODO(b/174275578): Add a check to make sure the
+  101:                   // accumulator depth is smaller than 2^16.
+  102:                   acc += filter_val * (input_val + input_offset);
+  103:                 }
+  104:               }
+  105:             }
+  106:             if (bias_data) {
+  107:               acc += bias_data[output_channel];
+  108:             }
+  109:             acc = MultiplyByQuantizedMultiplier(
+  110:                 acc, output_multiplier[output_channel],
+  111:                 output_shift[output_channel]);
+  112:             acc += output_offset;
+  113:             acc = std::max(acc, output_activation_min);
+  114:             acc = std::min(acc, output_activation_max);
+  115:             output_data[Offset(output_shape, batch, out_y, out_x,
+  116:                                output_channel)] = static_cast<int8_t>(acc);
+  117:           }
+  118:         }
+  119:       }
+  120:     }
+  121:   }
+  122: }
+  123: 
+  124: inline void DepthwiseConvPerChannel(
+  125:     const DepthwiseParams& params, const int32_t* output_multiplier,
+  126:     const int32_t* output_shift, const RuntimeShape& input_shape,
+  127:     const int16_t* input_data, const RuntimeShape& filter_shape,
+  128:     const int8_t* filter_data, const RuntimeShape& bias_shape,
+  129:     const std::int64_t* bias_data, const RuntimeShape& output_shape,
+  130:     int16_t* output_data) {
+  131:   // Get parameters.
+  132:   const int stride_width = params.stride_width;
+  133:   const int stride_height = params.stride_height;
+  134:   const int dilation_width_factor = params.dilation_width_factor;
+  135:   const int dilation_height_factor = params.dilation_height_factor;
+  136:   const int pad_width = params.padding_values.width;
+  137:   const int pad_height = params.padding_values.height;
+  138:   const int depth_multiplier = params.depth_multiplier;
+  139:   const int32_t output_activation_min = params.quantized_activation_min;
+  140:   const int32_t output_activation_max = params.quantized_activation_max;
+  141: 
+  142:   // Check dimensions of the tensors.
+  143:   TFLITE_DCHECK_EQ(input_shape.DimensionsCount(), 4);
+  144:   TFLITE_DCHECK_EQ(filter_shape.DimensionsCount(), 4);
+  145:   TFLITE_DCHECK_EQ(output_shape.DimensionsCount(), 4);
+  146: 
+  147:   TFLITE_DCHECK_LE(output_activation_min, output_activation_max);
+  148:   const int batches = MatchingDim(input_shape, 0, output_shape, 0);
+  149:   const int output_depth = MatchingDim(filter_shape, 3, output_shape, 3);
+  150:   const int input_height = input_shape.Dims(1);
+  151:   const int input_width = input_shape.Dims(2);
+  152:   const int input_depth = input_shape.Dims(3);
+  153:   const int filter_height = filter_shape.Dims(1);
+  154:   const int filter_width = filter_shape.Dims(2);
+  155:   const int output_height = output_shape.Dims(1);
+  156:   const int output_width = output_shape.Dims(2);
+  157:   TFLITE_DCHECK_EQ(output_depth, input_depth * depth_multiplier);
+  158:   TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+  159: 
+  160:   for (int batch = 0; batch < batches; ++batch) {
+  161:     for (int out_y = 0; out_y < output_height; ++out_y) {
+  162:       for (int out_x = 0; out_x < output_width; ++out_x) {
+  163:         for (int in_channel = 0; in_channel < input_depth; ++in_channel) {
+  164:           for (int m = 0; m < depth_multiplier; ++m) {
+  165:             const int output_channel = m + in_channel * depth_multiplier;
+  166:             const int in_x_origin = (out_x * stride_width) - pad_width;
+  167:             const int in_y_origin = (out_y * stride_height) - pad_height;
+  168:             std::int64_t acc = 0;
+  169:             for (int filter_y = 0; filter_y < filter_height; ++filter_y) {
+  170:               for (int filter_x = 0; filter_x < filter_width; ++filter_x) {
+  171:                 const int in_x = in_x_origin + dilation_width_factor * filter_x;
+  172:                 const int in_y =
+  173:                     in_y_origin + dilation_height_factor * filter_y;
+  174:                 // Zero padding by omitting the areas outside the image.
+  175:                 const bool is_point_inside_image =
+  176:                     (in_x >= 0) && (in_x < input_width) && (in_y >= 0) &&
+  177:                     (in_y < input_height);
+  178:                 if (is_point_inside_image) {
+  179:                   int32_t input_val = input_data[Offset(
+  180:                       input_shape, batch, in_y, in_x, in_channel)];
+  181:                   int32_t filter_val = filter_data[Offset(
+  182:                       filter_shape, 0, filter_y, filter_x, output_channel)];
+  183:                   // Accumulate with 64 bits accumulator.
+  184:                   // We assume maximum of 2^16 accumulations as with the 8-bit
+  185:                   // case so actually the value in the accumulator should not
+  186:                   // exceed 40 bits
+  187:                   acc += static_cast<int64_t>(filter_val) *
+  188:                          static_cast<int64_t>(input_val);
+  189:                 }
+  190:               }
+  191:             }
+  192:             if (bias_data) {
+  193:               acc += bias_data[output_channel];
+  194:             }
+  195:             int32_t scaled_acc = MultiplyByQuantizedMultiplier(
+  196:                 acc, output_multiplier[output_channel],
+  197:                 output_shift[output_channel]);
+  198:             scaled_acc = std::max(scaled_acc, output_activation_min);
+  199:             scaled_acc = std::min(scaled_acc, output_activation_max);
+  200:             output_data[Offset(output_shape, batch, out_y, out_x,
+  201:                                output_channel)] =
+  202:                 static_cast<int16_t>(scaled_acc);
+  203:           }
+  204:         }
+  205:       }
+  206:     }
+  207:   }
+  208: }
+  209: 
+  210: inline void DepthwiseConvHybridPerChannel(
+  211:     const DepthwiseParams& params, float* scaling_factors_ptr,
+  212:     const RuntimeShape& input_shape, const int8_t* input_data,
+  213:     const RuntimeShape& filter_shape, const int8_t* filter_data,
+  214:     const RuntimeShape& bias_shape, const float* bias_data,
+  215:     const RuntimeShape& output_shape, float* output_data,
+  216:     const float* per_channel_scale, int32_t* input_offset) {
+  217:   const int stride_width = params.stride_width;
+  218:   const int stride_height = params.stride_height;
+  219:   const int dilation_width_factor = params.dilation_width_factor;
+  220:   const int dilation_height_factor = params.dilation_height_factor;
+  221:   const int pad_width = params.padding_values.width;
+  222:   const int pad_height = params.padding_values.height;
+  223:   const int depth_multiplier = params.depth_multiplier;
+  224:   const float output_activation_min = params.float_activation_min;
+  225:   const float output_activation_max = params.float_activation_max;
+  226:   // Check dimensions of the tensors.
+  227:   TFLITE_DCHECK_EQ(input_shape.DimensionsCount(), 4);
+  228:   TFLITE_DCHECK_EQ(filter_shape.DimensionsCount(), 4);
+  229:   TFLITE_DCHECK_EQ(output_shape.DimensionsCount(), 4);
+  230: 
+  231:   const int batches = MatchingDim(input_shape, 0, output_shape, 0);
+  232:   const int output_depth = MatchingDim(filter_shape, 3, output_shape, 3);
+  233:   const int input_height = input_shape.Dims(1);
+  234:   const int input_width = input_shape.Dims(2);
+  235:   const int input_depth = input_shape.Dims(3);
+  236:   const int filter_height = filter_shape.Dims(1);
+  237:   const int filter_width = filter_shape.Dims(2);
+  238:   const int output_height = output_shape.Dims(1);
+  239:   const int output_width = output_shape.Dims(2);
+  240:   const int bias_depth = bias_shape.FlatSize();
+  241:   TFLITE_DCHECK_EQ(output_depth, input_depth * depth_multiplier);
+  242:   TFLITE_DCHECK_EQ(bias_depth, output_depth);
+  243: 
+  244:   for (int batch = 0; batch < batches; ++batch) {
+  245:     for (int out_y = 0; out_y < output_height; ++out_y) {
+  246:       for (int out_x = 0; out_x < output_width; ++out_x) {
+  247:         for (int in_channel = 0; in_channel < input_depth; ++in_channel) {
+  248:           for (int m = 0; m < depth_multiplier; ++m) {
+  249:             const int output_channel = m + in_channel * depth_multiplier;
+  250:             const int in_x_origin = (out_x * stride_width) - pad_width;
+  251:             const int in_y_origin = (out_y * stride_height) - pad_height;
+  252:             int32_t acc = 0;
+  253:             for (int filter_y = 0; filter_y < filter_height; ++filter_y) {
+  254:               for (int filter_x = 0; filter_x < filter_width; ++filter_x) {
+  255:                 const int in_x = in_x_origin + dilation_width_factor * filter_x;
+  256:                 const int in_y =
+  257:                     in_y_origin + dilation_height_factor * filter_y;
+  258:                 // Zero padding by omitting the areas outside the image.
+  259:                 const bool is_point_inside_image =
+  260:                     (in_x >= 0) && (in_x < input_width) && (in_y >= 0) &&
+  261:                     (in_y < input_height);
+  262:                 if (is_point_inside_image) {
+  263:                   int32_t input_val = input_data[Offset(
+  264:                       input_shape, batch, in_y, in_x, in_channel)];
+  265:                   int32_t filter_val = filter_data[Offset(
+  266:                       filter_shape, 0, filter_y, filter_x, output_channel)];
+  267:                   acc += filter_val * (input_val - input_offset[batch]);
+  268:                 }
+  269:               }
+  270:             }
+  271:             float acc_float = static_cast<float>(acc);
+  272:             acc_float *=
+  273:                 per_channel_scale[output_channel] * scaling_factors_ptr[batch];
+  274:             if (bias_data && output_channel < bias_depth) {
+  275:               acc_float += bias_data[output_channel];
+  276:             }
+  277:             output_data[Offset(output_shape, batch, out_y, out_x,
+  278:                                output_channel)] =
+  279:                 ActivationFunctionWithMinMax(acc_float, output_activation_min,
+  280:                                              output_activation_max);
+  281:           }
+  282:         }
+  283:       }
+  284:     }
+  285:   }
+  286: }
+  287: 
+  288: }  // namespace reference_integer_ops
+  289: }  // namespace tflite
+  290: 
+  291: #endif  // TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_INTEGER_OPS_DEPTHWISE_CONV_H_
+
+ALL MULTIPLIER CALLS:
+  109: acc = MultiplyByQuantizedMultiplier(
+  195: int32_t scaled_acc = MultiplyByQuantizedMultiplier(
+
+========== 2. CONVOLUTION REFERENCE KERNEL ==========
+
+==========================================================================================
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/conv.h
+==========================================================================================
+Lines: 241
+SHA256: 370f80020b9aa44e61bb3a0a0d081c035432f99aaf1cb66c6c3d072700a4bec8
+Matching lines: 20
+    ...
+   14: ==============================================================================*/
+   15: #ifndef TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_INTEGER_OPS_CONV_H_
+   16: #define TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_INTEGER_OPS_CONV_H_
+   17: 
+   18: #include <algorithm>
+   19: 
+   20: #include "tensorflow/lite/kernels/internal/common.h"
+   21: 
+   22: namespace tflite {
+   23: namespace reference_integer_ops {
+   24: 
+   25: // Fixed-point per-channel-quantization convolution reference kernel.
+   26: inline void ConvPerChannel(
+   27:     const ConvParams& params, const int32_t* output_multiplier,
+   28:     const int32_t* output_shift, const RuntimeShape& input_shape,
+   29:     const int8_t* input_data, const RuntimeShape& filter_shape,
+   30:     const int8_t* filter_data, const RuntimeShape& bias_shape,
+   31:     const int32_t* bias_data, const RuntimeShape& output_shape,
+   32:     int8_t* output_data) {
+   33:   // Get parameters.
+   34:   const int32_t input_offset = params.input_offset;  // r = s(q - Z)
+   35:   const int stride_width = params.stride_width;
+   36:   const int stride_height = params.stride_height;
+   37:   const int dilation_width_factor = params.dilation_width_factor;
+   38:   const int dilation_height_factor = params.dilation_height_factor;
+   39:   const int pad_width = params.padding_values.width;
+   40:   const int pad_height = params.padding_values.height;
+    ...
+   65:   const int groups = input_depth / filter_input_depth;
+   66:   TFLITE_DCHECK_NE(groups, 0);
+   67:   TFLITE_DCHECK_EQ(input_depth % filter_input_depth, 0);
+   68:   const int filters_per_group = output_depth / groups;
+   69:   TFLITE_DCHECK_NE(filters_per_group, 0);
+   70:   const int output_height = output_shape.Dims(1);
+   71:   const int output_width = output_shape.Dims(2);
+   72:   for (int batch = 0; batch < batches; ++batch) {
+   73:     for (int out_y = 0; out_y < output_height; ++out_y) {
+   74:       const int in_y_origin = (out_y * stride_height) - pad_height;
+   75:       for (int out_x = 0; out_x < output_width; ++out_x) {
+   76:         const int in_x_origin = (out_x * stride_width) - pad_width;
+   77:         for (int out_channel = 0; out_channel < output_depth; ++out_channel) {
+   78:           auto group = out_channel / filters_per_group;
+   79:           int32_t acc = 0;
+   80:           for (int filter_y = 0; filter_y < filter_height; ++filter_y) {
+   81:             const int in_y = in_y_origin + dilation_height_factor * filter_y;
+   82:             for (int filter_x = 0; filter_x < filter_width; ++filter_x) {
+   83:               const int in_x = in_x_origin + dilation_width_factor * filter_x;
+   84: 
+   85:               // Zero padding by omitting the areas outside the image.
+   86:               const bool is_point_inside_image =
+   87:                   (in_x >= 0) && (in_x < input_width) && (in_y >= 0) &&
+   88:                   (in_y < input_height);
+   89: 
+   90:               if (!is_point_inside_image) {
+   91:                 continue;
+   92:               }
+   93: 
+   94:               for (int in_channel = 0; in_channel < filter_input_depth;
+   95:                    ++in_channel) {
+   96:                 int32_t input_val =
+   97:                     input_data[Offset(input_shape, batch, in_y, in_x,
+   98:                                       in_channel + group * filter_input_depth)];
+   99:                 int32_t filter_val = filter_data[Offset(
+  100:                     filter_shape, out_channel, filter_y, filter_x, in_channel)];
+  101:                 // Accumulate with 32 bits accumulator.
+  102:                 // In the nudging process during model quantization, we force
+  103:                 // real value of 0.0 be represented by a quantized value. This
+  104:                 // guarantees that the input_offset is a int8_t, even though
+  105:                 // it is represented using int32_t. int32_t += int8_t *
+  106:                 // (int8_t - int8_t) so the highest value we can get from each
+  107:                 // accumulation is [-127, 127] * ([-128, 127] -
+  108:                 // [-128, 127]), which is [-32512, 32512]. log2(32512)
+  109:                 // = 14.98, which means we can accumulate at least 2^16
+  110:                 // multiplications without overflow. The accumulator is
+  111:                 // applied to a filter so the accumulation logic will hold as
+  112:                 // long as the filter size (filter_y * filter_x * in_channel)
+  113:                 // does not exceed 2^16, which is the case in all the models
+  114:                 // we have seen so far.
+  115:                 // TODO(b/174275578): Add a check to make sure the
+  116:                 // accumulator depth is smaller than 2^16.
+  117:                 acc += filter_val * (input_val + input_offset);
+  118:               }
+  119:             }
+  120:           }
+  121: 
+  122:           if (bias_data) {
+  123:             acc += bias_data[out_channel];
+  124:           }
+  125:           acc = MultiplyByQuantizedMultiplier(
+  126:               acc, output_multiplier[out_channel], output_shift[out_channel]);
+  127:           acc += output_offset;
+  128:           acc = std::max(acc, output_activation_min);
+  129:           acc = std::min(acc, output_activation_max);
+  130:           output_data[Offset(output_shape, batch, out_y, out_x, out_channel)] =
+  131:               static_cast<int8_t>(acc);
+  132:         }
+  133:       }
+  134:     }
+  135:   }
+  136: }
+  137: 
+  138: 
+  139: // Fixed-point per-channel-quantization convolution reference kernel.
+  140: // 16-bit data and 8-bit filter
+  141: template <typename AccumScalar>
+  142: inline void ConvPerChannel(
+  143:     const ConvParams& params, const int32_t* output_multiplier,
+  144:     const int32_t* output_shift, const RuntimeShape& input_shape,
+  145:     const int16_t* input_data, const RuntimeShape& filter_shape,
+  146:     const int8_t* filter_data, const RuntimeShape& bias_shape,
+  147:     const AccumScalar* bias_data, const RuntimeShape& output_shape,
+  148:     int16_t* output_data) {
+  149:   // Get parameters.
+  150:   const int stride_width = params.stride_width;
+  151:   const int stride_height = params.stride_height;
+  152:   const int dilation_width_factor = params.dilation_width_factor;
+  153:   const int dilation_height_factor = params.dilation_height_factor;
+  154:   const int pad_width = params.padding_values.width;
+  155:   const int pad_height = params.padding_values.height;
+  156: 
+    ...
+  177:   const int filter_width = filter_shape.Dims(2);
+  178:   const int filter_input_depth = filter_shape.Dims(3);
+  179:   const int groups = input_depth / filter_input_depth;
+  180:   TFLITE_DCHECK_EQ(input_depth % filter_input_depth, 0);
+  181:   const int filters_per_group = output_depth / groups;
+  182:   const int output_height = output_shape.Dims(1);
+  183:   const int output_width = output_shape.Dims(2);
+  184:   for (int batch = 0; batch < batches; ++batch) {
+  185:     for (int out_y = 0; out_y < output_height; ++out_y) {
+  186:       const int in_y_origin = (out_y * stride_height) - pad_height;
+  187:       for (int out_x = 0; out_x < output_width; ++out_x) {
+  188:         const int in_x_origin = (out_x * stride_width) - pad_width;
+  189:         for (int out_channel = 0; out_channel < output_depth; ++out_channel) {
+  190:           auto group = out_channel / filters_per_group;
+  191:           AccumScalar acc = 0;
+  192:           for (int filter_y = 0; filter_y < filter_height; ++filter_y) {
+  193:             const int in_y = in_y_origin + dilation_height_factor * filter_y;
+  194:             for (int filter_x = 0; filter_x < filter_width; ++filter_x) {
+  195:               const int in_x = in_x_origin + dilation_width_factor * filter_x;
+  196: 
+  197:               // Zero padding by omitting the areas outside the image.
+  198:               const bool is_point_inside_image =
+  199:                   (in_x >= 0) && (in_x < input_width) && (in_y >= 0) &&
+  200:                   (in_y < input_height);
+  201: 
+  202:               if (!is_point_inside_image) {
+  203:                 continue;
+  204:               }
+  205: 
+  206:               for (int in_channel = 0; in_channel < filter_input_depth;
+  207:                    ++in_channel) {
+  208:                 int32_t input_val =
+  209:                     input_data[Offset(input_shape, batch, in_y, in_x,
+  210:                                       in_channel + group * filter_input_depth)];
+  211:                 int32_t filter_val = filter_data[Offset(
+  212:                     filter_shape, out_channel, filter_y, filter_x, in_channel)];
+  213:                 // Accumulate with 64 bits accumulator.
+  214:                 // int64_t += int8_t * int16_t so the highest value we can
+  215:                 // get from each accumulation is [-127, 127] * ([-32768,
+  216:                 // 32767] -
+  217:                 // [-32768, 32767]), which is [-8322945, 8322945].
+  218:                 // log2(8322945) = 22.99.
+  219:                 acc += filter_val * input_val;
+  220:               }
+  221:             }
+  222:           }
+  223:           if (bias_data) {
+  224:             acc += bias_data[out_channel];
+  225:           }
+  226:           int32_t scaled_acc = MultiplyByQuantizedMultiplier(
+  227:               acc, output_multiplier[out_channel], output_shift[out_channel]);
+  228:           scaled_acc = std::max(scaled_acc, output_activation_min);
+  229:           scaled_acc = std::min(scaled_acc, output_activation_max);
+  230:           output_data[Offset(output_shape, batch, out_y, out_x, out_channel)] =
+  231:               static_cast<int16_t>(scaled_acc);
+  232:         }
+  233:       }
+  234:     }
+  235:   }
+  236: }
+  237: 
+  238: }  // namespace reference_integer_ops
+  239: }  // namespace tflite
+  240: 
+  241: #endif  // TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_INTEGER_OPS_CONV_H_
+
+ALL MULTIPLIER CALLS:
+  125: acc = MultiplyByQuantizedMultiplier(
+  226: int32_t scaled_acc = MultiplyByQuantizedMultiplier(
+
+========== 3. MICRO DEPTHWISE KERNEL DISPATCH ==========
+
+==========================================================================================
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv.cc
+==========================================================================================
+Lines: 190
+SHA256: b809cf4816b1d9deed9b856c14e5080fbbfbd3935ca37721d2d1cc4d7597dc0d
+Matching lines: 6
+    ...
+   26: 
+   27: namespace tflite {
+   28: namespace {
+   29: 
+   30: void* DepthwiseConvInit(TfLiteContext* context, const char* buffer,
+   31:                         size_t length) {
+   32:   TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+   33:   return context->AllocatePersistentBuffer(context, sizeof(OpDataConv));
+   34: }
+   35: 
+   36: TfLiteStatus DepthwiseConvEval(TfLiteContext* context, TfLiteNode* node) {
+   37:   TFLITE_DCHECK(node->user_data != nullptr);
+   38:   TFLITE_DCHECK(node->builtin_data != nullptr);
+   39: 
+   40:   auto& params =
+   41:       *(reinterpret_cast<TfLiteDepthwiseConvParams*>(node->builtin_data));
+   42:   const OpDataConv& data = *(static_cast<const OpDataConv*>(node->user_data));
+   43: 
+   44:   TfLiteEvalTensor* output =
+   45:       tflite::micro::GetEvalOutput(context, node, kDepthwiseConvOutputTensor);
+   46:   const TfLiteEvalTensor* input =
+    ...
+   89:     }
+   90:     case kTfLiteInt8: {
+   91:       switch (filter->type) {
+   92:         case kTfLiteInt4: {
+   93:           int8_t* unpacked_filter_data = static_cast<int8_t*>(
+   94:               context->GetScratchBuffer(context, data.filter_buffer_index));
+   95:           tflite::tensor_utils::UnpackDenseInt4IntoInt8(
+   96:               tflite::micro::GetTensorData<int8_t>(filter),
+   97:               tflite::micro::GetTensorShape(filter).FlatSize(),
+   98:               unpacked_filter_data);
+   99:           reference_integer_ops::DepthwiseConvPerChannel(
+  100:               DepthwiseConvParamsQuantized(params, data),
+  101:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  102:               tflite::micro::GetTensorShape(input),
+  103:               tflite::micro::GetTensorData<int8_t>(input),
+  104:               tflite::micro::GetTensorShape(filter), unpacked_filter_data,
+  105:               tflite::micro::GetTensorShape(bias),
+  106:               tflite::micro::GetOptionalTensorData<int32_t>(bias),
+  107:               tflite::micro::GetTensorShape(output),
+  108:               tflite::micro::GetTensorData<int8_t>(output));
+  109:           break;
+  110:         }
+  111:         case kTfLiteInt8: {
+  112:           reference_integer_ops::DepthwiseConvPerChannel(
+  113:               DepthwiseConvParamsQuantized(params, data),
+  114:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  115:               tflite::micro::GetTensorShape(input),
+  116:               tflite::micro::GetTensorData<int8_t>(input),
+  117:               tflite::micro::GetTensorShape(filter),
+  118: #ifdef USE_TFLM_COMPRESSION
+  119:               tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+  120:                                                    filter_comp_td,
+  121:                                                    data.weights_scratch_index),
+  122:               tflite::micro::GetTensorShape(bias),
+    ...
+  135:           MicroPrintf("Filter type %s (%d) for input type %s not supported.",
+  136:                       TfLiteTypeGetName(filter->type), filter->type,
+  137:                       TfLiteTypeGetName(input->type));
+  138:           return kTfLiteError;
+  139:       }
+  140:       break;
+  141:     }
+  142:     case kTfLiteInt16: {
+  143:       switch (filter->type) {
+  144:         case kTfLiteInt8: {
+  145:           reference_integer_ops::DepthwiseConvPerChannel(
+  146:               DepthwiseConvParamsQuantized(params, data),
+  147:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  148:               tflite::micro::GetTensorShape(input),
+  149:               tflite::micro::GetTensorData<int16_t>(input),
+  150:               tflite::micro::GetTensorShape(filter),
+  151: #ifdef USE_TFLM_COMPRESSION
+  152:               tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+  153:                                                    filter_comp_td,
+  154:                                                    data.weights_scratch_index),
+  155:               tflite::micro::GetTensorShape(bias),
+    ...
+  175:     default:
+  176:       MicroPrintf("Input type %s (%d) not supported.",
+  177:                   TfLiteTypeGetName(input->type), input->type);
+  178:       return kTfLiteError;
+  179:   }
+  180:   return kTfLiteOk;
+  181: }
+  182: 
+  183: }  // namespace
+  184: 
+  185: TFLMRegistration Register_DEPTHWISE_CONV_2D() {
+  186:   return tflite::micro::RegisterOp(DepthwiseConvInit, DepthwiseConvPrepare,
+  187:                                    DepthwiseConvEval);
+  188: }
+  189: 
+  190: }  // namespace tflite
+
+ALL MULTIPLIER CALLS:
+
+========== 4. MICRO DEPTHWISE HEADER ==========
+
+==========================================================================================
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv.h
+==========================================================================================
+Lines: 90
+SHA256: 6be441ffa9ce1377a3c461dcddbd179c3221ad399468801339da2e1de1a6c8c8
+Matching lines: 23
+    ...
+   20: 
+   21: #include "tensorflow/lite/c/builtin_op_data.h"
+   22: #include "tensorflow/lite/c/common.h"
+   23: #include "tensorflow/lite/kernels/internal/types.h"
+   24: #include "tensorflow/lite/micro/kernels/conv.h"
+   25: 
+   26: namespace tflite {
+   27: 
+   28: extern const int kDepthwiseConvInputTensor;
+   29: extern const int kDepthwiseConvWeightsTensor;
+   30: extern const int kDepthwiseConvBiasTensor;
+   31: extern const int kDepthwiseConvOutputTensor;
+   32: extern const int kDepthwiseConvQuantizedDimension;
+   33: 
+   34: // Returns a DepthwiseParams struct with all the parameters needed for a
+   35: // float computation.
+   36: DepthwiseParams DepthwiseConvParamsFloat(
+   37:     const TfLiteDepthwiseConvParams& params, const OpDataConv& data);
+   38: 
+   39: // Returns a DepthwiseParams struct with all the parameters needed for a
+   40: // quantized computation.
+   41: DepthwiseParams DepthwiseConvParamsQuantized(
+   42:     const TfLiteDepthwiseConvParams& params, const OpDataConv& data);
+   43: 
+   44: TfLiteStatus CalculateOpDataDepthwiseConv(
+   45:     TfLiteContext* context, TfLiteNode* node,
+   46:     const TfLiteDepthwiseConvParams& params, int width, int height,
+   47:     int filter_width, int filter_height, int out_width, int out_height,
+   48:     const TfLiteType data_type, OpDataConv* data);
+   49: 
+   50: TfLiteStatus DepthwiseConvPrepare(TfLiteContext* context, TfLiteNode* node);
+   51: 
+   52: // This is the most generic TFLMRegistration. The actual supported types
+   53: // may still be target dependent. The only requirement is that every
+   54: // implementation (reference or optimized) must define this function.
+   55: TFLMRegistration Register_DEPTHWISE_CONV_2D();
+   56: 
+   57: #if defined(CMSIS_NN)
+   58: // Returns a TFLMRegistration struct for kernel variant that only supports
+   59: // int8 activations and int8 weights and uses the latency optimized
+   60: // implementations.
+   61: TFLMRegistration Register_DEPTHWISE_CONV_2D_INT8();
+   62: 
+   63: // Returns a TFLMRegistration struct for kernel variant that only supports
+   64: // int16 activations and int8 weights and uses the latency optimized
+   65: // implementations.
+   66: TFLMRegistration Register_DEPTHWISE_CONV_2D_INT16();
+   67: 
+   68: // Returns a TFLMRegistration struct for kernel variant that only supports
+   69: // int8 activations and int4 weights and uses the latency optimized
+   70: // implementations.
+   71: TFLMRegistration Register_DEPTHWISE_CONV_2D_INT4();
+   72: 
+   73: #else
+   74: inline TFLMRegistration Register_DEPTHWISE_CONV_2D_INT8() {
+   75:   return Register_DEPTHWISE_CONV_2D();
+   76: }
+   77: 
+   78: inline TFLMRegistration Register_DEPTHWISE_CONV_2D_INT16() {
+   79:   return Register_DEPTHWISE_CONV_2D();
+   80: }
+   81: 
+   82: inline TFLMRegistration Register_DEPTHWISE_CONV_2D_INT4() {
+   83:   return Register_DEPTHWISE_CONV_2D();
+   84: }
+   85: 
+   86: #endif
+   87: 
+   88: }  // namespace tflite
+   89: 
+   90: #endif  // TENSORFLOW_LITE_MICRO_KERNELS_DEPTHWISE_CONV_H_
+
+ALL MULTIPLIER CALLS:
+
+========== 5. COMMON REQUANTIZATION HELPER INSERTION POINT ==========
+
+==========================================================================================
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/common.h
+==========================================================================================
+Lines: 1313
+SHA256: d6c5a9492bdc6c50d5f0997c411ad99e82b8e03898c6ebbe3daa138ef0106701
+Matching lines: 8
+    ...
+  253:     for (int i = 0; i < bias_size; i++) {
+  254:       array_data[array_offset + i] = ActivationFunctionWithMinMax(
+  255:           array_data[array_offset + i] + bias_data[i], clamp_min, clamp_max);
+  256:     }
+  257:   }
+  258: #endif
+  259: }
+  260: 
+  261: TFLITE_NOINLINE int32_t MultiplyByQuantizedMultiplier(
+  262:     int32_t x, int32_t quantized_multiplier, int shift);
+  263: 
+  264: TFLITE_NOINLINE int32_t MultiplyByQuantizedMultiplier(
+  265:     int64_t x, int32_t quantized_multiplier, int shift);
+  266: 
+  267: // Single-rounding MultiplyByQuantizedMultiplier
+  268: #if TFLITE_SINGLE_ROUNDING
+  269: inline int32_t MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  270:     int32_t x, int32_t quantized_multiplier, int shift) {
+  271:   TFLITE_DCHECK_LE(shift, 0);
+  272:   return MultiplyByQuantizedMultiplier(x, quantized_multiplier, shift);
+  273: }
+  274: 
+  275: inline int32_t MultiplyByQuantizedMultiplierGreaterThanOne(
+  276:     int32_t x, int32_t quantized_multiplier, int shift) {
+  277:   TFLITE_DCHECK_GE(shift, 0);
+  278:   return MultiplyByQuantizedMultiplier(x, quantized_multiplier, shift);
+  279: }
+  280: 
+  281: #ifdef USE_NEON
+  282: inline int32x4x4_t MultiplyByQuantizedMultiplier4Rows(
+  283:     int32x4x4_t input_val, int32_t quantized_multiplier, int shift) {
+  284:   TFLITE_DCHECK(quantized_multiplier >= 0);
+  285: 
+  286:   const int right_shift = std::min(-1, shift);
+    ...
+  305: 
+  306:   result.val[3] = vrshlq_s32(
+  307:       vqdmulhq_s32(vshlq_s32(input_val.val[3], left_shift_dup), multiplier_dup),
+  308:       right_shift_dup);
+  309: 
+  310:   return result;
+  311: }
+  312: #endif  // USE_NEON
+  313: // Double-rounding MultiplyByQuantizedMultiplier
+  314: #else
+  315: inline int32_t MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  316:     int32_t x, int32_t quantized_multiplier, int left_shift) {
+  317:   using gemmlowp::RoundingDivideByPOT;
+  318:   using gemmlowp::SaturatingRoundingDoublingHighMul;
+  319:   return RoundingDivideByPOT(
+  320:       SaturatingRoundingDoublingHighMul(x, quantized_multiplier), -left_shift);
+  321: }
+  322: 
+  323: inline int32_t MultiplyByQuantizedMultiplierGreaterThanOne(
+
+ALL MULTIPLIER CALLS:
+  261: TFLITE_NOINLINE int32_t MultiplyByQuantizedMultiplier(
+  264: TFLITE_NOINLINE int32_t MultiplyByQuantizedMultiplier(
+  272: return MultiplyByQuantizedMultiplier(x, quantized_multiplier, shift);
+  278: return MultiplyByQuantizedMultiplier(x, quantized_multiplier, shift);
+
+========== 6. PREVIOUS ATTEMPT SOURCE BACKUP ==========
+Previous backup directory no longer exists.
+
+========== 7. CURRENT SDK SOURCE HASHES ==========
+common.h exists= True sha256= d6c5a9492bdc6c50d5f0997c411ad99e82b8e03898c6ebbe3daa138ef0106701
+conv.h exists= True sha256= 370f80020b9aa44e61bb3a0a0d081c035432f99aaf1cb66c6c3d072700a4bec8
+depthwise_conv.h exists= True sha256= 98d0e11ff47bb32e3485f3f891be77cf733f6a47d52b6fc236d437fc581a069c
+
+========== INSPECTION COMPLETED ==========
+
+============================================================
+INSPECTION RETURN CODE: 0
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_depthwise_requant_callsite_20261205_235109.log
+END: 2026-12-05 23:51:09 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
