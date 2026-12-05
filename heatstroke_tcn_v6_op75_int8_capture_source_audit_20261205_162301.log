@@ -1,0 +1,615 @@
+============================================================
+OP75 INT8 MIRROR_PAD CAPTURE SOURCE AUDIT
+============================================================
+Sat Dec  5 04:23:01 PM HKT 2026
+GRAPH=/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+
+========== 1. GRAPH SOURCE INTEGRITY ==========
+2b571f66279eccbba8152e4e1a3b771cbaf58703e149aaf1728ccdecd82abf5e  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+GRAPH_BASELINE=PASS
+
+========== 2. COMPLETE InvokeSubgraph FUNCTION ==========
+FUNCTION_START_LINE=201
+----- BEGIN InvokeSubgraph -----
+  201: TfLiteStatus MicroInterpreterGraph::InvokeSubgraph(int subgraph_idx) {
+  202:   /*
+  203:    * TCN V6 operator profiling.
+  204:    *
+  205:    * CPU cycles:
+  206:    *   Time inside ordinary TFLM registered kernels.
+  207:    *
+  208:    * Ethos-U call cycles:
+  209:    *   Time inside the synchronous Ethos-U custom kernel, including
+  210:    *   driver overhead, waiting and the existing profile printk.
+  211:    *
+  212:    * These are Cortex-M55 cycle-counter measurements. Ethos-U call
+  213:    * cycles are NOT the accelerator's internal active-cycle counter.
+  214:    */
+  215:   struct TcnV6ProfileTopEntry {
+  216:     uint32_t operator_index;
+  217:     uint32_t cycles;
+  218:     const char* name;
+  219:     bool is_ethosu;
+  220:   };
+  221: 
+  222:   static uint64_t tcn_v6_cpu_kernel_cycles = 0;
+  223:   static uint64_t tcn_v6_ethosu_call_cycles = 0;
+  224:   static uint32_t tcn_v6_cpu_kernel_count = 0;
+  225:   static uint32_t tcn_v6_ethosu_call_count = 0;
+  226:   static TcnV6ProfileTopEntry tcn_v6_top[8] = {};
+  227: 
+  228:   if (subgraph_idx == 0) {
+  229:     tcn_v6_cpu_kernel_cycles = 0;
+  230:     tcn_v6_ethosu_call_cycles = 0;
+  231:     tcn_v6_cpu_kernel_count = 0;
+  232:     tcn_v6_ethosu_call_count = 0;
+  233: 
+  234:     for (auto& entry : tcn_v6_top) {
+  235:       entry.operator_index = 0;
+  236:       entry.cycles = 0;
+  237:       entry.name = nullptr;
+  238:       entry.is_ethosu = false;
+  239:     }
+  240:   }
+  241: 
+  242:   const int64_t tcn_v6_graph_start_ms = k_uptime_get();
+  243:   TfLiteStatus tcn_v6_last_invoke_status = kTfLiteOk;
+  244: 
+  245:   int previous_subgraph_idx = current_subgraph_index_;
+  246:   uint32_t previous_operator_idx = current_operator_index_;
+  247:   current_subgraph_index_ = subgraph_idx;
+  248: 
+  249:   if (static_cast<size_t>(subgraph_idx) >= subgraphs_->size()) {
+  250:     MicroPrintf("Accessing subgraph %d but only %d subgraphs found",
+  251:                 subgraph_idx, subgraphs_->size());
+  252:     return kTfLiteError;
+  253:   }
+  254:   uint32_t operators_size = NumSubgraphOperators(model_, subgraph_idx);
+  255:   for (current_operator_index_ = 0; current_operator_index_ < operators_size;
+  256:        ++current_operator_index_) {
+  257:     TfLiteNode* node = &(subgraph_allocations_[subgraph_idx]
+  258:                              .node_and_registrations[current_operator_index_]
+  259:                              .node);
+  260:     const TFLMRegistration* registration =
+  261:         subgraph_allocations_[subgraph_idx]
+  262:             .node_and_registrations[current_operator_index_]
+  263:             .registration;
+  264: 
+  265: // This ifdef is needed (even though ScopedMicroProfiler itself is a no-op with
+  266: // -DTF_LITE_STRIP_ERROR_STRINGS) because the function OpNameFromRegistration is
+  267: // only defined for builds with the error strings.
+  268: #if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+  269:     ScopedMicroProfiler scoped_profiler(
+  270:         OpNameFromRegistration(registration),
+  271:         reinterpret_cast<MicroProfilerInterface*>(context_->profiler));
+  272: #endif
+  273: 
+  274:     TFLITE_DCHECK(registration->invoke);
+  275:     const uint32_t tcn_v6_op_start_cycles = k_cycle_get_32();
+  276:     TfLiteStatus invoke_status = registration->invoke(context_, node);
+  277:     const uint32_t tcn_v6_op_cycles = k_cycle_get_32() - tcn_v6_op_start_cycles;
+  278:     const char* tcn_v6_op_name = OpNameFromRegistration(registration);
+  279:     const bool tcn_v6_is_ethosu = (registration->builtin_code == BuiltinOperator_CUSTOM && registration->custom_name != nullptr && std::strcmp(registration->custom_name, "ethos-u") == 0);
+  280:     tcn_v6_last_invoke_status = invoke_status;
+  281:     if (tcn_v6_is_ethosu) {
+  282:       tcn_v6_ethosu_call_cycles += tcn_v6_op_cycles;
+  283:       ++tcn_v6_ethosu_call_count;
+  284:     } else {
+  285:       tcn_v6_cpu_kernel_cycles += tcn_v6_op_cycles;
+  286:       ++tcn_v6_cpu_kernel_count;
+  287:     }
+  288:     int tcn_v6_min_slot = 0;
+  289:     for (int j = 1; j < 8; ++j) {
+  290:       if (tcn_v6_top[j].cycles < tcn_v6_top[tcn_v6_min_slot].cycles) {
+  291:         tcn_v6_min_slot = j;
+  292:       }
+  293:     }
+  294:     if (tcn_v6_op_cycles > tcn_v6_top[tcn_v6_min_slot].cycles) {
+  295:       tcn_v6_top[tcn_v6_min_slot] = {current_operator_index_, tcn_v6_op_cycles, tcn_v6_op_name, tcn_v6_is_ethosu};
+  296:     }
+  297: #ifdef USE_TFLM_COMPRESSION
+  298:     GetMicroContext(context_)->ResetDecompressionMemoryAllocations();
+  299: #endif  // USE_TFLM_COMPRESSION
+  300: 
+  301:     // All TfLiteTensor structs used in the kernel are allocated from temp
+  302:     // memory in the allocator. This creates a chain of allocations in the
+  303:     // temp section. The call below resets the chain of allocations to
+  304:     // prepare for the next call.
+  305:     allocator_->ResetTempAllocations();
+  306: 
+  307:     if (invoke_status == kTfLiteError) {
+  308:       MicroPrintf("Node %s (number %d) failed to invoke with status %d",
+  309:                   OpNameFromRegistration(registration), current_operator_index_,
+  310:                   invoke_status);
+  311:       return kTfLiteError;
+  312:     } else if (invoke_status != kTfLiteOk) {
+  313:       return invoke_status;
+  314:     }
+  315:   }
+  316: 
+  317:   if (subgraph_idx == 0) {
+  318:     const int64_t tcn_v6_graph_elapsed_ms =
+  319:         k_uptime_get() - tcn_v6_graph_start_ms;
+  320: 
+  321:     const uint64_t tcn_v6_operator_total_cycles =
+  322:         tcn_v6_cpu_kernel_cycles + tcn_v6_ethosu_call_cycles;
+  323: 
+  324:     const uint32_t tcn_v6_cpu_pct_x100 =
+  325:         tcn_v6_operator_total_cycles == 0
+  326:             ? 0
+  327:             : static_cast<uint32_t>(
+  328:                   (tcn_v6_cpu_kernel_cycles * 10000ULL) /
+  329:                   tcn_v6_operator_total_cycles);
+  330: 
+  331:     const uint32_t tcn_v6_ethosu_pct_x100 =
+  332:         tcn_v6_operator_total_cycles == 0
+  333:             ? 0
+  334:             : static_cast<uint32_t>(
+  335:                   (tcn_v6_ethosu_call_cycles * 10000ULL) /
+  336:                   tcn_v6_operator_total_cycles);
+  337: 
+  338:     printk("TCN_V6_OPERATOR_PROFILE_SUMMARY: "
+  339:            "cpu_kernel_ops=%u ethosu_custom_ops=%u "
+  340:            "cpu_cycles_hi=%u cpu_cycles_lo=%u "
+  341:            "ethosu_call_cycles_hi=%u ethosu_call_cycles_lo=%u "
+  342:            "operator_cycles_hi=%u operator_cycles_lo=%u "
+  343:            "cpu_pct_x100=%u ethosu_call_pct_x100=%u "
+  344:            "graph_elapsed_ms=%lld status=%d\n",
+  345:            tcn_v6_cpu_kernel_count, tcn_v6_ethosu_call_count,
+  346:            static_cast<uint32_t>(tcn_v6_cpu_kernel_cycles >> 32),
+  347:            static_cast<uint32_t>(tcn_v6_cpu_kernel_cycles),
+  348:            static_cast<uint32_t>(tcn_v6_ethosu_call_cycles >> 32),
+  349:            static_cast<uint32_t>(tcn_v6_ethosu_call_cycles),
+  350:            static_cast<uint32_t>(tcn_v6_operator_total_cycles >> 32),
+  351:            static_cast<uint32_t>(tcn_v6_operator_total_cycles),
+  352:            tcn_v6_cpu_pct_x100, tcn_v6_ethosu_pct_x100,
+  353:            static_cast<long long>(tcn_v6_graph_elapsed_ms),
+  354:            tcn_v6_last_invoke_status);
+  355: 
+  356:     bool tcn_v6_printed[8] = {};
+  357: 
+  358:     for (int rank = 0; rank < 8; ++rank) {
+  359:       int best = -1;
+  360: 
+  361:       for (int j = 0; j < 8; ++j) {
+  362:         if (!tcn_v6_printed[j] &&
+  363:             tcn_v6_top[j].name != nullptr &&
+  364:             (best < 0 ||
+  365:              tcn_v6_top[j].cycles > tcn_v6_top[best].cycles)) {
+  366:           best = j;
+  367:         }
+  368:       }
+  369: 
+  370:       if (best < 0) {
+  371:         break;
+  372:       }
+  373: 
+  374:       tcn_v6_printed[best] = true;
+  375: 
+  376:       printk("TCN_V6_OPERATOR_PROFILE_TOP: rank=%u "
+  377:              "op_index=%u class=%s cycles=%u name=%s\n",
+  378:              static_cast<uint32_t>(rank + 1),
+  379:              tcn_v6_top[best].operator_index,
+  380:              tcn_v6_top[best].is_ethosu ? "ETHOSU_CALL" : "MCU_KERNEL",
+  381:              tcn_v6_top[best].cycles,
+  382:              tcn_v6_top[best].name);
+  383:     }
+  384:   }
+  385: 
+  386:   current_subgraph_index_ = previous_subgraph_idx;
+  387:   current_operator_index_ = previous_operator_idx;
+  388:   return kTfLiteOk;
+  389: }
+----- END InvokeSubgraph -----
+
+========== 3. MIRROR_PAD SOURCE FILES ==========
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad_test.cc
+
+----- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc -----
+19-#include "tensorflow/lite/micro/kernels/kernel_util.h"
+20-
+21-namespace tflite {
+22-namespace {
+23-
+24:struct OpDataMirrorPad {
+25-  int input_dims;
+26-  int output_size;
+27-  int offset;
+28-  int output_dims_num_elements_buffer_index;
+29-  int input_dims_num_elements_buffer_index;
+--
+35-                       int64_t* right_pad) {
+36-  *left_pad = static_cast<int64_t>(*(data + offset * 2));
+37-  *right_pad = static_cast<int64_t>(*(data + offset * 2 + 1));
+38-}
+39-
+40:// Given dimension index and the left/right padding.
+41-// Returns the corresponding dimension in the input array.
+42-inline int GetInputDimension(int padded_dimension, int left_pad, int right_pad,
+43-                             int input_dim_size, int offset) {
+44-  if (padded_dimension < left_pad) {
+45-    const int original_ind = left_pad + offset - 1;
+--
+55-}
+56-
+57-// Given and index in output array, returns the index of the value
+58-// in input array.
+59-int GetFlatIndex(int index, int num_dims,
+60:                 const TfLiteEvalTensor* padding_matrix,
+61-                 const TfLiteIntArray* input_dims,
+62-                 int* output_dims_num_elements, int* input_dims_num_elements,
+63-                 const int offset) {
+64-  int flat_index = 0;
+65-  int64_t left_pad = 0, right_pad = 0, dimension_index, index_in_input;
+66-
+67-  for (int i = 0; i < num_dims; ++i) {
+68:    switch (padding_matrix->type) {
+69-      case kTfLiteInt32:
+70:        GetPadding(padding_matrix->data.i32, i, &left_pad, &right_pad);
+71-        break;
+72-      case kTfLiteInt64:
+73:        GetPadding(padding_matrix->data.i64, i, &left_pad, &right_pad);
+74-        break;
+75-      default:
+76-        break;
+77-    }
+78-    dimension_index = index / output_dims_num_elements[i];
+--
+86-
+87-  return flat_index;
+88-}
+89-
+90-template <typename T>
+91:void MirrorPad(const TfLiteEvalTensor* padding_matrix,
+92-               const TfLiteIntArray* input_dims, int* output_dims_num_elements,
+93-               int* input_dims_num_elements, const T* input_data,
+94-               T* output_data, const int offset, const int num_dims,
+95-               const int output_size) {
+96-  for (int i = 0; i < output_size; ++i) {
+97-    output_data[i] = input_data[GetFlatIndex(
+98:        i, num_dims, padding_matrix, input_dims, output_dims_num_elements,
+99-        input_dims_num_elements, offset)];
+100-  }
+101-}
+102-
+103:TfLiteStatus MirrorPadEval(TfLiteContext* context, TfLiteNode* node) {
+104-  TFLITE_DCHECK(node->user_data != nullptr);
+105-  TfLiteStatus status = kTfLiteOk;
+106:  const OpDataMirrorPad* data =
+107:      static_cast<const OpDataMirrorPad*>(node->user_data);
+108-
+109:  const TfLiteEvalTensor* input_tensor =
+110:      tflite::micro::GetEvalInput(context, node, 0);
+111:  const TfLiteEvalTensor* padding_matrix =
+112:      tflite::micro::GetEvalInput(context, node, 1);
+113-
+114:  TfLiteEvalTensor* output_tensor =
+115:      tflite::micro::GetEvalOutput(context, node, 0);
+116-  const int input_dims = data->input_dims;
+117-  const int output_size = data->output_size;
+118-
+119-  int* input_dims_num_elements = (int*)context->GetScratchBuffer(
+120-      context, data->input_dims_num_elements_buffer_index);
+--
+134-        input_dims_num_elements[i + 1] * input_tensor->dims->data[i + 1];
+135-  }
+136-
+137-  switch (output_tensor->type) {
+138-    case kTfLiteFloat32: {
+139:      MirrorPad(padding_matrix, input_tensor->dims, output_dims_num_elements,
+140-                input_dims_num_elements,
+141-                tflite::micro::GetTensorData<float>(input_tensor),
+142-                tflite::micro::GetTensorData<float>(output_tensor),
+143-                data->offset, input_dims, output_size);
+144-      break;
+145-    }
+146-    case kTfLiteInt8: {
+147:      MirrorPad(padding_matrix, input_tensor->dims, output_dims_num_elements,
+148-                input_dims_num_elements,
+149-                tflite::micro::GetTensorData<int8_t>(input_tensor),
+150-                tflite::micro::GetTensorData<int8_t>(output_tensor),
+151-                data->offset, input_dims, output_size);
+152-      break;
+--
+154-    default:
+155-      status = kTfLiteError;
+156-      break;
+157-  }
+158-
+159:#undef TF_LITE_MIRROR_PAD
+160-
+161-  return status;
+162-}
+163-
+164:void* MirrorPadInit(TfLiteContext* context, const char* buffer, size_t length) {
+165-  TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+166:  return context->AllocatePersistentBuffer(context, sizeof(OpDataMirrorPad));
+167-}
+168-
+169:TfLiteStatus MirrorPadPrepare(TfLiteContext* context, TfLiteNode* node) {
+170-  MicroContext* micro_context = GetMicroContext(context);
+171-
+172-  TFLITE_DCHECK(node->user_data != nullptr);
+173:  OpDataMirrorPad* data = static_cast<OpDataMirrorPad*>(node->user_data);
+174-
+175-  TfLiteTensor* input_tensor = micro_context->AllocateTempInputTensor(node, 0);
+176:  TfLiteTensor* padding_matrix =
+177-      micro_context->AllocateTempInputTensor(node, 1);
+178-  TfLiteTensor* output_tensor =
+179-      micro_context->AllocateTempOutputTensor(node, 0);
+180-
+181:  TF_LITE_ENSURE_EQ(context, NumDimensions(padding_matrix), 2);
+182:  TF_LITE_ENSURE_EQ(context, SizeOfDimension(padding_matrix, 0),
+183-                    NumDimensions(input_tensor));
+184-  auto* params =
+185:      reinterpret_cast<TfLiteMirrorPaddingParams*>(node->builtin_data);
+186-  if (params == nullptr) {
+187-    return kTfLiteError;
+188-  }
+189-
+190-  data->offset =
+191:      params->mode != TfLiteMirrorPaddingMode::kTfLiteMirrorPaddingReflect ? 0
+192-                                                                           : 1;
+193-  data->input_dims = NumDimensions(input_tensor);
+194-  data->output_size = NumElements(output_tensor);
+195-
+196-  TF_LITE_ENSURE_STATUS(context->RequestScratchBufferInArena(
+--
+199-  TF_LITE_ENSURE_STATUS(context->RequestScratchBufferInArena(
+200-      context, data->input_dims * sizeof(int),
+201-      &data->input_dims_num_elements_buffer_index));
+202-
+203-  micro_context->DeallocateTempTfLiteTensor(input_tensor);
+204:  micro_context->DeallocateTempTfLiteTensor(padding_matrix);
+205-  micro_context->DeallocateTempTfLiteTensor(output_tensor);
+206-  return kTfLiteOk;
+207-}
+208-
+209-}  // namespace
+210-
+211:TFLMRegistration Register_MIRROR_PAD() {
+212:  return tflite::micro::RegisterOp(MirrorPadInit, MirrorPadPrepare,
+213:                                   MirrorPadEval);
+214-}
+215-
+216-}  // namespace tflite
+
+----- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad_test.cc -----
+22-namespace tflite {
+23-namespace testing {
+24-namespace {
+25-
+26-template <typename T>
+27:void ValidateMirrorPadGoldens(TfLiteTensor* tensors, int tensors_size,
+28-                              const T* golden, T* output, int output_size,
+29:                              TfLiteMirrorPaddingMode mode) {
+30:  TfLiteMirrorPaddingParams builtin_data;
+31-  builtin_data.mode = mode;
+32-
+33-  int inputs_array_data[] = {2, 0, 1};
+34-  TfLiteIntArray* inputs_array = IntArrayFromInts(inputs_array_data);
+35-  int outputs_array_data[] = {1, 2};
+36-  TfLiteIntArray* outputs_array = IntArrayFromInts(outputs_array_data);
+37-
+38:  const TFLMRegistration registration = Register_MIRROR_PAD();
+39-  micro::KernelRunner runner(registration, tensors, tensors_size, inputs_array,
+40-                             outputs_array, &builtin_data);
+41-
+42:  TF_LITE_MICRO_EXPECT_EQ(kTfLiteOk, runner.InitAndPrepare());
+43-  TF_LITE_MICRO_EXPECT_EQ(kTfLiteOk, runner.Invoke());
+44-
+45-  for (int i = 0; i < output_size; ++i) {
+46-    TF_LITE_MICRO_EXPECT_EQ(golden[i], output[i]);
+47-  }
+48-}
+49-
+50-template <typename T>
+51:void TestMirrorPad(int* input_shape, const T* input_data, int* pad_shape,
+52-                   const int32_t* pad_data, int* output_shape,
+53:                   const T* golden_data, TfLiteMirrorPaddingMode mode,
+54-                   T* output_data) {
+55-  TfLiteIntArray* input_dims = tflite::testing::IntArrayFromInts(input_shape);
+56-  TfLiteIntArray* pad_dims = tflite::testing::IntArrayFromInts(pad_shape);
+57-  TfLiteIntArray* output_dims = tflite::testing::IntArrayFromInts(output_shape);
+58-
+--
+63-      tflite::testing::CreateTensor(input_data, input_dims),
+64-      tflite::testing::CreateTensor(pad_data, pad_dims),
+65-      tflite::testing::CreateTensor(output_data, output_dims),
+66-  };
+67-
+68:  ValidateMirrorPadGoldens(tensors, tensors_size, golden_data, output_data,
+69-                           tflite::ElementCount(*output_dims), mode);
+70-}
+71-
+72-}  // namespace
+73-}  // namespace testing
+--
+83-  const int8_t input_data[] = {1, 2, 3, 4, 5, 6};
+84-  const int32_t pad_data[] = {0, 0, 0, 0};
+85-  int8_t output_data[6];
+86-  const int8_t golden_data[] = {1, 2, 3, 4, 5, 6};
+87-
+88:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+89-                                 output_shape, golden_data,
+90:                                 kTfLiteMirrorPaddingReflect, output_data);
+91-}
+92-
+93-TF_LITE_MICRO_TEST(PadOneSide_right_Reflect) {
+94-  int input_shape[] = {2, 2, 3};
+95-  int pad_shape[] = {2, 2, 2};
+--
+98-  const int8_t input_data[] = {1, 2, 3, 4, 5, 6};
+99-  const int32_t pad_data[] = {0, 1, 0, 1};
+100-  int8_t output_data[12];
+101-  const int8_t golden_data[] = {1, 2, 3, 2, 4, 5, 6, 5, 1, 2, 3, 2};
+102-
+103:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+104-                                 output_shape, golden_data,
+105:                                 kTfLiteMirrorPaddingReflect, output_data);
+106-}
+107-
+108-TF_LITE_MICRO_TEST(PadOneSide_left_Reflect) {
+109-  int input_shape[] = {2, 2, 3};
+110-  int pad_shape[] = {2, 2, 2};
+--
+113-  const int8_t input_data[] = {1, 2, 3, 4, 5, 6};
+114-  const int32_t pad_data[] = {1, 0, 1, 0};
+115-  int8_t output_data[12];
+116-  const int8_t golden_data[] = {5, 4, 5, 6, 2, 1, 2, 3, 5, 4, 5, 6};
+117-
+118:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+119-                                 output_shape, golden_data,
+120:                                 kTfLiteMirrorPaddingReflect, output_data);
+121-}
+122-
+123-TF_LITE_MICRO_TEST(PadOneSide_right_Symmetric) {
+124-  int input_shape[] = {2, 2, 3};
+125-  int pad_shape[] = {2, 2, 2};
+--
+128-  const int8_t input_data[] = {1, 2, 3, 4, 5, 6};
+129-  const int32_t pad_data[] = {0, 1, 0, 1};
+130-  int8_t output_data[12];
+131-  const int8_t golden_data[] = {1, 2, 3, 3, 4, 5, 6, 6, 4, 5, 6, 6};
+132-
+133:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+134-                                 output_shape, golden_data,
+135:                                 kTfLiteMirrorPaddingSymmetric, output_data);
+136-}
+137-
+138-TF_LITE_MICRO_TEST(PadOneSide_left_Symmetric) {
+139-  int input_shape[] = {2, 2, 3};
+140-  int pad_shape[] = {2, 2, 2};
+--
+143-  const int8_t input_data[] = {1, 2, 3, 4, 5, 6};
+144-  const int32_t pad_data[] = {1, 0, 1, 0};
+145-  int8_t output_data[12];
+146-  const int8_t golden_data[] = {1, 1, 2, 3, 1, 1, 2, 3, 4, 4, 5, 6};
+147-
+148:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+149-                                 output_shape, golden_data,
+150:                                 kTfLiteMirrorPaddingSymmetric, output_data);
+151-}
+152-TF_LITE_MICRO_TEST(PadBothSides_Symmetric) {
+153-  int input_shape[] = {2, 2, 3};
+154-  int pad_shape[] = {2, 2, 2};
+155-  int output_shape[] = {2, 4, 5};
+--
+158-  const int32_t pad_data[] = {1, 1, 1, 1};
+159-  int8_t output_data[20];
+160-  const int8_t golden_data[] = {1, 1, 2, 3, 3, 1, 1, 2, 3, 3,
+161-                                4, 4, 5, 6, 6, 4, 4, 5, 6, 6};
+162-
+163:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+164-                                 output_shape, golden_data,
+165:                                 kTfLiteMirrorPaddingSymmetric, output_data);
+166-}
+167-
+168-TF_LITE_MICRO_TEST(PadBothSides_Reflect) {
+169-  int input_shape[] = {2, 2, 3};
+170-  int pad_shape[] = {2, 2, 2};
+--
+174-  const int32_t pad_data[] = {1, 1, 1, 1};
+175-  int8_t output_data[20];
+176-  const int8_t golden_data[] = {5, 4, 5, 6, 5, 2, 1, 2, 3, 2,
+177-                                5, 4, 5, 6, 5, 2, 1, 2, 3, 2};
+178-
+179:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+180-                                 output_shape, golden_data,
+181:                                 kTfLiteMirrorPaddingReflect, output_data);
+182-}
+183-
+184-TF_LITE_MICRO_TEST(PadBothSides_Symmetric_Whole) {
+185-  int input_shape[] = {2, 2, 3};
+186-  int pad_shape[] = {2, 2, 2};
+--
+192-  const int8_t golden_data[] = {6, 5, 4, 4, 5, 6, 6, 5, 4, 3, 2, 1, 1, 2,
+193-                                3, 3, 2, 1, 3, 2, 1, 1, 2, 3, 3, 2, 1, 6,
+194-                                5, 4, 4, 5, 6, 6, 5, 4, 6, 5, 4, 4, 5, 6,
+195-                                6, 5, 4, 3, 2, 1, 1, 2, 3, 3, 2, 1};
+196-
+197:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+198-                                 output_shape, golden_data,
+199:                                 kTfLiteMirrorPaddingSymmetric, output_data);
+200-}
+201-
+202-TF_LITE_MICRO_TEST(PadBothSides_Reflect_Whole) {
+203-  int input_shape[] = {2, 2, 3};
+204-  int pad_shape[] = {2, 2, 2};
+--
+208-  const int32_t pad_data[] = {1, 1, 2, 2};
+209-  int8_t output_data[28];
+210-  const int8_t golden_data[] = {6, 5, 4, 5, 6, 5, 4, 3, 2, 1, 2, 3, 2, 1,
+211-                                6, 5, 4, 5, 6, 5, 4, 3, 2, 1, 2, 3, 2, 1};
+212-
+213:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+214-                                 output_shape, golden_data,
+215:                                 kTfLiteMirrorPaddingReflect, output_data);
+216-}
+217-
+218-TF_LITE_MICRO_TEST(Pad_Symmetric) {
+219-  int input_shape[] = {2, 2, 3};
+220-  int pad_shape[] = {2, 2, 2};
+--
+224-  const int32_t pad_data[] = {1, 1, 2, 2};
+225-  int8_t output_data[28];
+226-  const int8_t golden_data[] = {2, 1, 1, 2, 3, 3, 2, 2, 1, 1, 2, 3, 3, 2,
+227-                                5, 4, 4, 5, 6, 6, 5, 5, 4, 4, 5, 6, 6, 5};
+228-
+229:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+230-                                 output_shape, golden_data,
+231:                                 kTfLiteMirrorPaddingSymmetric, output_data);
+232-}
+233-
+234-TF_LITE_MICRO_TEST(Pad_1D_Reflect) {
+235-  int input_shape[] = {1, 3};
+236-  int pad_shape[] = {2, 1, 2};
+--
+239-  const int8_t input_data[] = {1, 2, 3, 4, 5, 6};
+240-  const int32_t pad_data[] = {0, 2};
+241-  int8_t output_data[5];
+242-  const int8_t golden_data[] = {1, 2, 3, 2, 1};
+243-
+244:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+245-                                 output_shape, golden_data,
+246:                                 kTfLiteMirrorPaddingReflect, output_data);
+247-}
+248-
+249-TF_LITE_MICRO_TEST(Pad_1D_Symmetric) {
+250-  int input_shape[] = {1, 3};
+251-  int pad_shape[] = {2, 1, 2};
+--
+254-  const int8_t input_data[] = {1, 2, 3, 4, 5, 6};
+255-  const int32_t pad_data[] = {0, 2};
+256-  int8_t output_data[5];
+257-  const int8_t golden_data[] = {1, 2, 3, 3, 2};
+258-
+259:  tflite::testing::TestMirrorPad(input_shape, input_data, pad_shape, pad_data,
+260-                                 output_shape, golden_data,
+261:                                 kTfLiteMirrorPaddingSymmetric, output_data);
+262-}
+263-
+264-TF_LITE_MICRO_TESTS_END
+
+========== 4. TENSOR ACCESS API REFERENCES ==========
+Command 'rg' not found, but can be installed with:
+sudo snap install ripgrep  # version 12.1.0, or
+sudo apt  install ripgrep  # version 15.1.0-1ubuntu1
+See 'snap info ripgrep' for additional versions.
+
+========== 5. INT8 CAPTURE / CRC HELPERS ==========
+Command 'rg' not found, but can be installed with:
+sudo snap install ripgrep  # version 12.1.0, or
+sudo apt  install ripgrep  # version 15.1.0-1ubuntu1
+See 'snap info ripgrep' for additional versions.
+
+========== 6. FINAL STATUS ==========
+READ_ONLY=YES
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_op75_int8_capture_source_audit_20261205_162301.log
+
+Audit complete. Terminal will remain open.
+[?2004h(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
