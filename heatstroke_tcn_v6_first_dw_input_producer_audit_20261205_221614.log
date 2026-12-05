@@ -1,0 +1,397 @@
+============================================================
+FIRST DEPTHWISE INPUT PRODUCER AUDIT
+START: 2026-12-05 22:16:14 +0800
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_first_dw_input_producer_audit_20261205_221614.log
+============================================================
+02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796480174.403206  228686 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796480175.135694  228686 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+
+============================================================================
+1. VERIFY ARTIFACTS
+============================================================================
+onnx SHA256=02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584
+tflite SHA256=086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416
+npz SHA256=2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488
+[PASS] Artifact hashes verified.
+TensorFlow=2.21.0
+ONNX=1.20.1
+ONNX Runtime=1.24.4
+NumPy=2.5.4
+
+============================================================================
+2. RUN TFLITE BUILTIN_REF
+============================================================================
+Input x_values                 tensor=0 shape=(1, 900, 6) CRC=5ebd8a33
+Input missing_mask             tensor=1 shape=(1, 900, 6) CRC=28d781d5
+Input x_mark                   tensor=2 shape=(1, 900, 3) CRC=7f4d9ed4
+Input worker_features_18       tensor=3 shape=(1, 18) CRC=ab77780d
+Input compact_values           tensor=4 shape=(1, 1800, 6) CRC=53f05e70
+[PASS] TFLite invocation completed.
+
+============================================================================
+3. FIND PRODUCER OF TFLITE TENSOR 374
+============================================================================
+Target tensor=374
+Target Depthwise operator=161
+
+PRODUCER OPERATOR=160
+PRODUCER TYPE=RESHAPE
+PRODUCER INPUT IDS=[222]
+PRODUCER OUTPUT IDS=[374]
+
+Tensor 374 consumers:
+  operator=161 type=DEPTHWISE_CONV_2D
+
+============================================================================
+4. INSPECT TFLITE OPERATORS 150 THROUGH 161
+============================================================================
+
+TFLITE OPERATOR 150: MUL
+  input tensor IDs=[482 214]
+  output tensor IDs=[216]
+      tensor=482 name=missing_mask_cast_float32 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=1be94373
+        range=[0.0,1.0] mean=0.6544444444444445
+      tensor=214 name=/cvf/cvf.8/Conv_output_0_DequantizeLinear_Output shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=2acf0987
+        range=[-15.311814,8.19004] mean=-0.0207059093647533
+      tensor=216 name=/Where_4_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=11116ce5
+        range=[-15.311814,8.19004] mean=-0.29034418649143645
+
+TFLITE OPERATOR 151: ADD
+  input tensor IDs=[130 216]
+  output tensor IDs=[217]
+      tensor=130 name=/Where_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=f6a60667
+        range=[-4.3216352,14.055414] mean=-0.07895305165538082
+      tensor=216 name=/Where_4_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=11116ce5
+        range=[-15.311814,8.19004] mean=-0.29034418649143645
+      tensor=217 name=/Add_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=18c2fc62
+        range=[-15.311814,18.375513] mean=-0.36929723736312653
+
+TFLITE OPERATOR 152: DIV
+  input tensor IDs=[217  83]
+  output tensor IDs=[218]
+      tensor=217 name=/Add_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=18c2fc62
+        range=[-15.311814,18.375513] mean=-0.36929723736312653
+      tensor=83 name=/Constant_23_output_0 shape=[] dtype=<class 'numpy.float32'>
+        value shape=() dtype=float32 CRC=57989e8c
+        range=[2.0,2.0] mean=2.0
+      tensor=218 name=/Div_1_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=07ea5ee2
+        range=[-7.655907,9.187757] mean=-0.18464861868156326
+
+TFLITE OPERATOR 153: CONCATENATION
+  input tensor IDs=[218 101   2  93]
+  output tensor IDs=[219]
+      tensor=218 name=/Div_1_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=07ea5ee2
+        range=[-7.655907,9.187757] mean=-0.18464861868156326
+      tensor=101 name=/Where_5_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9
+        range=[-1.0634533,0.85748655] mean=-0.0033379669073124035
+      tensor=2 name=x_mark shape=[  1 900   3] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+        range=[-0.5,0.5] mean=-0.003684598621394899
+      tensor=93 name=/Reshape_output_0 shape=[  1 900   1] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 1) dtype=float32 CRC=c0375512
+        range=[-0.12197747,0.11180803] mean=-0.003914385330087195
+      tensor=219 name=/Concat_1_output_0 shape=[  1 900  16] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+        range=[-7.655907,9.187757] mean=-0.07143048092047037
+
+TFLITE OPERATOR 154: QUANTIZE
+  input tensor IDs=[219]
+  output tensor IDs=[220]
+      tensor=219 name=/Concat_1_output_0 shape=[  1 900  16] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 16) dtype=float32 CRC=78468eeb
+        range=[-7.655907,9.187757] mean=-0.07143048092047037
+      tensor=220 name=/Transpose_2_output_0_DequantizeLinear_Output shape=[  1 900  16] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+        range=[-13,16] mean=-0.13909722222222223
+
+TFLITE OPERATOR 155: RESHAPE
+  input tensor IDs=[220]
+  output tensor IDs=[372]
+      tensor=220 name=/Transpose_2_output_0_DequantizeLinear_Output shape=[  1 900  16] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 16) dtype=int8 CRC=d2599a4c
+        range=[-13,16] mean=-0.13909722222222223
+      tensor=372 name=/Transpose_2_output_0_DequantizeLinear_Output_4D_ shape=[  1 900   1  16] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 1, 16) dtype=int8 CRC=d2599a4c
+        range=[-13,16] mean=-0.13909722222222223
+
+TFLITE OPERATOR 156: CONV_2D
+  input tensor IDs=[372   7  29]
+  output tensor IDs=[373]
+      tensor=372 name=/Transpose_2_output_0_DequantizeLinear_Output_4D_ shape=[  1 900   1  16] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 1, 16) dtype=int8 CRC=d2599a4c
+        range=[-13,16] mean=-0.13909722222222223
+      tensor=7 name=onnx::Conv_603_DequantizeLinear_Output shape=[32  1  1 16] dtype=<class 'numpy.int8'>
+        value shape=(32, 1, 1, 16) dtype=int8 CRC=85aa92e4
+        range=[-127,127] mean=0.59765625
+      tensor=29 name=onnx::Conv_604 shape=[32] dtype=<class 'numpy.int32'>
+        value shape=(32,) dtype=int32 CRC=7d706441
+        range=[-257,217] mean=0.8125
+      tensor=373 name=/tcn_in/Conv_output_0_DequantizeLinear_Output_4D_ shape=[  1 900   1  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 1, 32) dtype=int8 CRC=d440425b
+        range=[-20,18] mean=0.1504513888888889
+
+TFLITE OPERATOR 157: RESHAPE
+  input tensor IDs=[373]
+  output tensor IDs=[221]
+      tensor=373 name=/tcn_in/Conv_output_0_DequantizeLinear_Output_4D_ shape=[  1 900   1  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 1, 32) dtype=int8 CRC=d440425b
+        range=[-20,18] mean=0.1504513888888889
+      tensor=221 name=/tcn_in/Conv_output_0_DequantizeLinear_Output shape=[  1 900  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 32) dtype=int8 CRC=d440425b
+        range=[-20,18] mean=0.1504513888888889
+
+TFLITE OPERATOR 158: RELU
+  input tensor IDs=[221]
+  output tensor IDs=[222]
+      tensor=221 name=/tcn_in/Conv_output_0_DequantizeLinear_Output shape=[  1 900  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 32) dtype=int8 CRC=d440425b
+        range=[-20,18] mean=0.1504513888888889
+      tensor=222 name=/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0 shape=[  1 900  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 32) dtype=int8 CRC=a4423ae5
+        range=[0,20] mean=1.6914583333333333
+
+TFLITE OPERATOR 159: DEQUANTIZE
+  input tensor IDs=[222]
+  output tensor IDs=[223]
+      tensor=222 name=/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0 shape=[  1 900  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 32) dtype=int8 CRC=a4423ae5[0;93m2026-12-05 22:16:15.978775098 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_3_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:16:15.978810912 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_1_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:16:15.978853381 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_2_output_0'. It is not used by any node and should be removed from the model.[m
+
+        range=[0,20] mean=1.6914583333333333
+      tensor=223 name=/Relu_output_0_DequantizeLinear_Output shape=[  1 900  32] dtype=<class 'numpy.float32'>
+        value shape=(1, 900, 32) dtype=float32 CRC=7f741dd8
+        range=[0.0,4.6980515] mean=0.39732789357917175
+
+TFLITE OPERATOR 160: RESHAPE
+  input tensor IDs=[222]
+  output tensor IDs=[374]
+      tensor=222 name=/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0 shape=[  1 900  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 32) dtype=int8 CRC=a4423ae5
+        range=[0,20] mean=1.6914583333333333
+      tensor=374 name=/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_4D_ shape=[  1 900   1  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 1, 32) dtype=int8 CRC=a4423ae5
+        range=[0,20] mean=1.6914583333333333
+
+TFLITE OPERATOR 161: DEPTHWISE_CONV_2D
+  input tensor IDs=[374 377 376]
+  output tensor IDs=[375]
+      tensor=374 name=/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_4D_ shape=[  1 900   1  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 1, 32) dtype=int8 CRC=a4423ae5
+        range=[0,20] mean=1.6914583333333333
+      tensor=377 name=model.tcn_blocks.0.layer1.depthwise.weight_DequantizeLinear_Output0 shape=[ 1 31  1 32] dtype=<class 'numpy.int8'>
+        value shape=(1, 31, 1, 32) dtype=int8 CRC=6fe23084
+        range=[-127,127] mean=-1.1451612903225807
+      tensor=376 name=quantized_conv2d_bias_ shape=[32] dtype=<class 'numpy.int32'>
+        value shape=(32,) dtype=int32 CRC=c2a8fa9d
+        range=[0,0] mean=0.0
+      tensor=375 name=/tcn_blocks.0/layer1/depthwise/Conv_output_0_DequantizeLinear_Output_4D_ shape=[  1 900   1  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 1, 32) dtype=int8 CRC=fe3f9f30
+        range=[-62,37] mean=-0.18621527777777777
+
+============================================================================
+5. PRODUCER INPUTS AND QUANTIZATION
+============================================================================
+      tensor=222 name=/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0 shape=[  1 900  32] dtype=<class 'numpy.int8'>
+        value shape=(1, 900, 32) dtype=int8 CRC=a4423ae5
+        range=[0,20] mean=1.6914583333333333
+      quantization scales=[0.23490256]
+      quantization zero_points=[0]
+
+Target tensor 374:
+  shape=(1, 900, 1, 32) dtype=int8 CRC=a4423ae5
+  quantization scales=[0.23490256]
+  quantization zero_points=[0]
+
+============================================================================
+6. TRACE ONNX INPUT TO FIRST DEPTHWISE CONV
+============================================================================
+First DW ONNX node=/tcn_blocks.0/layer1/depthwise/Conv
+Conv inputs=['/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0', 'model.tcn_blocks.0.layer1.depthwise.weight_DequantizeLinear_Output']
+Conv outputs=['/tcn_blocks.0/layer1/depthwise/Conv_output_0']
+
+First DW quantized input=/Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0
+First DW DequantizeLinear=/Relu_output_0_DequantizeLinear_dup_for_tcn_dw
+DequantizeLinear inputs=['/Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0', '/Relu_output_0_scale', '/Relu_output_0_zero_point']
+
+ONNX PRODUCER OF QUANTIZED INPUT:
+  name=/Relu_output_0_QuantizeLinear_dup_for_tcn_dw
+  op_type=QuantizeLinear
+  inputs=['/Relu_output_0', '/Relu_output_0_scale', '/Relu_output_0_zero_point']
+  outputs=['/Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0']
+  attributes={}
+
+============================================================================
+7. TRACE ONNX PREDECESSOR CHAIN
+============================================================================
+
+  depth=0 node=/Relu_output_0_QuantizeLinear_dup_for_tcn_dw op=QuantizeLinear
+    inputs=['/Relu_output_0', '/Relu_output_0_scale', '/Relu_output_0_zero_point']
+    outputs=['/Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0']
+    attributes={}
+    [QUANTIZATION BOUNDARY]
+    quantized output=/Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0
+    float input=/Relu_output_0
+
+  depth=1 node=/Relu op=Relu
+    inputs=['/tcn_in/Conv_output_0_DequantizeLinear_Output']
+    outputs=['/Relu_output_0']
+    attributes={}
+
+  depth=2 node=/tcn_in/Conv_output_0_DequantizeLinear op=DequantizeLinear
+    inputs=['/tcn_in/Conv_output_0_QuantizeLinear_Output', '/tcn_in/Conv_output_0_scale', '/tcn_in/Conv_output_0_zero_point']
+    outputs=['/tcn_in/Conv_output_0_DequantizeLinear_Output']
+    attributes={}
+
+  depth=3 node=/tcn_in/Conv_output_0_QuantizeLinear op=QuantizeLinear
+    inputs=['/tcn_in/Conv_output_0', '/tcn_in/Conv_output_0_scale', '/tcn_in/Conv_output_0_zero_point']
+    outputs=['/tcn_in/Conv_output_0_QuantizeLinear_Output']
+    attributes={}
+    [QUANTIZATION BOUNDARY]
+    quantized output=/tcn_in/Conv_output_0_QuantizeLinear_Output
+    float input=/tcn_in/Conv_output_0
+
+  depth=4 node=/tcn_in/Conv op=Conv
+    inputs=['/Transpose_2_output_0_DequantizeLinear_Output', 'onnx::Conv_603_DequantizeLinear_Output', 'onnx::Conv_604']
+    outputs=['/tcn_in/Conv_output_0']
+    attributes={'dilations': [1], 'group': 1, 'kernel_shape': [1], 'pads': [0, 0], 'strides': [1]}
+
+  depth=5 node=/Transpose_2_output_0_DequantizeLinear op=DequantizeLinear
+    inputs=['/Transpose_2_output_0_QuantizeLinear_Output', '/Transpose_2_output_0_scale', '/Transpose_2_output_0_zero_point']
+    outputs=['/Transpose_2_output_0_DequantizeLinear_Output']
+    attributes={}
+
+  depth=6 node=/Transpose_2_output_0_QuantizeLinear op=QuantizeLinear
+    inputs=['/Transpose_2_output_0', '/Transpose_2_output_0_scale', '/Transpose_2_output_0_zero_point']
+    outputs=['/Transpose_2_output_0_QuantizeLinear_Output']
+    attributes={}
+    [QUANTIZATION BOUNDARY]
+    quantized output=/Transpose_2_output_0_QuantizeLinear_Output
+    float input=/Transpose_2_output_0
+
+  depth=7 node=/Transpose_2 op=Transpose
+    inputs=['/Concat_1_output_0']
+    outputs=['/Transpose_2_output_0']
+    attributes={'perm': [0, 2, 1]}
+
+  depth=8 node=/Concat_1 op=Concat
+    inputs=['/Div_1_output_0', '/Where_5_output_0', 'x_mark', '/Reshape_output_0']
+    outputs=['/Concat_1_output_0']
+    attributes={'axis': 2}
+
+  depth=9 node=/Div_1 op=Div
+    inputs=['/Add_output_0', '/Constant_23_output_0']
+    outputs=['/Div_1_output_0']
+    attributes={}
+
+  depth=10 node=/Add op=Add
+    inputs=['/Where_output_0', '/Where_4_output_0']
+    outputs=['/Add_output_0']
+    attributes={}
+
+  depth=11 node=/Where op=Where
+    inputs=['/Or_1_output_0', '/Concat_output_0', '/Constant_16_output_0']
+    outputs=['/Where_output_0']
+    attributes={}
+
+============================================================================
+8. PREPARE ONNX INTERMEDIATE OUTPUTS
+============================================================================
+Requested ONNX intermediate outputs:
+  /Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0
+  /Relu_output_0
+  /tcn_in/Conv_output_0_DequantizeLinear_Output
+  /tcn_in/Conv_output_0_QuantizeLinear_Output
+  /tcn_in/Conv_output_0
+  /Transpose_2_output_0_DequantizeLinear_Output
+
+============================================================================
+9. RUN ONNX RUNTIME
+============================================================================
+ORT input x_values                 shape=(1, 900, 6) dtype=float32 CRC=5ebd8a33
+ORT input missing_mask             shape=(1, 900, 6) dtype=bool CRC=28d781d5
+ORT input x_mark                   shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4
+ORT input worker_features_18       shape=(1, 18) dtype=float32 CRC=ab77780d
+ORT input compact_values           shape=(1, 1800, 6) dtype=float32 CRC=53f05e70
+
+ONNX intermediate outputs:
+  /Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0      shape=(1, 32, 900) dtype=int8 CRC=048e4e65
+  /Relu_output_0                                                         shape=(1, 32, 900) dtype=float32 CRC=c35a4af9
+  /tcn_in/Conv_output_0_DequantizeLinear_Output                          shape=(1, 32, 900) dtype=float32 CRC=aeb6421f
+  /tcn_in/Conv_output_0_QuantizeLinear_Output                            shape=(1, 32, 900) dtype=int8 CRC=e3d79982
+  /tcn_in/Conv_output_0                                                  shape=(1, 32, 900) dtype=float32 CRC=33edbfd4
+  /Transpose_2_output_0_DequantizeLinear_Output                          shape=(1, 16, 900) dtype=float32 CRC=9409c5ec
+
+============================================================================
+10. COMPARE QUANTIZED FIRST DEPTHWISE INPUT
+============================================================================
+
+COMPARE: TFLite tensor 374 vs ONNX first DW quantized input
+  A shape=(1, 900, 1, 32) dtype=int8 CRC=a4423ae5
+  B shape=(1, 900, 1, 32) dtype=int8 CRC=95d2cfbb
+  mismatches=587/28800 max_abs=3
+    (0, 6, 0, 2) A=6 B=7 diff=-1
+    (0, 6, 0, 3) A=13 B=15 diff=-2
+    (0, 6, 0, 8) A=11 B=12 diff=-1
+    (0, 6, 0, 10) A=3 B=4 diff=-1
+    (0, 6, 0, 12) A=7 B=8 diff=-1
+    (0, 6, 0, 14) A=6 B=7 diff=-1
+    (0, 6, 0, 17) A=7 B=8 diff=-1
+    (0, 6, 0, 20) A=10 B=11 diff=-1
+    (0, 6, 0, 22) A=8 B=9 diff=-1
+    (0, 6, 0, 24) A=9 B=10 diff=-1
+    (0, 6, 0, 28) A=8 B=9 diff=-1
+    (0, 6, 0, 31) A=9 B=10 diff=-1
+
+============================================================================
+11. COMPARE FLOAT INPUT BEFORE QUANTIZATION
+============================================================================
+ONNX pre-quantization float tensor=/Relu_output_0
+ONNX float tensor shape=(1, 32, 900) dtype=float32 CRC=c35a4af9
+[INFO] TFLite producer is RESHAPE, not QUANTIZE.
+
+============================================================================
+12. FIRST DEPTHWISE INPUT QUANTIZATION PARAMETERS
+============================================================================
+TFLite tensor374 scales=[0.23490256] zps=[0]
+ONNX QuantizeLinear scale=0.23490256
+ONNX QuantizeLinear zero_point=0
+
+============================================================================
+13. OPERATOR AND GRAPH MAPPING SUMMARY
+============================================================================
+TFLite tensor 374 producer index=160
+TFLite tensor 374 producer type=RESHAPE
+TFLite first depthwise consumer index=161
+ONNX first depthwise Conv=/tcn_blocks.0/layer1/depthwise/Conv
+ONNX quantized input=/Relu_output_0_QuantizeLinear_Output_exclusive_for_tcn_dw_block_0
+ONNX immediate quantized input producer=/Relu_output_0_QuantizeLinear_dup_for_tcn_dw (QuantizeLinear)
+
+[PASS] First depthwise input producer audit completed.
+
+============================================================
+AUDIT EXIT CODE: 0
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_first_dw_input_producer_audit_20261205_221614.log
+END: 2026-12-05 22:16:16 +0800
+============================================================
