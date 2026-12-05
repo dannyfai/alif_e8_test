@@ -1,0 +1,558 @@
+============================================================
+TCN INPUT CONCAT / QUANTIZE BOUNDARY AUDIT
+START: 2026-12-05 22:24:23 +0800
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_conv156_input_concat_quant_boundary_audit_20261205_222423.log
+============================================================
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796480664.113412  228966 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796480664.864441  228966 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+
+==============================================================================
+1. ARTIFACT IDENTITY
+==============================================================================
+02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+[PASS] All artifact hashes match.
+TensorFlow=2.21.0
+ONNX=1.20.1
+ONNX Runtime=1.24.4
+NumPy=2.5.4
+
+==============================================================================
+2. LOAD SAMPLE317 AND TFLITE
+==============================================================================
+NPZ x_values: shape=(1, 900, 6) dtype=float32 CRC=5ebd8a33 range=[-9999.0,0.8574865460395813]
+NPZ missing_mask: shape=(1, 900, 6) dtype=int8 CRC=28d781d5 range=[0,1]
+NPZ x_mark: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+NPZ worker_features_18: shape=(1, 18) dtype=float32 CRC=ab77780d range=[-1.7649874687194824,1.0]
+NPZ compact_values: shape=(1, 1800, 6) dtype=float32 CRC=53f05e70 range=[-1.0634533166885376,0.8574865460395813]
+
+TFLite input mapping:
+  tensor 0 x_values <- x_values shape=(1, 900, 6)
+  tensor 1 missing_mask <- missing_mask shape=(1, 900, 6)
+  tensor 2 x_mark <- x_mark shape=(1, 900, 3)
+  tensor 3 worker_features_18 <- worker_features_18 shape=(1, 18)
+  tensor 4 compact_values <- compact_values shape=(1, 1800, 6)
+[PASS] TFLite invocation completed.
+
+==============================================================================
+3. TFLITE OPERATORS 148-158
+==============================================================================
+op148 RESHAPE inputs=[371] outputs=[213]
+op149 DEQUANTIZE inputs=[213] outputs=[214]
+op150 MUL inputs=[482, 214] outputs=[216]
+op151 ADD inputs=[130, 216] outputs=[217]
+op152 DIV inputs=[217, 83] outputs=[218]
+op153 CONCATENATION inputs=[218, 101, 2, 93] outputs=[219]
+op154 QUANTIZE inputs=[219] outputs=[220]
+op155 RESHAPE inputs=[220] outputs=[372]
+op156 CONV_2D inputs=[372, 7, 29] outputs=[373]
+op157 RESHAPE inputs=[373] outputs=[221]
+op158 RELU inputs=[221] outputs=[222]
+
+==============================================================================
+4. TFLITE INTERMEDIATE TENSORS
+==============================================================================
+
+TFLite tensor 482 name=missing_mask_cast_float32
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  values: shape=(1, 900, 6) dtype=float32 CRC=1be94373 range=[0.0,1.0]
+
+TFLite tensor 214 name=/cvf/cvf.8/Conv_output_0_DequantizeLinear_Output
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+TFLite tensor 216 name=/Where_4_output_0
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+TFLite tensor 130 name=/Where_output_0
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  values: shape=(1, 900, 6) dtype=float32 CRC=f6a60667 range=[-4.3216352462768555,14.055414199829102]
+
+TFLite tensor 217 name=/Add_output_0
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+TFLite tensor 218 name=/Div_1_output_0
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+TFLite tensor 219 name=/Concat_1_output_0
+  declared_shape=[  1 900  16]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+TFLite tensor 220 name=/Transpose_2_output_0_DequantizeLinear_Output
+  declared_shape=[  1 900  16]
+  dtype=<class 'numpy.int8'>
+  scales=[0.5809819] zero_points=[0]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+TFLite tensor 372 name=/Transpose_2_output_0_DequantizeLinear_Output_4D_
+  declared_shape=[  1 900   1  16]
+  dtype=<class 'numpy.int8'>
+  scales=[0.5809819] zero_points=[0]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+==============================================================================
+5. CONCATENATION INPUTS AND QUANTIZE BOUNDARY
+==============================================================================
+
+OP 150 MUL: inputs=[482, 214] outputs=[216]
+  tensor 482: missing_mask_cast_float32 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 214: /cvf/cvf.8/Conv_output_0_DequantizeLinear_Output shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 216: /Where_4_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+
+OP 151 ADD: inputs=[130, 216] outputs=[217]
+  tensor 130: /Where_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 216: /Where_4_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 217: /Add_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+
+OP 152 DIV: inputs=[217, 83] outputs=[218]
+  tensor 217: /Add_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 83: /Constant_23_output_0 shape=[] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 218: /Div_1_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+
+OP 153 CONCATENATION: inputs=[218, 101, 2, 93] outputs=[219]
+  tensor 218: /Div_1_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 101: /Where_5_output_0 shape=[  1 900   6] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 2: x_mark shape=[  1 900   3] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 93: /Reshape_output_0 shape=[  1 900   1] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 219: /Concat_1_output_0 shape=[  1 900  16] dtype=<class 'numpy.float32'> scales=[] zps=[]
+
+OP 154 QUANTIZE: inputs=[219] outputs=[220]
+  tensor 219: /Concat_1_output_0 shape=[  1 900  16] dtype=<class 'numpy.float32'> scales=[] zps=[]
+  tensor 220: /Transpose_2_output_0_DequantizeLinear_Output shape=[  1 900  16] dtype=<class 'numpy.int8'> scales=[0.5809819] zps=[0]
+
+OP 155 RESHAPE: inputs=[220] outputs=[372]
+  tensor 220: /Transpose_2_output_0_DequantizeLinear_Output shape=[  1 900  16] dtype=<class 'numpy.int8'> scales=[0.5809819] zps=[0]
+  tensor 372: /Transpose_2_output_0_DequantizeLinear_Output_4D_ shape=[  1 900   1  16] dtype=<class 'numpy.int8'> scales=[0.5809819] zps=[0]
+
+Explicit CONCATENATION input tensors:
+
+TFLite tensor 218 name=/Div_1_output_0
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  get_tensor failed: Tensor data is null. Run allocate_tensors() first
+
+TFLite tensor 101 name=/Where_5_output_0
+  declared_shape=[  1 900   6]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  values: shape=(1, 900, 6) dtype=float32 CRC=9f0f96c9 range=[-1.0634533166885376,0.8574865460395813]
+
+TFLite tensor 2 name=x_mark
+  declared_shape=[  1 900   3]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  values: shape=(1, 900, 3) dtype=float32 CRC=7f4d9ed4 range=[-0.5,0.5]
+
+TFLite tensor 93 name=/Reshape_output_0
+  declared_shape=[  1 900   1]
+  dtype=<class 'numpy.float32'>
+  scales=[] zero_points=[]
+  values: shape=(1, 900, 1) dtype=float32 CRC=c91c7fe6 range=[-0.12197746336460114,0.11180803179740906]
+
+==============================================================================
+6. LOCATE ONNX INPUT QUANTIZER
+==============================================================================
+Quantizer node index=389 name=/Transpose_2_output_0_QuantizeLinear op=QuantizeLinear
+  inputs=['/Transpose_2_output_0', '/Transpose_2_output_0_scale', '/Transpose_2_output_0_zero_point']
+  outputs=['/Transpose_2_output_0_QuantizeLinear_Output']
+Float input to Q=/Transpose_2_output_0
+Q scale name=/Transpose_2_output_0_scale
+Q zero-point name=/Transpose_2_output_0_zero_point
+ONNX Q scale=0.5809819102287292
+ONNX Q zero-point=0
+
+==============================================================================
+7. TRACE THE ONNX ANCESTORS OF THE INPUT QUANTIZER
+==============================================================================
+ONNX ancestor node count=322 for Q input /Transpose_2_output_0
+node[0000] Constant name=/Constant inputs=[] outputs=['/Constant_output_0']
+node[0004] Constant name=/Constant_4 inputs=[] outputs=['/Constant_4_output_0']
+node[0005] Constant name=/Constant_5 inputs=[] outputs=['/Constant_5_output_0']
+node[0006] Constant name=/Constant_6 inputs=[] outputs=['/Constant_6_output_0']
+node[0007] Constant name=/Constant_7 inputs=[] outputs=['/Constant_7_output_0']
+node[0008] Constant name=/Constant_8 inputs=[] outputs=['/Constant_8_output_0']
+node[0009] Constant name=/Constant_9 inputs=[] outputs=['/Constant_9_output_0']
+node[0010] Constant name=/Constant_10 inputs=[] outputs=['/Constant_10_output_0']
+node[0011] Constant name=/Constant_11 inputs=[] outputs=['/Constant_11_output_0']
+node[0012] Constant name=/Constant_12 inputs=[] outputs=['/Constant_12_output_0']
+node[0013] Constant name=/Constant_13 inputs=[] outputs=['/Constant_13_output_0']
+node[0014] Constant name=/Constant_14 inputs=[] outputs=['/Constant_14_output_0']
+node[0015] Constant name=/Constant_15 inputs=[] outputs=['/Constant_15_output_0']
+node[0016] Constant name=/Constant_16 inputs=[] outputs=['/Constant_16_output_0']
+node[0017] Constant name=/Constant_17 inputs=[] outputs=['/Constant_17_output_0']
+node[0018] Constant name=Constant_145 inputs=[] outputs=['onnx::ReduceSum_236']
+node[0019] Constant name=/Constant_18 inputs=[] outputs=['/Constant_18_output_0']
+node[0020] Constant name=/Constant_19 inputs=[] outputs=['/Constant_19_output_0']
+node[0021] Constant name=/Constant_20 inputs=[] outputs=['/Constant_20_output_0']
+node[0022] Constant name=/Constant_21 inputs=[] outputs=['/Constant_21_output_0']
+node[0023] Constant name=/cvf/cvf.0/Constant inputs=[] outputs=['/cvf/cvf.0/Constant_output_0']
+node[0024] Constant name=/cvf/cvf.0/Constant_1 inputs=[] outputs=['/cvf/cvf.0/Constant_1_output_0']
+node[0025] Constant name=/cvf/cvf.0/Constant_2 inputs=[] outputs=['/cvf/cvf.0/Constant_2_output_0']
+node[0026] Constant name=/cvf/cvf.0/Constant_3 inputs=[] outputs=['/cvf/cvf.0/Constant_3_output_0']
+node[0027] Constant name=/cvf/cvf.0/Constant_4 inputs=[] outputs=['/cvf/cvf.0/Constant_4_output_0']
+node[0028] Constant name=/cvf/cvf.0/Constant_5 inputs=[] outputs=['/cvf/cvf.0/Constant_5_output_0']
+node[0029] Constant name=/cvf/cvf.0/Constant_6 inputs=[] outputs=['/cvf/cvf.0/Constant_6_output_0']
+node[0030] Constant name=/cvf/cvf.0/Constant_7 inputs=[] outputs=['/cvf/cvf.0/Constant_7_output_0']
+node[0031] Constant name=/cvf/cvf.1/Constant inputs=[] outputs=['/cvf/cvf.1/Constant_output_0']
+node[0032] Constant name=/cvf/cvf.1/Constant_1 inputs=[] outputs=['/cvf/cvf.1/Constant_1_output_0']
+node[0033] Constant name=/cvf/cvf.1/Constant_2 inputs=[] outputs=['/cvf/cvf.1/Constant_2_output_0']
+node[0034] Constant name=/cvf/cvf.1/Constant_3 inputs=[] outputs=['/cvf/cvf.1/Constant_3_output_0']
+node[0035] Constant name=/cvf/cvf.1/Constant_4 inputs=[] outputs=['/cvf/cvf.1/Constant_4_output_0']
+node[0036] Constant name=/cvf/cvf.1/Constant_5 inputs=[] outputs=['/cvf/cvf.1/Constant_5_output_0']
+node[0037] Constant name=/cvf/cvf.1/Constant_6 inputs=[] outputs=['/cvf/cvf.1/Constant_6_output_0']
+node[0038] Constant name=/cvf/cvf.1/Constant_7 inputs=[] outputs=['/cvf/cvf.1/Constant_7_output_0']
+node[0039] Constant name=/cvf/cvf.2/Constant inputs=[] outputs=['/cvf/cvf.2/Constant_output_0']
+node[0040] Constant name=/cvf/cvf.2/Constant_1 inputs=[] outputs=['/cvf/cvf.2/Constant_1_output_0']
+node[0041] Constant name=/cvf/cvf.2/Constant_2 inputs=[] outputs=['/cvf/cvf.2/Constant_2_output_0']
+node[0042] Constant name=/cvf/cvf.3/Constant inputs=[] outputs=['/cvf/cvf.3/Constant_output_0']
+node[0043] Constant name=/cvf/cvf.3/Constant_1 inputs=[] outputs=['/cvf/cvf.3/Constant_1_output_0']
+node[0044] Constant name=/cvf/cvf.3/Constant_2 inputs=[] outputs=['/cvf/cvf.3/Constant_2_output_0']
+node[0045] Constant name=/cvf/cvf.3/Constant_3 inputs=[] outputs=['/cvf/cvf.3/Constant_3_output_0']
+node[0046] Constant name=/cvf/cvf.3/Constant_4 inputs=[] outputs=['/cvf/cvf.3/Constant_4_output_0']
+node[0047] Constant name=/cvf/cvf.3/Constant_5 inputs=[] outputs=['/cvf/cvf.3/Constant_5_output_0']
+node[0048] Constant name=/cvf/cvf.3/Constant_6 inputs=[] outputs=['/cvf/cvf.3/Constant_6_output_0']
+node[0049] Constant name=/cvf/cvf.3/Constant_7 inputs=[] outputs=['/cvf/cvf.3/Constant_7_output_0']
+node[0050] Constant name=/cvf/cvf.3/Constant_8 inputs=[] outputs=['/cvf/cvf.3/Constant_8_output_0']
+node[0051] Constant name=/cvf/cvf.3/Constant_9 inputs=[] outputs=['/cvf/cvf.3/Constant_9_output_0']
+node[0052] Constant name=/cvf/cvf.3/Constant_10 inputs=[] outputs=['/cvf/cvf.3/Constant_10_output_0']
+node[0053] Constant name=/cvf/cvf.3/Constant_11 inputs=[] outputs=['/cvf/cvf.3/Constant_11_output_0']
+node[0054] Constant name=/cvf/cvf.3/Constant_12 inputs=[] outputs=['/cvf/cvf.3/Constant_12_output_0']
+node[0055] Constant name=/cvf/cvf.4/Constant inputs=[] outputs=['/cvf/cvf.4/Constant_output_0']
+node[0056] Constant name=/cvf/cvf.4/Constant_1 inputs=[] outputs=['/cvf/cvf.4/Constant_1_output_0']
+node[0057] Constant name=/cvf/cvf.4/Constant_2 inputs=[] outputs=['/cvf/cvf.4/Constant_2_output_0']
+node[0058] Constant name=/cvf/cvf.4/Constant_3 inputs=[] outputs=['/cvf/cvf.4/Constant_3_output_0']
+node[0059] Constant name=/cvf/cvf.4/Constant_4 inputs=[] outputs=['/cvf/cvf.4/Constant_4_output_0']
+node[0060] Constant name=/cvf/cvf.4/Constant_5 inputs=[] outputs=['/cvf/cvf.4/Constant_5_output_0']
+node[0061] Constant name=/cvf/cvf.4/Constant_6 inputs=[] outputs=['/cvf/cvf.4/Constant_6_output_0']
+node[0062] Constant name=/cvf/cvf.4/Constant_7 inputs=[] outputs=['/cvf/cvf.4/Constant_7_output_0']
+node[0063] Constant name=/cvf/cvf.5/Constant inputs=[] outputs=['/cvf/cvf.5/Constant_output_0']
+node[0064] Constant name=/cvf/cvf.5/Constant_1 inputs=[] outputs=['/cvf/cvf.5/Constant_1_output_0']
+node[0065] Constant name=/cvf/cvf.5/Constant_2 inputs=[] outputs=['/cvf/cvf.5/Constant_2_output_0']
+node[0066] Constant name=/cvf/cvf.5/Constant_3 inputs=[] outputs=['/cvf/cvf.5/Constant_3_output_0']
+node[0067] Constant name=/cvf/cvf.5/Constant_4 inputs=[] outputs=['/cvf/cvf.5/Constant_4_output_0']
+node[0068] Constant name=/cvf/cvf.5/Constant_5 inputs=[] outputs=['/cvf/cvf.5/Constant_5_output_0']
+node[0069] Constant name=/cvf/cvf.5/Constant_6 inputs=[] outputs=['/cvf/cvf.5/Constant_6_output_0']
+node[0070] Constant name=/cvf/cvf.5/Constant_7 inputs=[] outputs=['/cvf/cvf.5/Constant_7_output_0']
+node[0071] Constant name=/cvf/cvf.6/Constant inputs=[] outputs=['/cvf/cvf.6/Constant_output_0']
+node[0072] Constant name=/cvf/cvf.6/Constant_1 inputs=[] outputs=['/cvf/cvf.6/Constant_1_output_0']
+node[0073] Constant name=/cvf/cvf.6/Constant_2 inputs=[] outputs=['/cvf/cvf.6/Constant_2_output_0']
+node[0074] Constant name=/cvf/cvf.7/Constant inputs=[] outputs=['/cvf/cvf.7/Constant_output_0']
+node[0075] Constant name=/cvf/cvf.7/Constant_1 inputs=[] outputs=['/cvf/cvf.7/Constant_1_output_0']
+node[0076] Constant name=/cvf/cvf.7/Constant_2 inputs=[] outputs=['/cvf/cvf.7/Constant_2_output_0']
+node[0077] Constant name=/cvf/cvf.7/Constant_3 inputs=[] outputs=['/cvf/cvf.7/Constant_3_output_0']
+node[0078] Constant name=/cvf/cvf.7/Constant_4 inputs=[] outputs=['/cvf/cvf.7/Constant_4_output_0']
+node[0079] Constant name=/cvf/cvf.7/Constant_5 inputs=[] outputs=['/cvf/cvf.7/Constant_5_output_0']
+node[0080] Constant name=/cvf/cvf.7/Constant_6 inputs=[] outputs=['/cvf/cvf.7/Constant_6_output_0']
+node[0081] Constant name=/cvf/cvf.7/Constant_7 inputs=[] outputs=['/cvf/cvf.7/Constant_7_output_0']
+node[0082] Constant name=/cvf/cvf.7/Constant_8 inputs=[] outputs=['/cvf/cvf.7/Constant_8_output_0']
+node[0083] Constant name=/cvf/cvf.7/Constant_9 inputs=[] outputs=['/cvf/cvf.7/Constant_9_output_0']
+node[0084] Constant name=/cvf/cvf.7/Constant_10 inputs=[] outputs=['/cvf/cvf.7/Constant_10_output_0']
+node[0085] Constant name=/cvf/cvf.7/Constant_11 inputs=[] outputs=['/cvf/cvf.7/Constant_11_output_0']
+node[0086] Constant name=/cvf/cvf.7/Constant_12 inputs=[] outputs=['/cvf/cvf.7/Constant_12_output_0']
+node[0087] Constant name=/cvf/cvf.8/Constant inputs=[] outputs=['/cvf/cvf.8/Constant_output_0']
+node[0088] Constant name=/cvf/cvf.8/Constant_1 inputs=[] outputs=['/cvf/cvf.8/Constant_1_output_0']
+node[0089] Constant name=/cvf/cvf.8/Constant_2 inputs=[] outputs=['/cvf/cvf.8/Constant_2_output_0']
+node[0090] Constant name=/cvf/cvf.8/Constant_3 inputs=[] outputs=['/cvf/cvf.8/Constant_3_output_0']
+node[0091] Constant name=/cvf/cvf.8/Constant_4 inputs=[] outputs=['/cvf/cvf.8/Constant_4_output_0']
+node[0092] Constant name=/cvf/cvf.8/Constant_5 inputs=[] outputs=['/cvf/cvf.8/Constant_5_output_0']
+node[0093] Constant name=/cvf/cvf.8/Constant_6 inputs=[] outputs=['/cvf/cvf.8/Constant_6_output_0']
+node[0094] Constant name=/cvf/cvf.8/Constant_7 inputs=[] outputs=['/cvf/cvf.8/Constant_7_output_0']
+node[0095] Constant name=/Constant_22 inputs=[] outputs=['/Constant_22_output_0']
+node[0096] Constant name=/Constant_23 inputs=[] outputs=['/Constant_23_output_0']
+node[0097] Or name=/Or inputs=['missing_mask', 'missing_mask'] outputs=['/Or_output_0']
+node[0098] DequantizeLinear name=model.cvf.0.bias_DequantizeLinear inputs=['model.cvf.0.bias_quantized', 'model.cvf.0.bias_quantized_scale', 'model.cvf.0.bias_quantized_zero_point'] outputs=['model.cvf.0.bias']
+node[0099] DequantizeLinear name=model.cvf.0.weight_DequantizeLinear inputs=['model.cvf.0.weight_quantized', 'model.cvf.0.weight_scale', 'model.cvf.0.weight_zero_point'] outputs=['model.cvf.0.weight_DequantizeLinear_Output']
+node[0100] DequantizeLinear name=model.cvf.1.bias_DequantizeLinear inputs=['model.cvf.1.bias_quantized', 'model.cvf.1.bias_quantized_scale', 'model.cvf.1.bias_quantized_zero_point'] outputs=['model.cvf.1.bias']
+node[0101] DequantizeLinear name=model.cvf.1.weight_DequantizeLinear inputs=['model.cvf.1.weight_quantized', 'model.cvf.1.weight_scale', 'model.cvf.1.weight_zero_point'] outputs=['model.cvf.1.weight_DequantizeLinear_Output']
+node[0102] DequantizeLinear name=model.cvf.4.bias_DequantizeLinear inputs=['model.cvf.4.bias_quantized', 'model.cvf.4.bias_quantized_scale', 'model.cvf.4.bias_quantized_zero_point'] outputs=['model.cvf.4.bias']
+node[0103] DequantizeLinear name=model.cvf.4.weight_DequantizeLinear inputs=['model.cvf.4.weight_quantized', 'model.cvf.4.weight_scale', 'model.cvf.4.weight_zero_point'] outputs=['model.cvf.4.weight_DequantizeLinear_Output']
+node[0104] DequantizeLinear name=model.cvf.5.bias_DequantizeLinear inputs=['model.cvf.5.bias_quantized', 'model.cvf.5.bias_quantized_scale', 'model.cvf.5.bias_quantized_zero_point'] outputs=['model.cvf.5.bias']
+node[0105] DequantizeLinear name=model.cvf.5.weight_DequantizeLinear inputs=['model.cvf.5.weight_quantized', 'model.cvf.5.weight_scale', 'model.cvf.5.weight_zero_point'] outputs=['model.cvf.5.weight_DequantizeLinear_Output']
+node[0106] DequantizeLinear name=model.cvf.8.bias_DequantizeLinear inputs=['model.cvf.8.bias_quantized', 'model.cvf.8.bias_quantized_scale', 'model.cvf.8.bias_quantized_zero_point'] outputs=['model.cvf.8.bias']
+node[0107] DequantizeLinear name=model.cvf.8.weight_DequantizeLinear inputs=['model.cvf.8.weight_quantized', 'model.cvf.8.weight_scale', 'model.cvf.8.weight_zero_point'] outputs=['model.cvf.8.weight_DequantizeLinear_Output']
+node[0108] DequantizeLinear name=model.svf.0.bias_DequantizeLinear inputs=['model.svf.0.bias_quantized', 'model.svf.0.bias_quantized_scale', 'model.svf.0.bias_quantized_zero_point'] outputs=['model.svf.0.bias']
+node[0109] DequantizeLinear name=model.svf.0.weight_DequantizeLinear inputs=['model.svf.0.weight_quantized', 'model.svf.0.weight_scale', 'model.svf.0.weight_zero_point'] outputs=['model.svf.0.weight_DequantizeLinear_Output']
+node[0110] DequantizeLinear name=model.svf.1.bias_DequantizeLinear inputs=['model.svf.1.bias_quantized', 'model.svf.1.bias_quantized_scale', 'model.svf.1.bias_quantized_zero_point'] outputs=['model.svf.1.bias']
+node[0111] DequantizeLinear name=model.svf.1.weight_DequantizeLinear inputs=['model.svf.1.weight_quantized', 'model.svf.1.weight_scale', 'model.svf.1.weight_zero_point'] outputs=['model.svf.1.weight_DequantizeLinear_Output']
+node[0112] DequantizeLinear name=model.svf.2.bias_DequantizeLinear inputs=['model.svf.2.bias_quantized', 'model.svf.2.bias_quantized_scale', 'model.svf.2.bias_quantized_zero_point'] outputs=['model.svf.2.bias']
+node[0113] DequantizeLinear name=model.svf.2.weight_DequantizeLinear inputs=['model.svf.2.weight_quantized', 'model.svf.2.weight_scale', 'model.svf.2.weight_zero_point'] outputs=['model.svf.2.weight_DequantizeLinear_Output']
+node[0114] DequantizeLinear name=model.svf.3.bias_DequantizeLinear inputs=['model.svf.3.bias_quantized', 'model.svf.3.bias_quantized_scale', 'model.svf.3.bias_quantized_zero_point'] outputs=['model.svf.3.bias']
+node[0115] DequantizeLinear name=model.svf.3.weight_DequantizeLinear inputs=['model.svf.3.weight_quantized', 'model.svf.3.weight_scale', 'model.svf.3.weight_zero_point'] outputs=['model.svf.3.weight_DequantizeLinear_Output']
+node[0116] DequantizeLinear name=model.svf.4.bias_DequantizeLinear inputs=['model.svf.4.bias_quantized', 'model.svf.4.bias_quantized_scale', 'model.svf.4.bias_quantized_zero_point'] outputs=['model.svf.4.bias']
+node[0117] DequantizeLinear name=model.svf.4.weight_DequantizeLinear inputs=['model.svf.4.weight_quantized', 'model.svf.4.weight_scale', 'model.svf.4.weight_zero_point'] outputs=['model.svf.4.weight_DequantizeLinear_Output']
+node[0118] DequantizeLinear name=model.svf.5.bias_DequantizeLinear inputs=['model.svf.5.bias_quantized', 'model.svf.5.bias_quantized_scale', 'model.svf.5.bias_quantized_zero_point'] outputs=['model.svf.5.bias']
+node[0119] DequantizeLinear name=model.svf.5.weight_DequantizeLinear inputs=['model.svf.5.weight_quantized', 'model.svf.5.weight_scale', 'model.svf.5.weight_zero_point'] outputs=['model.svf.5.weight_DequantizeLinear_Output']
+node[0184] Gemm name=/non_seq_enc/Gemm inputs=['worker_features_18', 'model.non_seq_enc.weight', 'model.non_seq_enc.bias'] outputs=['/non_seq_enc/Gemm_output_0']
+node[0185] Gather name=/Gather inputs=['compact_values', '/Constant_output_0'] outputs=['/Gather_output_0']
+node[0186] Gather name=/Gather_1 inputs=['compact_values', '/Constant_4_output_0'] outputs=['/Gather_1_output_0']
+node[0187] Gather name=/Gather_2 inputs=['compact_values', '/Constant_6_output_0'] outputs=['/Gather_2_output_0']
+node[0188] Gather name=/Gather_3 inputs=['compact_values', '/Constant_7_output_0'] outputs=['/Gather_3_output_0']
+node[0189] Gather name=/Gather_4 inputs=['compact_values', '/Constant_8_output_0'] outputs=['/Gather_4_output_0']
+node[0190] Gather name=/Gather_5 inputs=['compact_values', '/Constant_9_output_0'] outputs=['/Gather_5_output_0']
+node[0191] ConstantOfShape name=/ConstantOfShape inputs=['/Constant_20_output_0'] outputs=['/ConstantOfShape_output_0']
+node[0192] ConstantOfShape name=/cvf/cvf.0/ConstantOfShape inputs=['/cvf/cvf.0/Constant_output_0'] outputs=['/cvf/cvf.0/ConstantOfShape_output_0']
+node[0193] ConstantOfShape name=/cvf/cvf.1/ConstantOfShape inputs=['/cvf/cvf.1/Constant_output_0'] outputs=['/cvf/cvf.1/ConstantOfShape_output_0']
+node[0194] ConstantOfShape name=/cvf/cvf.4/ConstantOfShape inputs=['/cvf/cvf.4/Constant_output_0'] outputs=['/cvf/cvf.4/ConstantOfShape_output_0']
+node[0195] ConstantOfShape name=/cvf/cvf.5/ConstantOfShape inputs=['/cvf/cvf.5/Constant_output_0'] outputs=['/cvf/cvf.5/ConstantOfShape_output_0']
+node[0196] ConstantOfShape name=/cvf/cvf.8/ConstantOfShape inputs=['/cvf/cvf.8/Constant_output_0'] outputs=['/cvf/cvf.8/ConstantOfShape_output_0']
+node[0197] Or name=/Or_1 inputs=['/Or_output_0', 'missing_mask'] outputs=['/Or_1_output_0']
+node[0198] Reshape name=/Reshape inputs=['/non_seq_enc/Gemm_output_0', '/Constant_5_output_0'] outputs=['/Reshape_output_0']
+node[0199] QuantizeLinear name=/Gather_output_0_QuantizeLinear inputs=['/Gather_output_0', '/Gather_output_0_scale', '/Gather_output_0_zero_point'] outputs=['/Gather_output_0_QuantizeLinear_Output']
+node[0200] QuantizeLinear name=/Gather_1_output_0_QuantizeLinear inputs=['/Gather_1_output_0', '/Gather_1_output_0_scale', '/Gather_1_output_0_zero_point'] outputs=['/Gather_1_output_0_QuantizeLinear_Output']
+node[0201] QuantizeLinear name=/Gather_2_output_0_QuantizeLinear inputs=['/Gather_2_output_0', '/Gather_2_output_0_scale', '/Gather_2_output_0_zero_point'] outputs=['/Gather_2_output_0_QuantizeLinear_Output']
+node[0202] QuantizeLinear name=/Gather_3_output_0_QuantizeLinear inputs=['/Gather_3_output_0', '/Gather_3_output_0_scale', '/Gather_3_output_0_zero_point'] outputs=['/Gather_3_output_0_QuantizeLinear_Output']
+node[0203] QuantizeLinear name=/Gather_4_output_0_QuantizeLinear inputs=['/Gather_4_output_0', '/Gather_4_output_0_scale', '/Gather_4_output_0_zero_point'] outputs=['/Gather_4_output_0_QuantizeLinear_Output']
+node[0204] QuantizeLinear name=/Gather_5_output_0_QuantizeLinear inputs=['/Gather_5_output_0', '/Gather_5_output_0_scale', '/Gather_5_output_0_zero_point'] outputs=['/Gather_5_output_0_QuantizeLinear_Output']
+node[0205] Mul name=/Mul inputs=['/ConstantOfShape_output_0', '/Constant_21_output_0'] outputs=['/Mul_output_0']
+node[0206] Concat name=/cvf/cvf.0/Concat inputs=['/cvf/cvf.0/Constant_1_output_0', '/cvf/cvf.0/ConstantOfShape_output_0'] outputs=['/cvf/cvf.0/Concat_output_0']
+node[0207] Concat name=/cvf/cvf.1/Concat inputs=['/cvf/cvf.1/Constant_1_output_0', '/cvf/cvf.1/ConstantOfShape_output_0'] outputs=['/cvf/cvf.1/Concat_output_0']
+node[0208] Concat name=/cvf/cvf.4/Concat inputs=['/cvf/cvf.4/Constant_1_output_0', '/cvf/cvf.4/ConstantOfShape_output_0'] outputs=['/cvf/cvf.4/Concat_output_0']
+node[0209] Concat name=/cvf/cvf.5/Concat inputs=['/cvf/cvf.5/Constant_1_output_0', '/cvf/cvf.5/ConstantOfShape_output_0'] outputs=['/cvf/cvf.5/Concat_output_0']
+node[0210] Concat name=/cvf/cvf.8/Concat inputs=['/cvf/cvf.8/Constant_1_output_0', '/cvf/cvf.8/ConstantOfShape_output_0'] outputs=['/cvf/cvf.8/Concat_output_0']
+node[0211] Not name=/Not inputs=['/Or_1_output_0'] outputs=['/Not_output_0']
+node[0212] Where name=/Where_5 inputs=['/Or_1_output_0', '/Constant_22_output_0', 'x_values'] outputs=['/Where_5_output_0']
+node[0213] DequantizeLinear name=/Gather_output_0_DequantizeLinear inputs=['/Gather_output_0_QuantizeLinear_Output', '/Gather_output_0_scale', '/Gather_output_0_zero_point'] outputs=['/Gather_output_0_DequantizeLinear_Output']
+node[0214] DequantizeLinear name=/Gather_1_output_0_DequantizeLinear inputs=['/Gather_1_output_0_QuantizeLinear_Output', '/Gather_1_output_0_scale', '/Gather_1_output_0_zero_point'] outputs=['/Gather_1_output_0_DequantizeLinear_Output']
+node[0215] DequantizeLinear name=/Gather_2_output_0_DequantizeLinear inputs=['/Gather_2_output_0_QuantizeLinear_Output', '/Gather_2_output_0_scale', '/Gather_2_output_0_zero_point'] outputs=['/Gather_2_output_0_DequantizeLinear_Output']
+node[0216] DequantizeLinear name=/Gather_3_output_0_DequantizeLinear inputs=['/Gather_3_output_0_QuantizeLinear_Output', '/Gather_3_output_0_scale', '/Gather_3_output_0_zero_point'] outputs=['/Gather_3_output_0_DequantizeLinear_Output']
+node[0217] DequantizeLinear name=/Gather_4_output_0_DequantizeLinear inputs=['/Gather_4_output_0_QuantizeLinear_Output', '/Gather_4_output_0_scale', '/Gather_4_output_0_zero_point'] outputs=['/Gather_4_output_0_DequantizeLinear_Output']
+node[0218] DequantizeLinear name=/Gather_5_output_0_DequantizeLinear inputs=['/Gather_5_output_0_QuantizeLinear_Output', '/Gather_5_output_0_scale', '/Gather_5_output_0_zero_point'] outputs=['/Gather_5_output_0_DequantizeLinear_Output']
+node[0219] Equal name=/Equal_3 inputs=['/Constant_19_output_0', '/Mul_output_0'] outputs=['/Equal_3_output_0']
+node[0220] Reshape name=/cvf/cvf.0/Reshape inputs=['/cvf/cvf.0/Concat_output_0', '/cvf/cvf.0/Constant_2_output_0'] outputs=['/cvf/cvf.0/Reshape_output_0']
+node[0221] Reshape name=/cvf/cvf.1/Reshape inputs=['/cvf/cvf.1/Concat_output_0', '/cvf/cvf.1/Constant_2_output_0'] outputs=['/cvf/cvf.1/Reshape_output_0']
+node[0222] Reshape name=/cvf/cvf.4/Reshape inputs=['/cvf/cvf.4/Concat_output_0', '/cvf/cvf.4/Constant_2_output_0'] outputs=['/cvf/cvf.4/Reshape_output_0']
+node[0223] Reshape name=/cvf/cvf.5/Reshape inputs=['/cvf/cvf.5/Concat_output_0', '/cvf/cvf.5/Constant_2_output_0'] outputs=['/cvf/cvf.5/Reshape_output_0']
+node[0224] Reshape name=/cvf/cvf.8/Reshape inputs=['/cvf/cvf.8/Concat_output_0', '/cvf/cvf.8/Constant_2_output_0'] outputs=['/cvf/cvf.8/Reshape_output_0']
+node[0225] Where name=/Where_1 inputs=['/Not_output_0', 'x_values', '/Constant_17_output_0'] outputs=['/Where_1_output_0']
+node[0226] Cast name=/Cast inputs=['/Not_output_0'] outputs=['/Cast_output_0']
+node[0227] Gemm name=/svf.0/Gemm inputs=['/Gather_output_0_DequantizeLinear_Output', 'model.svf.0.weight_DequantizeLinear_Output', 'model.svf.0.bias'] outputs=['/svf.0/Gemm_output_0']
+node[0228] Gemm name=/svf.1/Gemm inputs=['/Gather_1_output_0_DequantizeLinear_Output', 'model.svf.1.weight_DequantizeLinear_Output', 'model.svf.1.bias'] outputs=['/svf.1/Gemm_output_0']
+node[0229] Gemm name=/svf.2/Gemm inputs=['/Gather_2_output_0_DequantizeLinear_Output', 'model.svf.2.weight_DequantizeLinear_Output', 'model.svf.2.bias'] outputs=['/svf.2/Gemm_output_0']
+node[0230] Gemm name=/svf.3/Gemm inputs=['/Gather_3_output_0_DequantizeLinear_Output', 'model.svf.3.weight_DequantizeLinear_Output', 'model.svf.3.bias'] outputs=['/svf.3/Gemm_output_0']
+node[0231] Gemm name=/svf.4/Gemm inputs=['/Gather_4_output_0_DequantizeLinear_Output', 'model.svf.4.weight_DequantizeLinear_Output', 'model.svf.4.bias'] outputs=['/svf.4/Gemm_output_0']
+node[0232] Gemm name=/svf.5/Gemm inputs=['/Gather_5_output_0_DequantizeLinear_Output', 'model.svf.5.weight_DequantizeLinear_Output', 'model.svf.5.bias'] outputs=['/svf.5/Gemm_output_0']
+node[0233] Where name=/Where_2 inputs=['/Equal_3_output_0', '/ConstantOfShape_output_0', '/Constant_19_output_0'] outputs=['/Where_2_output_0']
+node[0234] Slice name=/cvf/cvf.0/Slice inputs=['/cvf/cvf.0/Reshape_output_0', '/cvf/cvf.0/Constant_4_output_0', '/cvf/cvf.0/Constant_5_output_0', '/cvf/cvf.0/Constant_3_output_0', '/cvf/cvf.0/Constant_6_output_0'] outputs=['/cvf/cvf.0/Slice_output_0']
+node[0235] Slice name=/cvf/cvf.1/Slice inputs=['/cvf/cvf.1/Reshape_output_0', '/cvf/cvf.1/Constant_4_output_0', '/cvf/cvf.1/Constant_5_output_0', '/cvf/cvf.1/Constant_3_output_0', '/cvf/cvf.1/Constant_6_output_0'] outputs=['/cvf/cvf.1/Slice_output_0']
+node[0236] Slice name=/cvf/cvf.4/Slice inputs=['/cvf/cvf.4/Reshape_output_0', '/cvf/cvf.4/Constant_4_output_0', '/cvf/cvf.4/Constant_5_output_0', '/cvf/cvf.4/Constant_3_output_0', '/cvf/cvf.4/Constant_6_output_0'] outputs=['/cvf/cvf.4/Slice_output_0']
+node[0237] Slice name=/cvf/cvf.5/Slice inputs=['/cvf/cvf.5/Reshape_output_0', '/cvf/cvf.5/Constant_4_output_0', '/cvf/cvf.5/Constant_5_output_0', '/cvf/cvf.5/Constant_3_output_0', '/cvf/cvf.5/Constant_6_output_0'] outputs=['/cvf/cvf.5/Slice_output_0']
+node[0238] Slice name=/cvf/cvf.8/Slice inputs=['/cvf/cvf.8/Reshape_output_0', '/cvf/cvf.8/Constant_4_output_0', '/cvf/cvf.8/Constant_5_output_0', '/cvf/cvf.8/Constant_3_output_0', '/cvf/cvf.8/Constant_6_output_0'] outputs=['/cvf/cvf.8/Slice_output_0']
+node[0239] ReduceSum name=/ReduceSum_1 inputs=['/Where_1_output_0', 'onnx::ReduceSum_236'] outputs=['/ReduceSum_1_output_0']
+node[0240] ReduceSum name=/ReduceSum inputs=['/Cast_output_0', 'onnx::ReduceSum_236'] outputs=['/ReduceSum_output_0']
+node[0241] QuantizeLinear name=/svf.0/Gemm_output_0_QuantizeLinear inputs=['/svf.0/Gemm_output_0', '/svf.0/Gemm_output_0_scale', '/svf.0/Gemm_output_0_zero_point'] outputs=['/svf.0/Gemm_output_0_QuantizeLinear_Output']
+node[0242] QuantizeLinear name=/svf.1/Gemm_output_0_QuantizeLinear inputs=['/svf.1/Gemm_output_0', '/svf.1/Gemm_output_0_scale', '/svf.1/Gemm_output_0_zero_point'] outputs=['/svf.1/Gemm_output_0_QuantizeLinear_Output']
+node[0243] QuantizeLinear name=/svf.2/Gemm_output_0_QuantizeLinear inputs=['/svf.2/Gemm_output_0', '/svf.2/Gemm_output_0_scale', '/svf.2/Gemm_output_0_zero_point'] outputs=['/svf.2/Gemm_output_0_QuantizeLinear_Output']
+node[0244] QuantizeLinear name=/svf.3/Gemm_output_0_QuantizeLinear inputs=['/svf.3/Gemm_output_0', '/svf.3/Gemm_output_0_scale', '/svf.3/Gemm_output_0_zero_point'] outputs=['/svf.3/Gemm_output_0_QuantizeLinear_Output']
+node[0245] QuantizeLinear name=/svf.4/Gemm_output_0_QuantizeLinear inputs=['/svf.4/Gemm_output_0', '/svf.4/Gemm_output_0_scale', '/svf.4/Gemm_output_0_zero_point'] outputs=['/svf.4/Gemm_output_0_QuantizeLinear_Output']
+node[0246] QuantizeLinear name=/svf.5/Gemm_output_0_QuantizeLinear inputs=['/svf.5/Gemm_output_0', '/svf.5/Gemm_output_0_scale', '/svf.5/Gemm_output_0_zero_point'] outputs=['/svf.5/Gemm_output_0_QuantizeLinear_Output']
+node[0247] Transpose name=/cvf/cvf.0/Transpose inputs=['/cvf/cvf.0/Slice_output_0'] outputs=['/cvf/cvf.0/Transpose_output_0']
+node[0248] Transpose name=/cvf/cvf.1/Transpose inputs=['/cvf/cvf.1/Slice_output_0'] outputs=['/cvf/cvf.1/Transpose_output_0']
+node[0249] Transpose name=/cvf/cvf.4/Transpose inputs=['/cvf/cvf.4/Slice_output_0'] outputs=['/cvf/cvf.4/Transpose_output_0']
+node[0250] Transpose name=/cvf/cvf.5/Transpose inputs=['/cvf/cvf.5/Slice_output_0'] outputs=['/cvf/cvf.5/Transpose_output_0']
+node[0251] Transpose name=/cvf/cvf.8/Transpose inputs=['/cvf/cvf.8/Slice_output_0'] outputs=['/cvf/cvf.8/Transpose_output_0']
+node[0252] Clip name=/Clip inputs=['/ReduceSum_output_0', '/Constant_18_output_0', ''] outputs=['/Clip_output_0']
+node[0253] DequantizeLinear name=/svf.0/Gemm_output_0_DequantizeLinear inputs=['/svf.0/Gemm_output_0_QuantizeLinear_Output', '/svf.0/Gemm_output_0_scale', '/svf.0/Gemm_output_0_zero_point'] outputs=['/svf.0/Gemm_output_0_DequantizeLinear_Output']
+node[0254] DequantizeLinear name=/svf.1/Gemm_output_0_DequantizeLinear inputs=['/svf.1/Gemm_output_0_QuantizeLinear_Output', '/svf.1/Gemm_output_0_scale', '/svf.1/Gemm_output_0_zero_point'] outputs=['/svf.1/Gemm_output_0_DequantizeLinear_Output']
+node[0255] DequantizeLinear name=/svf.2/Gemm_output_0_DequantizeLinear inputs=['/svf.2/Gemm_output_0_QuantizeLinear_Output', '/svf.2/Gemm_output_0_scale', '/svf.2/Gemm_output_0_zero_point'] outputs=['/svf.2/Gemm_output_0_DequantizeLinear_Output']
+node[0256] DequantizeLinear name=/svf.3/Gemm_output_0_DequantizeLinear inputs=['/svf.3/Gemm_output_0_QuantizeLinear_Output', '/svf.3/Gemm_output_0_scale', '/svf.3/Gemm_output_0_zero_point'] outputs=['/svf.3/Gemm_output_0_DequantizeLinear_Output']
+node[0257] DequantizeLinear name=/svf.4/Gemm_output_0_DequantizeLinear inputs=['/svf.4/Gemm_output_0_QuantizeLinear_Output', '/svf.4/Gemm_output_0_scale', '/svf.4/Gemm_output_0_zero_point'] outputs=['/svf.4/Gemm_output_0_DequantizeLinear_Output']
+node[0258] DequantizeLinear name=/svf.5/Gemm_output_0_DequantizeLinear inputs=['/svf.5/Gemm_output_0_QuantizeLinear_Output', '/svf.5/Gemm_output_0_scale', '/svf.5/Gemm_output_0_zero_point'] outputs=['/svf.5/Gemm_output_0_DequantizeLinear_Output']
+node[0259] Reshape name=/cvf/cvf.0/Reshape_1 inputs=['/cvf/cvf.0/Transpose_output_0', '/cvf/cvf.0/Constant_7_output_0'] outputs=['/cvf/cvf.0/Reshape_1_output_0']
+node[0260] Reshape name=/cvf/cvf.1/Reshape_1 inputs=['/cvf/cvf.1/Transpose_output_0', '/cvf/cvf.1/Constant_7_output_0'] outputs=['/cvf/cvf.1/Reshape_1_output_0']
+node[0261] Reshape name=/cvf/cvf.4/Reshape_1 inputs=['/cvf/cvf.4/Transpose_output_0', '/cvf/cvf.4/Constant_7_output_0'] outputs=['/cvf/cvf.4/Reshape_1_output_0']
+node[0262] Reshape name=/cvf/cvf.5/Reshape_1 inputs=['/cvf/cvf.5/Transpose_output_0', '/cvf/cvf.5/Constant_7_output_0'] outputs=['/cvf/cvf.5/Reshape_1_output_0']
+node[0263] Reshape name=/cvf/cvf.8/Reshape_1 inputs=['/cvf/cvf.8/Transpose_output_0', '/cvf/cvf.8/Constant_7_output_0'] outputs=['/cvf/cvf.8/Reshape_1_output_0']
+node[0264] Div name=/Div inputs=['/ReduceSum_1_output_0', '/Clip_output_0'] outputs=['/Div_output_0']
+node[0265] Unsqueeze name=/Unsqueeze inputs=['/svf.0/Gemm_output_0_DequantizeLinear_Output', '/Constant_10_output_0'] outputs=['/Unsqueeze_output_0']
+node[0266] Unsqueeze name=/Unsqueeze_1 inputs=['/svf.1/Gemm_output_0_DequantizeLinear_Output', '/Constant_11_output_0'] outputs=['/Unsqueeze_1_output_0']
+node[0267] Unsqueeze name=/Unsqueeze_2 inputs=['/svf.2/Gemm_output_0_DequantizeLinear_Output', '/Constant_12_output_0'] outputs=['/Unsqueeze_2_output_0']
+node[0268] Unsqueeze name=/Unsqueeze_3 inputs=['/svf.3/Gemm_output_0_DequantizeLinear_Output', '/Constant_13_output_0'] outputs=['/Unsqueeze_3_output_0']
+node[0269] Unsqueeze name=/Unsqueeze_4 inputs=['/svf.4/Gemm_output_0_DequantizeLinear_Output', '/Constant_14_output_0'] outputs=['/Unsqueeze_4_output_0']
+node[0270] Unsqueeze name=/Unsqueeze_5 inputs=['/svf.5/Gemm_output_0_DequantizeLinear_Output', '/Constant_15_output_0'] outputs=['/Unsqueeze_5_output_0']
+node[0271] Cast name=/cvf/cvf.0/Cast inputs=['/cvf/cvf.0/Reshape_1_output_0'] outputs=['/cvf/cvf.0/Cast_output_0']
+node[0272] Cast name=/cvf/cvf.1/Cast inputs=['/cvf/cvf.1/Reshape_1_output_0'] outputs=['/cvf/cvf.1/Cast_output_0']
+node[0273] Cast name=/cvf/cvf.4/Cast inputs=['/cvf/cvf.4/Reshape_1_output_0'] outputs=['/cvf/cvf.4/Cast_output_0']
+node[0274] Cast name=/cvf/cvf.5/Cast inputs=['/cvf/cvf.5/Reshape_1_output_0'] outputs=['/cvf/cvf.5/Cast_output_0']
+node[0275] Cast name=/cvf/cvf.8/Cast inputs=['/cvf/cvf.8/Reshape_1_output_0'] outputs=['/cvf/cvf.8/Cast_output_0']
+node[0276] Expand name=/Expand inputs=['/Div_output_0', '/Where_2_output_0'] outputs=['/Expand_output_0']
+node[0277] Concat name=/Concat inputs=['/Unsqueeze_output_0', '/Unsqueeze_1_output_0', '/Unsqueeze_2_output_0', '/Unsqueeze_3_output_0', '/Unsqueeze_4_output_0', '/Unsqueeze_5_output_0'] outputs=['/Concat_output_0']
+node[0278] Where name=/Where_3 inputs=['/Or_1_output_0', '/Expand_output_0', 'x_values'] outputs=['/Where_3_output_0']
+node[0279] Where name=/Where inputs=['/Or_1_output_0', '/Concat_output_0', '/Constant_16_output_0'] outputs=['/Where_output_0']
+node[0280] Transpose name=/Transpose inputs=['/Where_3_output_0'] outputs=['/Transpose_output_0']
+node[0281] Pad name=/cvf/cvf.0/Pad inputs=['/Transpose_output_0', '/cvf/cvf.0/Cast_output_0'] outputs=['/cvf/cvf.0/Pad_output_0']
+node[0282] QuantizeLinear name=/cvf/cvf.0/Pad_output_0_QuantizeLinear inputs=['/cvf/cvf.0/Pad_output_0', '/cvf/cvf.0/Pad_output_0_scale', '/cvf/cvf.0/Pad_output_0_zero_point'] outputs=['/cvf/cvf.0/Pad_output_0_QuantizeLinear_Output']
+node[0283] DequantizeLinear name=/cvf/cvf.0/Pad_output_0_DequantizeLinear inputs=['/cvf/cvf.0/Pad_output_0_QuantizeLinear_Output', '/cvf/cvf.0/Pad_output_0_scale', '/cvf/cvf.0/Pad_output_0_zero_point'] outputs=['/cvf/cvf.0/Pad_output_0_DequantizeLinear_Output']
+node[0284] Conv name=/cvf/cvf.0/Conv inputs=['/cvf/cvf.0/Pad_output_0_DequantizeLinear_Output', 'model.cvf.0.weight_DequantizeLinear_Output', 'model.cvf.0.bias'] outputs=['/cvf/cvf.0/Conv_output_0']
+node[0285] QuantizeLinear name=/cvf/cvf.0/Conv_output_0_QuantizeLinear inputs=['/cvf/cvf.0/Conv_output_0', '/cvf/cvf.0/Conv_output_0_scale', '/cvf/cvf.0/Conv_output_0_zero_point'] outputs=['/cvf/cvf.0/Conv_output_0_QuantizeLinear_Output']
+node[0286] DequantizeLinear name=/cvf/cvf.0/Conv_output_0_DequantizeLinear inputs=['/cvf/cvf.0/Conv_output_0_QuantizeLinear_Output', '/cvf/cvf.0/Conv_output_0_scale', '/cvf/cvf.0/Conv_output_0_zero_point'] outputs=['/cvf/cvf.0/Conv_output_0_DequantizeLinear_Output']
+node[0287] Pad name=/cvf/cvf.1/Pad inputs=['/cvf/cvf.0/Conv_output_0_DequantizeLinear_Output', '/cvf/cvf.1/Cast_output_0'] outputs=['/cvf/cvf.1/Pad_output_0']
+node[0288] QuantizeLinear name=/cvf/cvf.1/Pad_output_0_QuantizeLinear inputs=['/cvf/cvf.1/Pad_output_0', '/cvf/cvf.1/Pad_output_0_scale', '/cvf/cvf.1/Pad_output_0_zero_point'] outputs=['/cvf/cvf.1/Pad_output_0_QuantizeLinear_Output']
+node[0289] DequantizeLinear name=/cvf/cvf.1/Pad_output_0_DequantizeLinear inputs=['/cvf/cvf.1/Pad_output_0_QuantizeLinear_Output', '/cvf/cvf.1/Pad_output_0_scale', '/cvf/cvf.1/Pad_output_0_zero_point'] outputs=['/cvf/cvf.1/Pad_output_0_DequantizeLinear_Output']
+node[0290] Conv name=/cvf/cvf.1/Conv inputs=['/cvf/cvf.1/Pad_output_0_DequantizeLinear_Output', 'model.cvf.1.weight_DequantizeLinear_Output', 'model.cvf.1.bias'] outputs=['/cvf/cvf.1/Conv_output_0']
+node[0291] QuantizeLinear name=/cvf/cvf.1/Conv_output_0_QuantizeLinear inputs=['/cvf/cvf.1/Conv_output_0', '/cvf/cvf.1/Conv_output_0_scale', '/cvf/cvf.1/Conv_output_0_zero_point'] outputs=['/cvf/cvf.1/Conv_output_0_QuantizeLinear_Output']
+node[0292] DequantizeLinear name=/cvf/cvf.1/Conv_output_0_DequantizeLinear inputs=['/cvf/cvf.1/Conv_output_0_QuantizeLinear_Output', '/cvf/cvf.1/Conv_output_0_scale', '/cvf/cvf.1/Conv_output_0_zero_point'] outputs=['/cvf/cvf.1/Conv_output_0_DequantizeLinear_Output']
+node[0293] ReduceMean name=/cvf/cvf.2/ReduceMean inputs=['/cvf/cvf.1/Conv_output_0_DequantizeLinear_Output', '/cvf/cvf.2/Constant_output_0'] outputs=['/cvf/cvf.2/ReduceMean_output_0']
+node[0294] Sub name=/cvf/cvf.2/Sub inputs=['/cvf/cvf.1/Conv_output_0_DequantizeLinear_Output', '/cvf/cvf.2/ReduceMean_output_0'] outputs=['/cvf/cvf.2/Sub_output_0']
+node[0295] Mul name=/cvf/cvf.2/Mul inputs=['/cvf/cvf.2/Sub_output_0', '/cvf/cvf.2/Sub_output_0'] outputs=['/cvf/cvf.2/Mul_output_0']
+node[0296] ReduceMean name=/cvf/cvf.2/ReduceMean_1 inputs=['/cvf/cvf.2/Mul_output_0', '/cvf/cvf.2/Constant_1_output_0'] outputs=['/cvf/cvf.2/ReduceMean_1_output_0']
+node[0297] Add name=/cvf/cvf.2/Add inputs=['/cvf/cvf.2/ReduceMean_1_output_0', '/cvf/cvf.2/Constant_2_output_0'] outputs=['/cvf/cvf.2/Add_output_0']
+node[0298] Sqrt name=/cvf/cvf.2/Sqrt inputs=['/cvf/cvf.2/Add_output_0'] outputs=['/cvf/cvf.2/Sqrt_output_0']
+node[0299] Div name=/cvf/cvf.2/Div inputs=['/cvf/cvf.2/Sub_output_0', '/cvf/cvf.2/Sqrt_output_0'] outputs=['/cvf/cvf.2/Div_output_0']
+node[0300] Mul name=/cvf/cvf.2/Mul_1 inputs=['/cvf/cvf.2/Div_output_0', 'model.cvf.2.weight'] outputs=['/cvf/cvf.2/Mul_1_output_0']
+node[0301] Add name=/cvf/cvf.2/Add_1 inputs=['/cvf/cvf.2/Mul_1_output_0', 'model.cvf.2.bias'] outputs=['/cvf/cvf.2/Add_1_output_0']
+node[0302] Mul name=/cvf/cvf.3/Mul inputs=['/cvf/cvf.2/Add_1_output_0', '/cvf/cvf.3/Constant_output_0'] outputs=['/cvf/cvf.3/Mul_output_0']
+node[0303] GreaterOrEqual name=/cvf/cvf.3/GreaterOrEqual inputs=['/cvf/cvf.2/Add_1_output_0', '/cvf/cvf.3/Constant_10_output_0'] outputs=['/cvf/cvf.3/GreaterOrEqual_output_0']
+node[0304] Mul name=/cvf/cvf.3/Mul_10 inputs=['/cvf/cvf.2/Add_1_output_0', '/cvf/cvf.3/Constant_11_output_0'] outputs=['/cvf/cvf.3/Mul_10_output_0']
+node[0305] Abs name=/cvf/cvf.3/Abs inputs=['/cvf/cvf.3/Mul_output_0'] outputs=['/cvf/cvf.3/Abs_output_0']
+node[0306] Mul name=/cvf/cvf.3/Mul_1 inputs=['/cvf/cvf.3/Abs_output_0', '/cvf/cvf.3/Constant_1_output_0'] outputs=['/cvf/cvf.3/Mul_1_output_0']
+node[0307] Mul name=/cvf/cvf.3/Mul_8 inputs=['/cvf/cvf.3/Abs_output_0', '/cvf/cvf.3/Abs_output_0'] outputs=['/cvf/cvf.3/Mul_8_output_0']
+node[0308] Add name=/cvf/cvf.3/Add inputs=['/cvf/cvf.3/Mul_1_output_0', '/cvf/cvf.3/Constant_2_output_0'] outputs=['/cvf/cvf.3/Add_output_0']
+node[0309] Neg name=/cvf/cvf.3/Neg inputs=['/cvf/cvf.3/Mul_8_output_0'] outputs=['/cvf/cvf.3/Neg_output_0']
+node[0310] Reciprocal name=/cvf/cvf.3/Reciprocal inputs=['/cvf/cvf.3/Add_output_0'] outputs=['/cvf/cvf.3/Reciprocal_output_0']
+node[0311] Exp name=/cvf/cvf.3/Exp inputs=['/cvf/cvf.3/Neg_output_0'] outputs=['/cvf/cvf.3/Exp_output_0']
+node[0312] Mul name=/cvf/cvf.3/Mul_2 inputs=['/cvf/cvf.3/Reciprocal_output_0', '/cvf/cvf.3/Constant_3_output_0'] outputs=['/cvf/cvf.3/Mul_2_output_0']
+node[0313] Mul name=/cvf/cvf.3/Mul_3 inputs=['/cvf/cvf.3/Mul_2_output_0', '/cvf/cvf.3/Constant_4_output_0'] outputs=['/cvf/cvf.3/Mul_3_output_0']
+node[0314] Sub name=/cvf/cvf.3/Sub inputs=['/cvf/cvf.3/Mul_3_output_0', '/cvf/cvf.3/Constant_5_output_0'] outputs=['/cvf/cvf.3/Sub_output_0']
+node[0315] Mul name=/cvf/cvf.3/Mul_4 inputs=['/cvf/cvf.3/Sub_output_0', '/cvf/cvf.3/Mul_2_output_0'] outputs=['/cvf/cvf.3/Mul_4_output_0']
+node[0316] Add name=/cvf/cvf.3/Add_1 inputs=['/cvf/cvf.3/Mul_4_output_0', '/cvf/cvf.3/Constant_6_output_0'] outputs=['/cvf/cvf.3/Add_1_output_0']
+node[0317] Mul name=/cvf/cvf.3/Mul_5 inputs=['/cvf/cvf.3/Add_1_output_0', '/cvf/cvf.3/Mul_2_output_0'] outputs=['/cvf/cvf.3/Mul_5_output_0']
+node[0318] Sub name=/cvf/cvf.3/Sub_1 inputs=['/cvf/cvf.3/Mul_5_output_0', '/cvf/cvf.3/Constant_7_output_0'] outputs=['/cvf/cvf.3/Sub_1_output_0']
+node[0319] Mul name=/cvf/cvf.3/Mul_6 inputs=['/cvf/cvf.3/Sub_1_output_0', '/cvf/cvf.3/Mul_2_output_0'] outputs=['/cvf/cvf.3/Mul_6_output_0']
+node[0320] Add name=/cvf/cvf.3/Add_2 inputs=['/cvf/cvf.3/Mul_6_output_0', '/cvf/cvf.3/Constant_8_output_0'] outputs=['/cvf/cvf.3/Add_2_output_0']
+node[0321] Mul name=/cvf/cvf.3/Mul_7 inputs=['/cvf/cvf.3/Add_2_output_0', '/cvf/cvf.3/Mul_2_output_0'] outputs=['/cvf/cvf.3/Mul_7_output_0']
+node[0322] Mul name=/cvf/cvf.3/Mul_9 inputs=['/cvf/cvf.3/Mul_7_output_0', '/cvf/cvf.3/Exp_output_0'] outputs=['/cvf/cvf.3/Mul_9_output_0']
+node[0323] Sub name=/cvf/cvf.3/Sub_2 inputs=['/cvf/cvf.3/Constant_9_output_0', '/cvf/cvf.3/Mul_9_output_0'] outputs=['/cvf/cvf.3/Sub_2_output_0']
+node[0324] Neg name=/cvf/cvf.3/Neg_1 inputs=['/cvf/cvf.3/Sub_2_output_0'] outputs=['/cvf/cvf.3/Neg_1_output_0']
+node[0325] Where name=/cvf/cvf.3/Where inputs=['/cvf/cvf.3/GreaterOrEqual_output_0', '/cvf/cvf.3/Sub_2_output_0', '/cvf/cvf.3/Neg_1_output_0'] outputs=['/cvf/cvf.3/Where_output_0']
+node[0326] Add name=/cvf/cvf.3/Add_3 inputs=['/cvf/cvf.3/Where_output_0', '/cvf/cvf.3/Constant_12_output_0'] outputs=['/cvf/cvf.3/Add_3_output_0']
+node[0327] Mul name=/cvf/cvf.3/Mul_11 inputs=['/cvf/cvf.3/Mul_10_output_0', '/cvf/cvf.3/Add_3_output_0'] outputs=['/cvf/cvf.3/Mul_11_output_0']
+node[0328] Pad name=/cvf/cvf.4/Pad inputs=['/cvf/cvf.3/Mul_11_output_0', '/cvf/cvf.4/Cast_output_0'] outputs=['/cvf/cvf.4/Pad_output_0']
+node[0329] QuantizeLinear name=/cvf/cvf.4/Pad_output_0_QuantizeLinear inputs=['/cvf/cvf.4/Pad_output_0', '/cvf/cvf.4/Pad_output_0_scale', '/cvf/cvf.4/Pad_output_0_zero_point'] outputs=['/cvf/cvf.4/Pad_output_0_QuantizeLinear_Output']
+node[0330] DequantizeLinear name=/cvf/cvf.4/Pad_output_0_DequantizeLinear inputs=['/cvf/cvf.4/Pad_output_0_QuantizeLinear_Output', '/cvf/cvf.4/Pad_output_0_scale', '/cvf/cvf.4/Pad_output_0_zero_point'] outputs=['/cvf/cvf.4/Pad_output_0_DequantizeLinear_Output']
+node[0331] Conv name=/cvf/cvf.4/Conv inputs=['/cvf/cvf.4/Pad_output_0_DequantizeLinear_Output', 'model.cvf.4.weight_DequantizeLinear_Output', 'model.cvf.4.bias'] outputs=['/cvf/cvf.4/Conv_output_0']
+node[0332] QuantizeLinear name=/cvf/cvf.4/Conv_output_0_QuantizeLinear inputs=['/cvf/cvf.4/Conv_output_0', '/cvf/cvf.4/Conv_output_0_scale', '/cvf/cvf.4/Conv_output_0_zero_point'] outputs=['/cvf/cvf.4/Conv_output_0_QuantizeLinear_Output']
+node[0333] DequantizeLinear name=/cvf/cvf.4/Conv_output_0_DequantizeLinear inputs=['/cvf/cvf.4/Conv_output_0_QuantizeLinear_Output', '/cvf/cvf.4/Conv_output_0_scale', '/cvf/cvf.4/Conv_output_0_zero_point'] outputs=['/cvf/cvf.4/Conv_output_0_DequantizeLinear_Output']
+node[0334] Pad name=/cvf/cvf.5/Pad inputs=['/cvf/cvf.4/Conv_output_0_DequantizeLinear_Output', '/cvf/cvf.5/Cast_output_0'] outputs=['/cvf/cvf.5/Pad_output_0']
+node[0335] QuantizeLinear name=/cvf/cvf.5/Pad_output_0_QuantizeLinear inputs=['/cvf/cvf.5/Pad_output_0', '/cvf/cvf.5/Pad_output_0_scale', '/cvf/cvf.5/Pad_output_0_zero_point'] outputs=['/cvf/cvf.5/Pad_output_0_QuantizeLinear_Output']
+node[0336] DequantizeLinear name=/cvf/cvf.5/Pad_output_0_DequantizeLinear inputs=['/cvf/cvf.5/Pad_output_0_QuantizeLinear_Output', '/cvf/cvf.5/Pad_output_0_scale', '/cvf/cvf.5/Pad_output_0_zero_point'] outputs=['/cvf/cvf.5/Pad_output_0_DequantizeLinear_Output']
+node[0337] Conv name=/cvf/cvf.5/Conv inputs=['/cvf/cvf.5/Pad_output_0_DequantizeLinear_Output', 'model.cvf.5.weight_DequantizeLinear_Output', 'model.cvf.5.bias'] outputs=['/cvf/cvf.5/Conv_output_0']
+node[0338] QuantizeLinear name=/cvf/cvf.5/Conv_output_0_QuantizeLinear inputs=['/cvf/cvf.5/Conv_output_0', '/cvf/cvf.5/Conv_output_0_scale', '/cvf/cvf.5/Conv_output_0_zero_point'] outputs=['/cvf/cvf.5/Conv_output_0_QuantizeLinear_Output']
+node[0339] DequantizeLinear name=/cvf/cvf.5/Conv_output_0_DequantizeLinear inputs=['/cvf/cvf.5/Conv_output_0_QuantizeLinear_Output', '/cvf/cvf.5/Conv_output_0_scale', '/cvf/cvf.5/Conv_output_0_zero_point'] outputs=['/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output']
+node[0340] ReduceMean name=/cvf/cvf.6/ReduceMean inputs=['/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output', '/cvf/cvf.6/Constant_output_0'] outputs=['/cvf/cvf.6/ReduceMean_output_0']
+node[0341] Sub name=/cvf/cvf.6/Sub inputs=['/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output', '/cvf/cvf.6/ReduceMean_output_0'] outputs=['/cvf/cvf.6/Sub_output_0'][0;93m2026-12-05 22:24:25.671411653 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_3_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:24:25.671437091 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_1_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 22:24:25.671477143 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_2_output_0'. It is not used by any node and should be removed from the model.[m
+Traceback (most recent call last):
+  File "<stdin>", line 815, in <module>
+  File "<stdin>", line 568, in main
+  File "/home/user/onnx2tflite_env/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_inference_collection.py", line 296, in run
+    return self._sess.run(output_names, input_feed, run_options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onnxruntime.capi.onnxruntime_pybind11_state.InvalidArgument: [ONNXRuntimeError] : 2 : INVALID_ARGUMENT : Unexpected input data type. Actual: (tensor(int8)) , expected: (tensor(bool))
+
+node[0342] Mul name=/cvf/cvf.6/Mul inputs=['/cvf/cvf.6/Sub_output_0', '/cvf/cvf.6/Sub_output_0'] outputs=['/cvf/cvf.6/Mul_output_0']
+node[0343] ReduceMean name=/cvf/cvf.6/ReduceMean_1 inputs=['/cvf/cvf.6/Mul_output_0', '/cvf/cvf.6/Constant_1_output_0'] outputs=['/cvf/cvf.6/ReduceMean_1_output_0']
+node[0344] Add name=/cvf/cvf.6/Add inputs=['/cvf/cvf.6/ReduceMean_1_output_0', '/cvf/cvf.6/Constant_2_output_0'] outputs=['/cvf/cvf.6/Add_output_0']
+node[0345] Sqrt name=/cvf/cvf.6/Sqrt inputs=['/cvf/cvf.6/Add_output_0'] outputs=['/cvf/cvf.6/Sqrt_output_0']
+node[0346] Div name=/cvf/cvf.6/Div inputs=['/cvf/cvf.6/Sub_output_0', '/cvf/cvf.6/Sqrt_output_0'] outputs=['/cvf/cvf.6/Div_output_0']
+node[0347] Mul name=/cvf/cvf.6/Mul_1 inputs=['/cvf/cvf.6/Div_output_0', 'model.cvf.6.weight'] outputs=['/cvf/cvf.6/Mul_1_output_0']
+node[0348] Add name=/cvf/cvf.6/Add_1 inputs=['/cvf/cvf.6/Mul_1_output_0', 'model.cvf.6.bias'] outputs=['/cvf/cvf.6/Add_1_output_0']
+node[0349] Mul name=/cvf/cvf.7/Mul inputs=['/cvf/cvf.6/Add_1_output_0', '/cvf/cvf.7/Constant_output_0'] outputs=['/cvf/cvf.7/Mul_output_0']
+node[0350] GreaterOrEqual name=/cvf/cvf.7/GreaterOrEqual inputs=['/cvf/cvf.6/Add_1_output_0', '/cvf/cvf.7/Constant_10_output_0'] outputs=['/cvf/cvf.7/GreaterOrEqual_output_0']
+node[0351] Mul name=/cvf/cvf.7/Mul_10 inputs=['/cvf/cvf.6/Add_1_output_0', '/cvf/cvf.7/Constant_11_output_0'] outputs=['/cvf/cvf.7/Mul_10_output_0']
+node[0352] Abs name=/cvf/cvf.7/Abs inputs=['/cvf/cvf.7/Mul_output_0'] outputs=['/cvf/cvf.7/Abs_output_0']
+node[0353] Mul name=/cvf/cvf.7/Mul_1 inputs=['/cvf/cvf.7/Abs_output_0', '/cvf/cvf.7/Constant_1_output_0'] outputs=['/cvf/cvf.7/Mul_1_output_0']
+node[0354] Mul name=/cvf/cvf.7/Mul_8 inputs=['/cvf/cvf.7/Abs_output_0', '/cvf/cvf.7/Abs_output_0'] outputs=['/cvf/cvf.7/Mul_8_output_0']
+node[0355] Add name=/cvf/cvf.7/Add inputs=['/cvf/cvf.7/Mul_1_output_0', '/cvf/cvf.7/Constant_2_output_0'] outputs=['/cvf/cvf.7/Add_output_0']
+node[0356] Neg name=/cvf/cvf.7/Neg inputs=['/cvf/cvf.7/Mul_8_output_0'] outputs=['/cvf/cvf.7/Neg_output_0']
+node[0357] Reciprocal name=/cvf/cvf.7/Reciprocal inputs=['/cvf/cvf.7/Add_output_0'] outputs=['/cvf/cvf.7/Reciprocal_output_0']
+node[0358] Exp name=/cvf/cvf.7/Exp inputs=['/cvf/cvf.7/Neg_output_0'] outputs=['/cvf/cvf.7/Exp_output_0']
+node[0359] Mul name=/cvf/cvf.7/Mul_2 inputs=['/cvf/cvf.7/Reciprocal_output_0', '/cvf/cvf.7/Constant_3_output_0'] outputs=['/cvf/cvf.7/Mul_2_output_0']
+node[0360] Mul name=/cvf/cvf.7/Mul_3 inputs=['/cvf/cvf.7/Mul_2_output_0', '/cvf/cvf.7/Constant_4_output_0'] outputs=['/cvf/cvf.7/Mul_3_output_0']
+node[0361] Sub name=/cvf/cvf.7/Sub inputs=['/cvf/cvf.7/Mul_3_output_0', '/cvf/cvf.7/Constant_5_output_0'] outputs=['/cvf/cvf.7/Sub_output_0']
+node[0362] Mul name=/cvf/cvf.7/Mul_4 inputs=['/cvf/cvf.7/Sub_output_0', '/cvf/cvf.7/Mul_2_output_0'] outputs=['/cvf/cvf.7/Mul_4_output_0']
+node[0363] Add name=/cvf/cvf.7/Add_1 inputs=['/cvf/cvf.7/Mul_4_output_0', '/cvf/cvf.7/Constant_6_output_0'] outputs=['/cvf/cvf.7/Add_1_output_0']
+node[0364] Mul name=/cvf/cvf.7/Mul_5 inputs=['/cvf/cvf.7/Add_1_output_0', '/cvf/cvf.7/Mul_2_output_0'] outputs=['/cvf/cvf.7/Mul_5_output_0']
+node[0365] Sub name=/cvf/cvf.7/Sub_1 inputs=['/cvf/cvf.7/Mul_5_output_0', '/cvf/cvf.7/Constant_7_output_0'] outputs=['/cvf/cvf.7/Sub_1_output_0']
+node[0366] Mul name=/cvf/cvf.7/Mul_6 inputs=['/cvf/cvf.7/Sub_1_output_0', '/cvf/cvf.7/Mul_2_output_0'] outputs=['/cvf/cvf.7/Mul_6_output_0']
+node[0367] Add name=/cvf/cvf.7/Add_2 inputs=['/cvf/cvf.7/Mul_6_output_0', '/cvf/cvf.7/Constant_8_output_0'] outputs=['/cvf/cvf.7/Add_2_output_0']
+node[0368] Mul name=/cvf/cvf.7/Mul_7 inputs=['/cvf/cvf.7/Add_2_output_0', '/cvf/cvf.7/Mul_2_output_0'] outputs=['/cvf/cvf.7/Mul_7_output_0']
+node[0369] Mul name=/cvf/cvf.7/Mul_9 inputs=['/cvf/cvf.7/Mul_7_output_0', '/cvf/cvf.7/Exp_output_0'] outputs=['/cvf/cvf.7/Mul_9_output_0']
+node[0370] Sub name=/cvf/cvf.7/Sub_2 inputs=['/cvf/cvf.7/Constant_9_output_0', '/cvf/cvf.7/Mul_9_output_0'] outputs=['/cvf/cvf.7/Sub_2_output_0']
+node[0371] Neg name=/cvf/cvf.7/Neg_1 inputs=['/cvf/cvf.7/Sub_2_output_0'] outputs=['/cvf/cvf.7/Neg_1_output_0']
+node[0372] Where name=/cvf/cvf.7/Where inputs=['/cvf/cvf.7/GreaterOrEqual_output_0', '/cvf/cvf.7/Sub_2_output_0', '/cvf/cvf.7/Neg_1_output_0'] outputs=['/cvf/cvf.7/Where_output_0']
+node[0373] Add name=/cvf/cvf.7/Add_3 inputs=['/cvf/cvf.7/Where_output_0', '/cvf/cvf.7/Constant_12_output_0'] outputs=['/cvf/cvf.7/Add_3_output_0']
+node[0374] Mul name=/cvf/cvf.7/Mul_11 inputs=['/cvf/cvf.7/Mul_10_output_0', '/cvf/cvf.7/Add_3_output_0'] outputs=['/cvf/cvf.7/Mul_11_output_0']
+node[0375] Pad name=/cvf/cvf.8/Pad inputs=['/cvf/cvf.7/Mul_11_output_0', '/cvf/cvf.8/Cast_output_0'] outputs=['/cvf/cvf.8/Pad_output_0']
+node[0376] QuantizeLinear name=/cvf/cvf.8/Pad_output_0_QuantizeLinear inputs=['/cvf/cvf.8/Pad_output_0', '/cvf/cvf.8/Pad_output_0_scale', '/cvf/cvf.8/Pad_output_0_zero_point'] outputs=['/cvf/cvf.8/Pad_output_0_QuantizeLinear_Output']
+node[0377] DequantizeLinear name=/cvf/cvf.8/Pad_output_0_DequantizeLinear inputs=['/cvf/cvf.8/Pad_output_0_QuantizeLinear_Output', '/cvf/cvf.8/Pad_output_0_scale', '/cvf/cvf.8/Pad_output_0_zero_point'] outputs=['/cvf/cvf.8/Pad_output_0_DequantizeLinear_Output']
+node[0378] Conv name=/cvf/cvf.8/Conv inputs=['/cvf/cvf.8/Pad_output_0_DequantizeLinear_Output', 'model.cvf.8.weight_DequantizeLinear_Output', 'model.cvf.8.bias'] outputs=['/cvf/cvf.8/Conv_output_0']
+node[0379] QuantizeLinear name=/cvf/cvf.8/Conv_output_0_QuantizeLinear inputs=['/cvf/cvf.8/Conv_output_0', '/cvf/cvf.8/Conv_output_0_scale', '/cvf/cvf.8/Conv_output_0_zero_point'] outputs=['/cvf/cvf.8/Conv_output_0_QuantizeLinear_Output']
+node[0380] DequantizeLinear name=/cvf/cvf.8/Conv_output_0_DequantizeLinear inputs=['/cvf/cvf.8/Conv_output_0_QuantizeLinear_Output', '/cvf/cvf.8/Conv_output_0_scale', '/cvf/cvf.8/Conv_output_0_zero_point'] outputs=['/cvf/cvf.8/Conv_output_0_DequantizeLinear_Output']
+node[0381] Transpose name=/Transpose_1 inputs=['/cvf/cvf.8/Conv_output_0_DequantizeLinear_Output'] outputs=['/Transpose_1_output_0']
+node[0382] Shape name=/Shape inputs=['/Transpose_1_output_0'] outputs=['/Shape_output_0']
+node[0383] ConstantOfShape name=/ConstantOfShape_1 inputs=['/Shape_output_0'] outputs=['/ConstantOfShape_1_output_0']
+node[0384] Where name=/Where_4 inputs=['/Or_1_output_0', '/Transpose_1_output_0', '/ConstantOfShape_1_output_0'] outputs=['/Where_4_output_0']
+node[0385] Add name=/Add inputs=['/Where_output_0', '/Where_4_output_0'] outputs=['/Add_output_0']
+node[0386] Div name=/Div_1 inputs=['/Add_output_0', '/Constant_23_output_0'] outputs=['/Div_1_output_0']
+node[0387] Concat name=/Concat_1 inputs=['/Div_1_output_0', '/Where_5_output_0', 'x_mark', '/Reshape_output_0'] outputs=['/Concat_1_output_0']
+node[0388] Transpose name=/Transpose_2 inputs=['/Concat_1_output_0'] outputs=['/Transpose_2_output_0']
+
+Full path terminates at:
+  Q input: /Transpose_2_output_0
+  Q output: /Transpose_2_output_0_QuantizeLinear_Output
+
+==============================================================================
+8. EXPOSE ONNX INTERMEDIATE VALUES TO ONNX RUNTIME
+==============================================================================
+Added 323 intermediate ONNX outputs.
+Required Q float input exposed=True
+Q output exposed=True
+ONNX model inputs:
+  x_values shape=[1, 900, 6] type=tensor(float)
+  missing_mask shape=[1, 900, 6] type=tensor(bool)
+  x_mark shape=[1, 900, 3] type=tensor(float)
+  worker_features_18 shape=[1, 18] type=tensor(float)
+  compact_values shape=[1, 1800, 6] type=tensor(float)
+  feed x_values <- NPZ[x_values] shape=(1, 900, 6) dtype=float32
+  feed missing_mask <- NPZ[missing_mask] shape=(1, 900, 6) dtype=int8
+  feed x_mark <- NPZ[x_mark] shape=(1, 900, 3) dtype=float32
+  feed worker_features_18 <- NPZ[worker_features_18] shape=(1, 18) dtype=float32
+  feed compact_values <- NPZ[compact_values] shape=(1, 1800, 6) dtype=float32
+
+[FAIL] Diagnostic script encountered an error.
+
+============================================================
+AUDIT EXIT CODE: 1
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_conv156_input_concat_quant_boundary_audit_20261205_222423.log
+END: 2026-12-05 22:24:26 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
