@@ -1,0 +1,115 @@
+============================================================
+CVF0 CONV0 INT64 ACCUMULATOR / REQUANTIZATION AUDIT
+START: 2026-12-05 23:00:24 +0800
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf0_conv0_accumulator_requant_20261205_230024.log
+============================================================
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796482824.386891  229622 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796482825.150327  229622 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+[0;93m2026-12-05 23:00:25.961989232 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_3_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 23:00:25.962012075 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_1_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-05 23:00:25.962050588 [W:onnxruntime:, graph.cc:5241 CleanUnusedInitializersAndNodeArgs] Removing initializer '/Constant_2_output_0'. It is not used by any node and should be removed from the model.[m
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:465: UserWarning: Warning: Enabling `experimental_preserve_all_tensors` with the BUILTIN or AUTO op resolver is intended for debugging purposes only. Be aware that this can significantly increase memory usage by storing all intermediate tensors. If you encounter memory problems or are not actively debugging, consider disabling this option.
+  warnings.warn(
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+Traceback (most recent call last):
+  File "<stdin>", line 950, in <module>
+  File "<stdin>", line 694, in main
+RuntimeError: ONNX CVF0 filter expected rank 4, got (16, 6, 3)
+
+==============================================================================
+1. ARTIFACT IDENTITY
+==============================================================================
+02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+[PASS] All artifact hashes match.
+TensorFlow=2.21.0 ONNX=1.20.1 ORT=1.24.4 NumPy=2.5.4
+
+==============================================================================
+2. SAMPLE317
+==============================================================================
+
+==============================================================================
+3. ONNX CVF0 TYPED QUANTIZED REFERENCE
+==============================================================================
+
+ONNX CVF0 Conv:
+  inputs=['/cvf/cvf.0/Pad_output_0_DequantizeLinear_Output', 'model.cvf.0.weight_DequantizeLinear_Output', 'model.cvf.0.bias']
+  outputs=['/cvf/cvf.0/Conv_output_0']
+ONNX CVF0 Pad QuantizeLinear output: shape=(1, 6, 902) dtype=int8 CRC=0530e9a3 range=[-28,23]
+ONNX CVF0 Conv float output: shape=(1, 16, 900) dtype=float32 CRC=a3f51cc8 range=[-0.5751668214797974,0.4611573815345764]
+ONNX CVF0 Conv QuantizeLinear output: shape=(1, 16, 900) dtype=int8 CRC=69c67bb1 range=[-26,21]
+
+ONNX CVF0 quantization:
+  Pad Q scale=0.037776194512844086 zero_point=0
+  Conv Q scale=0.022140227258205414 zero_point=0
+  Quantized filter=model.cvf.0.weight_quantized shape=(16, 6, 3) CRC=7fefdc05
+  Quantized bias=model.cvf.0.bias_quantized shape=(16,) CRC=9eb70222
+
+==============================================================================
+4. RUN TFLITE REFERENCE AND DELEGATE PATHS
+==============================================================================
+
+Running resolver: BUILTIN_REF
+BUILTIN_REF tensor310 /cvf/cvf.0/Pad_output_0_DequantizeLinear_Output_4D_: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4 range=[-28,23]
+  scales=[0.03777619] zero_points=[0] axis=0
+BUILTIN_REF tensor311 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 16) dtype=int8 CRC=dd790162 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN_REF tensor133 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 16) dtype=int8 CRC=dd790162 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN_REF tensor57 model.cvf.0.weight_DequantizeLinear_Output: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f range=[-127,127]
+  scales=[0.0018623  0.00176057 0.0016866  0.00164394 0.00169739 0.00172647
+ 0.00162885 0.00183142 0.0017146  0.00190595 0.00165356 0.00170848
+ 0.00137379 0.0017556  0.00175747 0.00173607] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+BUILTIN_REF tensor68 model.cvf.0.bias: shape=(16,) dtype=int32 CRC=9eb70222 range=[-305,203]
+  scales=[7.0350725e-05 6.6507651e-05 6.3713262e-05 6.2101957e-05 6.4120904e-05
+ 6.5219356e-05 6.1531668e-05 6.9184229e-05 6.4771040e-05 7.1999610e-05
+ 6.2465078e-05 6.4539789e-05 5.1896455e-05 6.6319873e-05 6.6390618e-05
+ 6.5582259e-05] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+
+Running resolver: BUILTIN
+BUILTIN tensor310 /cvf/cvf.0/Pad_output_0_DequantizeLinear_Output_4D_: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4 range=[-28,23]
+  scales=[0.03777619] zero_points=[0] axis=0
+BUILTIN tensor311 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output_4D_: shape=(1, 900, 1, 16) dtype=int8 CRC=3150bb90 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN tensor133 /cvf/cvf.0/Conv_output_0_DequantizeLinear_Output: shape=(1, 900, 16) dtype=int8 CRC=3150bb90 range=[-26,21]
+  scales=[0.02214023] zero_points=[0] axis=0
+BUILTIN tensor57 model.cvf.0.weight_DequantizeLinear_Output: shape=(16, 3, 1, 6) dtype=int8 CRC=8ab0556f range=[-127,127]
+  scales=[0.0018623  0.00176057 0.0016866  0.00164394 0.00169739 0.00172647
+ 0.00162885 0.00183142 0.0017146  0.00190595 0.00165356 0.00170848
+ 0.00137379 0.0017556  0.00175747 0.00173607] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+BUILTIN tensor68 model.cvf.0.bias: shape=(16,) dtype=int32 CRC=9eb70222 range=[-305,203]
+  scales=[7.0350725e-05 6.6507651e-05 6.3713262e-05 6.2101957e-05 6.4120904e-05
+ 6.5219356e-05 6.1531668e-05 6.9184229e-05 6.4771040e-05 7.1999610e-05
+ 6.2465078e-05 6.4539789e-05 5.1896455e-05 6.6319873e-05 6.6390618e-05
+ 6.5582259e-05] zero_points=[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0] axis=0
+
+==============================================================================
+5. VERIFY CVF0 INPUT / FILTER / BIAS
+==============================================================================
+
+TFLite tensor310 Conv input vs ONNX Pad QuantizeLinear INT8
+  A: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4
+  B: shape=(1, 902, 1, 6) dtype=int8 CRC=725a35a4
+  mismatches=0/5412 max_abs=0 MAE=0
+
+[FAIL] CVF0 audit failed.
+Traceback (most recent call last):
+  File "<stdin>", line 950, in <module>
+  File "<stdin>", line 694, in main
+RuntimeError: ONNX CVF0 filter expected rank 4, got (16, 6, 3)
+
+============================================================
+AUDIT EXIT CODE: 1
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cvf0_conv0_accumulator_requant_20261205_230024.log
+END: 2026-12-05 23:00:26 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
