@@ -1,0 +1,836 @@
+============================================================
+HEAT-STROKE TCN V6 - ALL CONV2D Q31 TIES-TO-EVEN AUDIT
+START: 2026-12-05 21:37:43 +0800
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_all_conv_q31_ties_even_final_20261205_213743.log
+============================================================
+[1] File identity
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796477863.952553  227817 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796477863.952751  227817 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+I0000 00:00:1796477863.982738  227817 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796477864.679829  227817 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796477864.680024  227817 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+Python=3.12.16
+TensorFlow=2.21.0
+NumPy=2.5.4
+MODEL=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+NPZ=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+
+[1] Confirm TensorFlow interpreter API
+OpResolverType members: [<OpResolverType.AUTO: 0>, <OpResolverType.BUILTIN: 1>, <OpResolverType.BUILTIN_REF: 2>, <OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES: 3>]
+
+NPZ arrays:
+  x_values: shape=(1, 900, 6), dtype=float32
+  missing_mask: shape=(1, 900, 6), dtype=int8
+  x_mark: shape=(1, 900, 3), dtype=float32
+  worker_features_18: shape=(1, 18), dtype=float32
+  compact_values: shape=(1, 1800, 6), dtype=float32
+  reference_output: shape=(1, 900, 6), dtype=float32
+  floatmask_reference_output: shape=(1, 900, 6), dtype=float32
+
+[2] Create BUILTIN_REF interpreter with intermediate preservation
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+
+Input mapping:
+  tensor=0 x_values <- x_values; dtype=float32; shape=(1, 900, 6); CRC=5ebd8a33
+  tensor=1 missing_mask <- missing_mask; dtype=int8; shape=(1, 900, 6); CRC=28d781d5
+  tensor=2 x_mark <- x_mark; dtype=float32; shape=(1, 900, 3); CRC=7f4d9ed4
+  tensor=3 worker_features_18 <- worker_features_18; dtype=float32; shape=(1, 18); CRC=ab77780d
+  tensor=4 compact_values <- compact_values; dtype=float32; shape=(1, 1800, 6); CRC=53f05e70
+
+[3] Run BUILTIN_REF
+  BUILTIN_REF output reconstructed_values: shape=(1, 900, 6), CRC=57f506d3
+[PASS] BUILTIN_REF baseline reproduced.
+
+[4] Run ordinary AUTO/XNNPACK without preservation
+INFO: Created TensorFlow Lite XNNPACK delegate for CPU.
+  AUTO_XNNPACK output reconstructed_values: shape=(1, 900, 6), CRC=9ffa0466
+[PASS] Ordinary AUTO/XNNPACK baseline reproduced.
+
+[5] Run explicit delegate-free interpreter with preservation
+  BUILTIN_NO_DEFAULT_DELEGATES output reconstructed_values: shape=(1, 900, 6), CRC=a66dd97a
+
+DEBUG_OUTPUT_EQUALS_REF=False
+DEBUG_OUTPUT_EQUALS_AUTO=False
+
+[6] Parse FlatBuffer operators
+FlatBuffer operators=303
+CONV_2D count=27
+DEPTHWISE_CONV_2D count=20
+
+[7] Audit all Conv2D operators
+
+------------------------------------------------------------
+CONV 1/27 | FlatBuffer operator #51
+  Tensor IDs: input=310, filter=57, bias=68, output=311
+  Shapes: debug_input=(1, 902, 1, 6), filter=(16, 3, 1, 6), output=(1, 900, 1, 16)
+  Quant: input_scale=0.0377761945128, input_zp=0, output_scale=0.0221402272582, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=3.46931e-12
+  Q31 shifts=[-8]
+  REF/debug input differences=0, max_abs=0, REF_CRC=725a35a4, DEBUG_CRC=725a35a4
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-8880,6616]
+  TIES-EVEN vs DEBUG: candidate_CRC=3150bb90, DEBUG_CRC=044d62ff, mismatches=27, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 2, 0, 6): candidate=-9, debug=-8, diff=-1
+    index=(0, 8, 0, 15): candidate=-7, debug=-6, diff=-1
+    index=(0, 16, 0, 3): candidate=2, debug=3, diff=-1
+    index=(0, 48, 0, 7): candidate=4, debug=5, diff=-1
+    index=(0, 79, 0, 5): candidate=-10, debug=-9, diff=-1
+    index=(0, 89, 0, 11): candidate=-1, debug=0, diff=-1
+    index=(0, 95, 0, 5): candidate=-13, debug=-12, diff=-1
+    index=(0, 178, 0, 0): candidate=1, debug=2, diff=-1
+    index=(0, 231, 0, 9): candidate=5, debug=6, diff=-1
+    index=(0, 247, 0, 7): candidate=7, debug=8, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-8880,6616]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=dd790162, REF_CRC=dd790162, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 2/27 | FlatBuffer operator #55
+  Tensor IDs: input=313, filter=58, bias=69, output=314
+  Shapes: debug_input=(1, 904, 1, 16), filter=(32, 5, 1, 16), output=(1, 900, 1, 32)
+  Quant: input_scale=0.0221402272582, input_zp=0, output_scale=0.0136459060013, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=9.02651e-13
+  Q31 shifts=[-9]
+  REF/debug input differences=35, max_abs=1, REF_CRC=8e12eace, DEBUG_CRC=7a43f830
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-23878,17371]
+  TIES-EVEN vs DEBUG: candidate_CRC=8465f6be, DEBUG_CRC=22a47435, mismatches=24, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 108, 0, 25): candidate=9, debug=10, diff=-1
+    index=(0, 156, 0, 18): candidate=4, debug=5, diff=-1
+    index=(0, 162, 0, 15): candidate=-1, debug=0, diff=-1
+    index=(0, 194, 0, 3): candidate=-15, debug=-14, diff=-1
+    index=(0, 196, 0, 6): candidate=5, debug=6, diff=-1
+    index=(0, 223, 0, 13): candidate=1, debug=2, diff=-1
+    index=(0, 371, 0, 26): candidate=12, debug=13, diff=-1
+    index=(0, 426, 0, 13): candidate=1, debug=2, diff=-1
+    index=(0, 469, 0, 18): candidate=3, debug=4, diff=-1
+    index=(0, 475, 0, 22): candidate=-7, debug=-6, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-23878,17371]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=44c775fe, REF_CRC=44c775fe, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 3/27 | FlatBuffer operator #99
+  Tensor IDs: input=340, filter=59, bias=70, output=341
+  Shapes: debug_input=(1, 906, 1, 32), filter=(64, 7, 1, 32), output=(1, 900, 1, 64)
+  Quant: input_scale=0.0553565248847, input_zp=0, output_scale=0.0379460901022, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=1.81012e-12
+  Q31 shifts=[-10, -9]
+  REF/debug input differences=962, max_abs=18, REF_CRC=d45769c6, DEBUG_CRC=3c0a92e2
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-52671,47217]
+  TIES-EVEN vs DEBUG: candidate_CRC=06823734, DEBUG_CRC=9d62a688, mismatches=21, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 58, 0, 46): candidate=7, debug=8, diff=-1
+    index=(0, 133, 0, 7): candidate=7, debug=8, diff=-1
+    index=(0, 135, 0, 46): candidate=-1, debug=0, diff=-1
+    index=(0, 165, 0, 19): candidate=1, debug=2, diff=-1
+    index=(0, 285, 0, 28): candidate=-8, debug=-7, diff=-1
+    index=(0, 356, 0, 50): candidate=10, debug=11, diff=-1
+    index=(0, 362, 0, 30): candidate=3, debug=4, diff=-1
+    index=(0, 416, 0, 63): candidate=5, debug=6, diff=-1
+    index=(0, 427, 0, 34): candidate=2, debug=3, diff=-1
+    index=(0, 438, 0, 29): candidate=0, debug=1, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-52633,47089]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=3e530291, REF_CRC=3e530291, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 4/27 | FlatBuffer operator #103
+  Tensor IDs: input=343, filter=60, bias=71, output=344
+  Shapes: debug_input=(1, 908, 1, 64), filter=(128, 9, 1, 64), output=(1, 900, 1, 128)
+  Quant: input_scale=0.0379460901022, input_zp=0, output_scale=0.0562053397298, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=8.91682e-13
+  Q31 shifts=[-12, -11]
+  REF/debug input differences=13654, max_abs=6, REF_CRC=2e28ed14, DEBUG_CRC=70e52db1
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-157311,177446]
+  TIES-EVEN vs DEBUG: candidate_CRC=7f45e19e, DEBUG_CRC=7ab82b2e, mismatches=18, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 135, 0, 48): candidate=19, debug=20, diff=-1
+    index=(0, 165, 0, 50): candidate=10, debug=11, diff=-1
+    index=(0, 260, 0, 23): candidate=10, debug=11, diff=-1
+    index=(0, 281, 0, 42): candidate=4, debug=5, diff=-1
+    index=(0, 288, 0, 70): candidate=3, debug=4, diff=-1
+    index=(0, 312, 0, 21): candidate=-1, debug=0, diff=-1
+    index=(0, 328, 0, 26): candidate=8, debug=9, diff=-1
+    index=(0, 400, 0, 38): candidate=3, debug=4, diff=-1
+    index=(0, 400, 0, 126): candidate=-4, debug=-3, diff=-1
+    index=(0, 417, 0, 108): candidate=-2, debug=-1, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-157501,177159]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=2358722e, REF_CRC=2358722e, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 5/27 | FlatBuffer operator #147
+  Tensor IDs: input=370, filter=61, bias=72, output=371
+  Shapes: debug_input=(1, 910, 1, 128), filter=(6, 11, 1, 128), output=(1, 900, 1, 6)
+  Quant: input_scale=0.0485196597874, input_zp=0, output_scale=0.35608869791, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=8.43583e-13
+  Q31 shifts=[-14, -13]
+  REF/debug input differences=13040, max_abs=10, REF_CRC=4f0e3ea5, DEBUG_CRC=373f053c
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-708813,525920]
+  TIES-EVEN vs DEBUG: candidate_CRC=b96bdcce, DEBUG_CRC=b96bdcce, mismatches=0, max_abs=0
+  [PASS] Ties-to-even matches delegate-free optimized output.
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-708591,525691]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=f3cde458, REF_CRC=f3cde458, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 6/27 | FlatBuffer operator #156
+  Tensor IDs: input=372, filter=7, bias=29, output=373
+  Shapes: debug_input=(1, 900, 1, 16), filter=(32, 1, 1, 16), output=(1, 900, 1, 32)
+  Quant: input_scale=0.580981910229, input_zp=0, output_scale=0.263616114855, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=1.16073e-10
+  Q31 shifts=[-7, -6, -5]
+  REF/debug input differences=65, max_abs=1, REF_CRC=d2599a4c, DEBUG_CRC=0eb9eba5
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-2425,2363]
+  TIES-EVEN vs DEBUG: candidate_CRC=2b5a5ae4, DEBUG_CRC=f36df3bc, mismatches=229, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 22, 0, 24): candidate=10, debug=11, diff=-1
+    index=(0, 25, 0, 29): candidate=-11, debug=-10, diff=-1
+    index=(0, 26, 0, 16): candidate=-7, debug=-6, diff=-1
+    index=(0, 27, 0, 16): candidate=-7, debug=-6, diff=-1
+    index=(0, 28, 0, 24): candidate=10, debug=11, diff=-1
+    index=(0, 30, 0, 16): candidate=-7, debug=-6, diff=-1
+    index=(0, 31, 0, 24): candidate=10, debug=11, diff=-1
+    index=(0, 32, 0, 24): candidate=10, debug=11, diff=-1
+    index=(0, 34, 0, 27): candidate=1, debug=2, diff=-1
+    index=(0, 35, 0, 7): candidate=-7, debug=-6, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-2425,2363]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=d440425b, REF_CRC=d440425b, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 7/27 | FlatBuffer operator #162
+  Tensor IDs: input=375, filter=8, bias=30, output=378
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.178717389703, input_zp=0, output_scale=0.100383803248, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.70663e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=1383, max_abs=2, REF_CRC=fe3f9f30, DEBUG_CRC=df0c21cd
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-10718,15925]
+  TIES-EVEN vs DEBUG: candidate_CRC=7dc03f02, DEBUG_CRC=ea51cef6, mismatches=172, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 2, 0, 4): candidate=-18, debug=-17, diff=-1
+    index=(0, 6, 0, 14): candidate=24, debug=25, diff=-1
+    index=(0, 15, 0, 23): candidate=-32, debug=-31, diff=-1
+    index=(0, 15, 0, 25): candidate=45, debug=46, diff=-1
+    index=(0, 21, 0, 13): candidate=45, debug=46, diff=-1
+    index=(0, 26, 0, 27): candidate=1, debug=2, diff=-1
+    index=(0, 27, 0, 4): candidate=-42, debug=-41, diff=-1
+    index=(0, 30, 0, 15): candidate=-27, debug=-26, diff=-1
+    index=(0, 33, 0, 29): candidate=49, debug=50, diff=-1
+    index=(0, 40, 0, 19): candidate=48, debug=49, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-10813,16028]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=b8a41b69, REF_CRC=b8a41b69, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 8/27 | FlatBuffer operator #167
+  Tensor IDs: input=380, filter=9, bias=31, output=383
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.279491364956, input_zp=0, output_scale=0.111164152622, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=2.84736e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=1581, max_abs=2, REF_CRC=a040fee2, DEBUG_CRC=1c473d22
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-20528,18169]
+  TIES-EVEN vs DEBUG: candidate_CRC=5c7c1acf, DEBUG_CRC=831eaaf7, mismatches=89, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 10, 0, 10): candidate=27, debug=28, diff=-1
+    index=(0, 14, 0, 15): candidate=-41, debug=-40, diff=-1
+    index=(0, 20, 0, 1): candidate=43, debug=44, diff=-1
+    index=(0, 34, 0, 17): candidate=-49, debug=-48, diff=-1
+    index=(0, 68, 0, 1): candidate=33, debug=34, diff=-1
+    index=(0, 87, 0, 5): candidate=-26, debug=-25, diff=-1
+    index=(0, 92, 0, 2): candidate=24, debug=25, diff=-1
+    index=(0, 93, 0, 17): candidate=-24, debug=-23, diff=-1
+    index=(0, 107, 0, 16): candidate=-19, debug=-18, diff=-1
+    index=(0, 130, 0, 17): candidate=-12, debug=-11, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-20563,18098]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=69691a7e, REF_CRC=69691a7e, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 9/27 | FlatBuffer operator #176
+  Tensor IDs: input=385, filter=10, bias=32, output=388
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.396906763315, input_zp=0, output_scale=0.115403696895, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.60831e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=1762, max_abs=1, REF_CRC=0cec9999, DEBUG_CRC=c368c591
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-16094,14288]
+  TIES-EVEN vs DEBUG: candidate_CRC=8c633573, DEBUG_CRC=b44c9fd3, mismatches=162, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 9, 0, 7): candidate=-49, debug=-48, diff=-1
+    index=(0, 10, 0, 15): candidate=-34, debug=-33, diff=-1
+    index=(0, 10, 0, 28): candidate=37, debug=38, diff=-1
+    index=(0, 24, 0, 15): candidate=-47, debug=-46, diff=-1
+    index=(0, 25, 0, 29): candidate=-34, debug=-33, diff=-1
+    index=(0, 33, 0, 11): candidate=-37, debug=-36, diff=-1
+    index=(0, 34, 0, 7): candidate=-48, debug=-47, diff=-1
+    index=(0, 37, 0, 28): candidate=41, debug=42, diff=-1
+    index=(0, 38, 0, 5): candidate=63, debug=64, diff=-1
+    index=(0, 38, 0, 14): candidate=47, debug=48, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-15978,14236]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=b9fb9d7c, REF_CRC=b9fb9d7c, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 10/27 | FlatBuffer operator #181
+  Tensor IDs: input=390, filter=11, bias=33, output=393
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.258385539055, input_zp=0, output_scale=0.112450927496, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=2.82132e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=2113, max_abs=1, REF_CRC=86976143, DEBUG_CRC=6280c0a7
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-22041,17695]
+  TIES-EVEN vs DEBUG: candidate_CRC=aa73b3f5, DEBUG_CRC=40d66abe, mismatches=80, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 7, 0, 7): candidate=53, debug=54, diff=-1
+    index=(0, 63, 0, 15): candidate=58, debug=59, diff=-1
+    index=(0, 79, 0, 28): candidate=36, debug=37, diff=-1
+    index=(0, 82, 0, 30): candidate=42, debug=43, diff=-1
+    index=(0, 91, 0, 15): candidate=36, debug=37, diff=-1
+    index=(0, 97, 0, 12): candidate=-31, debug=-30, diff=-1
+    index=(0, 128, 0, 12): candidate=-19, debug=-18, diff=-1
+    index=(0, 129, 0, 2): candidate=-18, debug=-17, diff=-1
+    index=(0, 138, 0, 8): candidate=16, debug=17, diff=-1
+    index=(0, 139, 0, 10): candidate=12, debug=13, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-22126,17899]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=18541304, REF_CRC=18541304, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 11/27 | FlatBuffer operator #190
+  Tensor IDs: input=395, filter=12, bias=34, output=398
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.453739136457, input_zp=0, output_scale=0.109933137894, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=4.90866e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=2557, max_abs=2, REF_CRC=24e1cc88, DEBUG_CRC=cdc8665b
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-18723,24741]
+  TIES-EVEN vs DEBUG: candidate_CRC=b71722b6, DEBUG_CRC=ae1dbcb0, mismatches=122, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 0, 0, 3): candidate=23, debug=24, diff=-1
+    index=(0, 4, 0, 3): candidate=35, debug=36, diff=-1
+    index=(0, 9, 0, 7): candidate=1, debug=2, diff=-1
+    index=(0, 10, 0, 2): candidate=-51, debug=-50, diff=-1
+    index=(0, 11, 0, 29): candidate=41, debug=42, diff=-1
+    index=(0, 16, 0, 10): candidate=-30, debug=-29, diff=-1
+    index=(0, 30, 0, 26): candidate=-56, debug=-55, diff=-1
+    index=(0, 34, 0, 23): candidate=-58, debug=-57, diff=-1
+    index=(0, 38, 0, 29): candidate=-13, debug=-12, diff=-1
+    index=(0, 57, 0, 10): candidate=-56, debug=-55, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-18858,24713]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=809d5866, REF_CRC=809d5866, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 12/27 | FlatBuffer operator #195
+  Tensor IDs: input=400, filter=13, bias=35, output=403
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.248279944062, input_zp=0, output_scale=0.117753140628, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.32903e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=2600, max_abs=2, REF_CRC=30dfaa3b, DEBUG_CRC=56fecea1
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-21541,23212]
+  TIES-EVEN vs DEBUG: candidate_CRC=e8d04f95, DEBUG_CRC=5e5cef72, mismatches=115, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 12, 0, 27): candidate=-45, debug=-44, diff=-1
+    index=(0, 23, 0, 24): candidate=54, debug=55, diff=-1
+    index=(0, 28, 0, 31): candidate=-44, debug=-43, diff=-1
+    index=(0, 44, 0, 13): candidate=-62, debug=-61, diff=-1
+    index=(0, 50, 0, 9): candidate=61, debug=62, diff=-1
+    index=(0, 54, 0, 6): candidate=-58, debug=-57, diff=-1
+    index=(0, 60, 0, 2): candidate=-50, debug=-49, diff=-1
+    index=(0, 77, 0, 13): candidate=-43, debug=-42, diff=-1
+    index=(0, 83, 0, 0): candidate=-33, debug=-32, diff=-1
+    index=(0, 85, 0, 27): candidate=-30, debug=-29, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-21605,23229]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=d81dece5, REF_CRC=d81dece5, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 13/27 | FlatBuffer operator #204
+  Tensor IDs: input=405, filter=14, bias=36, output=408
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.633884608746, input_zp=0, output_scale=0.128466054797, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=4.04922e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=3091, max_abs=1, REF_CRC=000bf95a, DEBUG_CRC=feeaca72
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-15411,16695]
+  TIES-EVEN vs DEBUG: candidate_CRC=72db9eeb, DEBUG_CRC=435252cf, mismatches=111, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 18, 0, 28): candidate=-55, debug=-54, diff=-1
+    index=(0, 20, 0, 16): candidate=40, debug=41, diff=-1
+    index=(0, 23, 0, 20): candidate=62, debug=63, diff=-1
+    index=(0, 28, 0, 24): candidate=-38, debug=-37, diff=-1
+    index=(0, 32, 0, 12): candidate=51, debug=52, diff=-1
+    index=(0, 37, 0, 8): candidate=60, debug=61, diff=-1
+    index=(0, 53, 0, 8): candidate=56, debug=57, diff=-1
+    index=(0, 55, 0, 27): candidate=48, debug=49, diff=-1
+    index=(0, 56, 0, 28): candidate=-49, debug=-48, diff=-1
+    index=(0, 64, 0, 8): candidate=51, debug=52, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-15342,16745]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=ae952a5b, REF_CRC=ae952a5b, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 14/27 | FlatBuffer operator #209
+  Tensor IDs: input=410, filter=15, bias=37, output=413
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.330914795399, input_zp=0, output_scale=0.128311932087, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.05755e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=2122, max_abs=1, REF_CRC=aa33219f, DEBUG_CRC=13c44093
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-17258,16596]
+  TIES-EVEN vs DEBUG: candidate_CRC=5263ee5a, DEBUG_CRC=0996680f, mismatches=137, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 2, 0, 11): candidate=19, debug=20, diff=-1
+    index=(0, 2, 0, 21): candidate=16, debug=17, diff=-1
+    index=(0, 5, 0, 12): candidate=18, debug=19, diff=-1
+    index=(0, 6, 0, 13): candidate=27, debug=28, diff=-1
+    index=(0, 8, 0, 24): candidate=-27, debug=-26, diff=-1
+    index=(0, 13, 0, 25): candidate=-30, debug=-29, diff=-1
+    index=(0, 19, 0, 21): candidate=38, debug=39, diff=-1
+    index=(0, 25, 0, 30): candidate=-57, debug=-56, diff=-1
+    index=(0, 29, 0, 15): candidate=-54, debug=-53, diff=-1
+    index=(0, 31, 0, 4): candidate=62, debug=63, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-17313,16737]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=4d6e6516, REF_CRC=4d6e6516, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 15/27 | FlatBuffer operator #218
+  Tensor IDs: input=415, filter=16, bias=38, output=418
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.534910321236, input_zp=0, output_scale=0.137232497334, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=1.04017e-10
+  Q31 shifts=[-9, -8, -7, -6]
+  REF/debug input differences=4450, max_abs=1, REF_CRC=7e053ff4, DEBUG_CRC=0321fa76
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-21794,28085]
+  TIES-EVEN vs DEBUG: candidate_CRC=4b72f73c, DEBUG_CRC=1f6c117d, mismatches=83, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 3, 0, 23): candidate=0, debug=1, diff=-1
+    index=(0, 5, 0, 0): candidate=-4, debug=-3, diff=-1
+    index=(0, 11, 0, 8): candidate=-32, debug=-31, diff=-1
+    index=(0, 13, 0, 3): candidate=19, debug=20, diff=-1
+    index=(0, 43, 0, 22): candidate=-48, debug=-47, diff=-1
+    index=(0, 73, 0, 30): candidate=39, debug=40, diff=-1
+    index=(0, 97, 0, 29): candidate=24, debug=25, diff=-1
+    index=(0, 105, 0, 5): candidate=-23, debug=-22, diff=-1
+    index=(0, 108, 0, 3): candidate=21, debug=22, diff=-1
+    index=(0, 122, 0, 10): candidate=-15, debug=-14, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-21753,28168]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=ba06635c, REF_CRC=ba06635c, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 16/27 | FlatBuffer operator #223
+  Tensor IDs: input=420, filter=17, bias=39, output=423
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.212597832084, input_zp=0, output_scale=0.131003960967, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=4.70292e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=3027, max_abs=2, REF_CRC=40001b73, DEBUG_CRC=931b6db9
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-29209,28973]
+  TIES-EVEN vs DEBUG: candidate_CRC=bba94e46, DEBUG_CRC=5910b39e, mismatches=97, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 20, 0, 1): candidate=37, debug=38, diff=-1
+    index=(0, 25, 0, 2): candidate=-49, debug=-48, diff=-1
+    index=(0, 30, 0, 12): candidate=-50, debug=-49, diff=-1
+    index=(0, 31, 0, 9): candidate=-45, debug=-44, diff=-1
+    index=(0, 43, 0, 16): candidate=56, debug=57, diff=-1
+    index=(0, 51, 0, 31): candidate=63, debug=64, diff=-1
+    index=(0, 52, 0, 10): candidate=58, debug=59, diff=-1
+    index=(0, 55, 0, 6): candidate=58, debug=59, diff=-1
+    index=(0, 80, 0, 1): candidate=42, debug=43, diff=-1
+    index=(0, 84, 0, 0): candidate=38, debug=39, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-29319,28925]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=242a5905, REF_CRC=242a5905, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 17/27 | FlatBuffer operator #232
+  Tensor IDs: input=425, filter=18, bias=40, output=428
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.873457431793, input_zp=0, output_scale=0.142715826631, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.62188e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=2983, max_abs=1, REF_CRC=0aae7c6e, DEBUG_CRC=85d4e214
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-17814,18445]
+  TIES-EVEN vs DEBUG: candidate_CRC=0ae235db, DEBUG_CRC=d9fbe695, mismatches=123, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 9, 0, 25): candidate=27, debug=28, diff=-1
+    index=(0, 18, 0, 25): candidate=31, debug=32, diff=-1
+    index=(0, 19, 0, 8): candidate=-34, debug=-33, diff=-1
+    index=(0, 28, 0, 19): candidate=41, debug=42, diff=-1
+    index=(0, 31, 0, 5): candidate=-52, debug=-51, diff=-1
+    index=(0, 57, 0, 5): candidate=-53, debug=-52, diff=-1
+    index=(0, 62, 0, 12): candidate=-43, debug=-42, diff=-1
+    index=(0, 68, 0, 10): candidate=-42, debug=-41, diff=-1
+    index=(0, 70, 0, 31): candidate=-41, debug=-40, diff=-1
+    index=(0, 79, 0, 20): candidate=47, debug=48, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-17913,18488]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=c6abcde6, REF_CRC=c6abcde6, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 18/27 | FlatBuffer operator #237
+  Tensor IDs: input=430, filter=19, bias=41, output=433
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.32004660368, input_zp=0, output_scale=0.133084431291, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.7338e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=2025, max_abs=2, REF_CRC=01db23e6, DEBUG_CRC=3b29a9b7
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-17863,27044]
+  TIES-EVEN vs DEBUG: candidate_CRC=055e1228, DEBUG_CRC=0e676439, mismatches=66, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 8, 0, 15): candidate=-22, debug=-21, diff=-1
+    index=(0, 23, 0, 24): candidate=-51, debug=-50, diff=-1
+    index=(0, 26, 0, 24): candidate=-55, debug=-54, diff=-1
+    index=(0, 28, 0, 17): candidate=52, debug=53, diff=-1
+    index=(0, 30, 0, 10): candidate=-58, debug=-57, diff=-1
+    index=(0, 30, 0, 13): candidate=-56, debug=-55, diff=-1
+    index=(0, 35, 0, 10): candidate=-61, debug=-60, diff=-1
+    index=(0, 38, 0, 6): candidate=56, debug=57, diff=-1
+    index=(0, 47, 0, 24): candidate=-65, debug=-64, diff=-1
+    index=(0, 48, 0, 15): candidate=-61, debug=-60, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-17925,26949]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=51f56ee2, REF_CRC=51f56ee2, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 19/27 | FlatBuffer operator #246
+  Tensor IDs: input=435, filter=20, bias=42, output=438
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=1.59476196766, input_zp=0, output_scale=0.142829969525, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=1.15065e-10
+  Q31 shifts=[-7, -6, -5]
+  REF/debug input differences=2625, max_abs=1, REF_CRC=4a92a4e7, DEBUG_CRC=402b79c6
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-13988,12782]
+  TIES-EVEN vs DEBUG: candidate_CRC=b7511b23, DEBUG_CRC=6d9fc46b, mismatches=186, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 3, 0, 22): candidate=15, debug=16, diff=-1
+    index=(0, 6, 0, 16): candidate=-10, debug=-9, diff=-1
+    index=(0, 10, 0, 31): candidate=47, debug=48, diff=-1
+    index=(0, 23, 0, 22): candidate=45, debug=46, diff=-1
+    index=(0, 35, 0, 0): candidate=-42, debug=-41, diff=-1
+    index=(0, 38, 0, 16): candidate=38, debug=39, diff=-1
+    index=(0, 42, 0, 26): candidate=-52, debug=-51, diff=-1
+    index=(0, 45, 0, 21): candidate=54, debug=55, diff=-1
+    index=(0, 45, 0, 24): candidate=-53, debug=-52, diff=-1
+    index=(0, 50, 0, 3): candidate=57, debug=58, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-13936,12940]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=ee5c4655, REF_CRC=ee5c4655, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 20/27 | FlatBuffer operator #251
+  Tensor IDs: input=440, filter=21, bias=43, output=443
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.283325284719, input_zp=0, output_scale=0.137566432357, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=3.68319e-11
+  Q31 shifts=[-8, -7, -5]
+  REF/debug input differences=3418, max_abs=2, REF_CRC=d0a9957e, DEBUG_CRC=2ebe27c0
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-20923,23394]
+  TIES-EVEN vs DEBUG: candidate_CRC=62572a88, DEBUG_CRC=61b78648, mismatches=109, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 1, 0, 21): candidate=15, debug=16, diff=-1
+    index=(0, 21, 0, 15): candidate=-48, debug=-47, diff=-1
+    index=(0, 22, 0, 15): candidate=-48, debug=-47, diff=-1
+    index=(0, 23, 0, 15): candidate=-51, debug=-50, diff=-1
+    index=(0, 39, 0, 9): candidate=58, debug=59, diff=-1
+    index=(0, 41, 0, 15): candidate=-66, debug=-65, diff=-1
+    index=(0, 49, 0, 10): candidate=-65, debug=-64, diff=-1
+    index=(0, 60, 0, 3): candidate=48, debug=49, diff=-1
+    index=(0, 65, 0, 28): candidate=54, debug=55, diff=-1
+    index=(0, 68, 0, 11): candidate=-49, debug=-48, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-21164,23341]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=70c56010, REF_CRC=70c56010, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 21/27 | FlatBuffer operator #260
+  Tensor IDs: input=445, filter=22, bias=44, output=448
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=1.17458677292, input_zp=0, output_scale=0.138056576252, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=1.09428e-10
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=3635, max_abs=1, REF_CRC=ecd17d70, DEBUG_CRC=cfc3606b
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-15782,16615]
+  TIES-EVEN vs DEBUG: candidate_CRC=dddbfaa3, DEBUG_CRC=2a024338, mismatches=134, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 3, 0, 29): candidate=-19, debug=-18, diff=-1
+    index=(0, 23, 0, 16): candidate=-63, debug=-62, diff=-1
+    index=(0, 29, 0, 14): candidate=45, debug=46, diff=-1
+    index=(0, 35, 0, 28): candidate=3, debug=4, diff=-1
+    index=(0, 57, 0, 28): candidate=-25, debug=-24, diff=-1
+    index=(0, 66, 0, 0): candidate=-1, debug=0, diff=-1
+    index=(0, 67, 0, 0): candidate=-1, debug=0, diff=-1
+    index=(0, 70, 0, 5): candidate=52, debug=53, diff=-1
+    index=(0, 107, 0, 24): candidate=28, debug=29, diff=-1
+    index=(0, 108, 0, 16): candidate=-8, debug=-7, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-15745,16620]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=d7b5459b, REF_CRC=d7b5459b, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 22/27 | FlatBuffer operator #265
+  Tensor IDs: input=450, filter=23, bias=45, output=453
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.353339016438, input_zp=0, output_scale=0.13774767518, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.12348e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=2316, max_abs=2, REF_CRC=07a13450, DEBUG_CRC=1ad869d7
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-15918,26735]
+  TIES-EVEN vs DEBUG: candidate_CRC=4d523bb3, DEBUG_CRC=775505e9, mismatches=173, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 4, 0, 16): candidate=13, debug=14, diff=-1
+    index=(0, 6, 0, 8): candidate=5, debug=6, diff=-1
+    index=(0, 9, 0, 23): candidate=14, debug=15, diff=-1
+    index=(0, 13, 0, 2): candidate=-22, debug=-21, diff=-1
+    index=(0, 21, 0, 5): candidate=-39, debug=-38, diff=-1
+    index=(0, 22, 0, 7): candidate=1, debug=2, diff=-1
+    index=(0, 28, 0, 27): candidate=-50, debug=-49, diff=-1
+    index=(0, 29, 0, 1): candidate=48, debug=49, diff=-1
+    index=(0, 42, 0, 23): candidate=51, debug=52, diff=-1
+    index=(0, 43, 0, 23): candidate=52, debug=53, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-15900,26983]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=503ca26d, REF_CRC=503ca26d, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 23/27 | FlatBuffer operator #274
+  Tensor IDs: input=455, filter=24, bias=46, output=458
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=1.11004197598, input_zp=0, output_scale=0.144407957792, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.14976e-11
+  Q31 shifts=[-8, -7, -6]
+  REF/debug input differences=5008, max_abs=2, REF_CRC=d5630769, DEBUG_CRC=81626c1a
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-25403,25560]
+  TIES-EVEN vs DEBUG: candidate_CRC=a2d1dbd1, DEBUG_CRC=ad3df5ef, mismatches=115, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 6, 0, 12): candidate=1, debug=2, diff=-1
+    index=(0, 19, 0, 4): candidate=-30, debug=-29, diff=-1
+    index=(0, 34, 0, 6): candidate=-53, debug=-52, diff=-1
+    index=(0, 48, 0, 7): candidate=-49, debug=-48, diff=-1
+    index=(0, 55, 0, 1): candidate=-59, debug=-58, diff=-1
+    index=(0, 60, 0, 28): candidate=52, debug=53, diff=-1
+    index=(0, 67, 0, 27): candidate=59, debug=60, diff=-1
+    index=(0, 75, 0, 12): candidate=-51, debug=-50, diff=-1
+    index=(0, 92, 0, 12): candidate=-38, debug=-37, diff=-1
+    index=(0, 102, 0, 3): candidate=-26, debug=-25, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-25614,25649]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=4a8e0075, REF_CRC=4a8e0075, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 24/27 | FlatBuffer operator #279
+  Tensor IDs: input=460, filter=25, bias=47, output=463
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.290793538094, input_zp=0, output_scale=0.151239514351, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=5.61016e-11
+  Q31 shifts=[-8, -7]
+  REF/debug input differences=3120, max_abs=2, REF_CRC=161ea0af, DEBUG_CRC=01d0e56b
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-27418,18173]
+  TIES-EVEN vs DEBUG: candidate_CRC=7a76a627, DEBUG_CRC=3ee92625, mismatches=104, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 2, 0, 4): candidate=-10, debug=-9, diff=-1
+    index=(0, 16, 0, 8): candidate=-18, debug=-17, diff=-1
+    index=(0, 22, 0, 21): candidate=-38, debug=-37, diff=-1
+    index=(0, 24, 0, 18): candidate=-41, debug=-40, diff=-1
+    index=(0, 54, 0, 2): candidate=-59, debug=-58, diff=-1
+    index=(0, 61, 0, 12): candidate=49, debug=50, diff=-1
+    index=(0, 72, 0, 10): candidate=48, debug=49, diff=-1
+    index=(0, 77, 0, 25): candidate=-36, debug=-35, diff=-1
+    index=(0, 80, 0, 28): candidate=-44, debug=-43, diff=-1
+    index=(0, 92, 0, 30): candidate=28, debug=29, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-27432,18065]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=d5518e69, REF_CRC=d5518e69, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 25/27 | FlatBuffer operator #288
+  Tensor IDs: input=465, filter=26, bias=48, output=468
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=1.59712100029, input_zp=0, output_scale=0.145664587617, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=6.52542e-11
+  Q31 shifts=[-8, -7, -6, -5]
+  REF/debug input differences=3515, max_abs=1, REF_CRC=eca73e93, DEBUG_CRC=7f147490
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-16671,17390]
+  TIES-EVEN vs DEBUG: candidate_CRC=73f7c7a1, DEBUG_CRC=107aaaa0, mismatches=162, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 5, 0, 28): candidate=14, debug=15, diff=-1
+    index=(0, 6, 0, 31): candidate=-7, debug=-6, diff=-1
+    index=(0, 10, 0, 14): candidate=-28, debug=-27, diff=-1
+    index=(0, 10, 0, 22): candidate=-41, debug=-40, diff=-1
+    index=(0, 18, 0, 30): candidate=-19, debug=-18, diff=-1
+    index=(0, 32, 0, 1): candidate=44, debug=45, diff=-1
+    index=(0, 35, 0, 24): candidate=57, debug=58, diff=-1
+    index=(0, 37, 0, 0): candidate=47, debug=48, diff=-1
+    index=(0, 42, 0, 14): candidate=-60, debug=-59, diff=-1
+    index=(0, 42, 0, 22): candidate=-41, debug=-40, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-16687,17353]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=19387da2, REF_CRC=19387da2, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 26/27 | FlatBuffer operator #293
+  Tensor IDs: input=470, filter=27, bias=49, output=473
+  Shapes: debug_input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+  Quant: input_scale=0.241630285978, input_zp=0, output_scale=0.14423802495, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=3.38193e-11
+  Q31 shifts=[-8, -7]
+  REF/debug input differences=4996, max_abs=4, REF_CRC=10811957, DEBUG_CRC=8ce608b6
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-22528,22808]
+  TIES-EVEN vs DEBUG: candidate_CRC=cefae749, DEBUG_CRC=5fe3bf3a, mismatches=89, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 1, 0, 18): candidate=-16, debug=-15, diff=-1
+    index=(0, 4, 0, 25): candidate=30, debug=31, diff=-1
+    index=(0, 52, 0, 12): candidate=61, debug=62, diff=-1
+    index=(0, 57, 0, 10): candidate=-56, debug=-55, diff=-1
+    index=(0, 64, 0, 22): candidate=58, debug=59, diff=-1
+    index=(0, 78, 0, 8): candidate=-48, debug=-47, diff=-1
+    index=(0, 84, 0, 17): candidate=45, debug=46, diff=-1
+    index=(0, 87, 0, 1): candidate=38, debug=39, diff=-1
+    index=(0, 89, 0, 29): candidate=35, debug=36, diff=-1
+    index=(0, 96, 0, 31): candidate=-44, debug=-43, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-22606,22944]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=a509afb7, REF_CRC=a509afb7, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+------------------------------------------------------------
+CONV 27/27 | FlatBuffer operator #300
+  Tensor IDs: input=474, filter=28, bias=50, output=475
+  Shapes: debug_input=(1, 900, 1, 32), filter=(6, 1, 1, 32), output=(1, 900, 1, 6)
+  Quant: input_scale=0.998105108738, input_zp=0, output_scale=0.076945066452, output_zp=0
+  Options: VALID, stride=1x1, dilation=1x1, activation=NONE
+  Bias scale max error=1.13688e-10
+  Q31 shifts=[-6, -5]
+  REF/debug input differences=6759, max_abs=3, REF_CRC=1556f867, DEBUG_CRC=7268e49c
+  Compute debug-path integer accumulators...
+  Debug accumulator range=[-1944,1783]
+  TIES-EVEN vs DEBUG: candidate_CRC=ef6c784f, DEBUG_CRC=676b638d, mismatches=65, max_abs=1
+  [FAIL] Ties-to-even differs from delegate-free optimized output.
+    index=(0, 16, 0, 2): candidate=14, debug=15, diff=-1
+    index=(0, 17, 0, 5): candidate=-28, debug=-27, diff=-1
+    index=(0, 31, 0, 0): candidate=-2, debug=-1, diff=-1
+    index=(0, 87, 0, 2): candidate=1, debug=2, diff=-1
+    index=(0, 94, 0, 0): candidate=-3, debug=-2, diff=-1
+    index=(0, 162, 0, 1): candidate=-1, debug=0, diff=-1
+    index=(0, 167, 0, 0): candidate=5, debug=6, diff=-1
+    index=(0, 167, 0, 1): candidate=-3, debug=-2, diff=-1
+    index=(0, 170, 0, 5): candidate=-17, debug=-16, diff=-1
+    index=(0, 178, 0, 4): candidate=-3, debug=-2, diff=-1
+  Compute REF-path integer accumulators...
+  REF accumulator range=[-1942,1796]
+  LEGACY DOUBLE-ROUND vs REF: legacy_CRC=d3d1f450, REF_CRC=d3d1f450, mismatches=0, max_abs=0
+  [PASS] Legacy double-round matches BUILTIN_REF.
+
+============================================================
+ALL CONV2D Q31 TIES-TO-EVEN SUMMARY
+============================================================
+Conv2D total=27
+Ties-even exact DEBUG matches=1
+Ties-even DEBUG mismatches=26
+Skipped operators=0
+Legacy exact REF matches=27
+Legacy REF mismatches=0
+DEBUG full output CRCs=['a66dd97a']
+AUTO/XNNPACK full output CRCs=['9ffa0466']
+[INCOMPLETE] Delegate-free full output differs from AUTO/XNNPACK. The per-op comparison is not yet sufficient to certify the XNNPACK path.
+[FAIL] At least one ties-to-even Conv2D output differs from DEBUG.
+
+============================================================
+AUDIT EXIT CODE: 1
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_all_conv_q31_ties_even_final_20261205_213743.log
+END: 2026-12-05 21:37:46 +0800
+============================================================
