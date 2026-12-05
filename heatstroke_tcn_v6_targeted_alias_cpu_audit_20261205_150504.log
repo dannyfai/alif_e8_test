@@ -1,0 +1,2270 @@
+============================================================
+TCN V6 TARGETED ALIAS AND CPU CAPTURE AUDIT
+============================================================
+Sat Dec  5 03:05:04 PM HKT 2026
+APP=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+TFLM=/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_targeted_alias_cpu_audit_20261205_150504.log
+
+========== 1. APPLICATION PROFILER AND CAPTURE REFERENCES ==========
+
+--- FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc ---
+MATCH_COUNT=118
+
+Lines 2-9:
+    2: #include <stdint.h>
+    3: #include <zephyr/kernel.h>
+    4: #include <zephyr/sys/printk.h>
+    5: #include "sample317_ethosu_first_node_reference_20261125_090938.hpp"
+    6: #include "sample317_second_ethosu_builtin_ref_20261204.hpp"
+    7: #include "sample317_third_ethosu_builtin_ref_20261204.hpp"
+    8: #include "sample317_cvf4_cvf5_builtin_ref_20261204.hpp"
+    9: 
+
+Lines 23-30:
+   23:     return crc ^ 0xFFFFFFFFU;
+   24: }
+   25: 
+   26: void Sample317BoundaryReport(
+   27:     const char* label,
+   28:     const int8_t* actual,
+   29:     uint32_t actual_bytes,
+   30:     const int8_t* reference,
+
+Lines 38-45:
+   38:         return;
+   39:     }
+   40: 
+   41:     if (actual_bytes != reference_bytes) {
+   42:         printk("TCN_V6_FIRST_ETHOS_%s: SIZE_MISMATCH idx=%u actual=%u reference=%u\n",
+   43:                label, invocation_index, actual_bytes, reference_bytes);
+   44:         k_sleep(K_MSEC(40));
+   45:         return;
+
+Lines 48-55:
+   48:     const uint32_t actual_crc = Sample317BoundaryCrc32(
+   49:         reinterpret_cast<const uint8_t*>(actual), actual_bytes);
+   50: 
+   51:     const uint32_t reference_crc = Sample317BoundaryCrc32(
+   52:         reinterpret_cast<const uint8_t*>(reference), reference_bytes);
+   53: 
+   54:     uint32_t mismatches = 0;
+   55:     uint32_t max_abs_diff = 0;
+
+Lines 57-64:
+   57: 
+   58:     int32_t actual_min = 127;
+   59:     int32_t actual_max = -128;
+   60:     int32_t reference_min = 127;
+   61:     int32_t reference_max = -128;
+   62: 
+   63:     for (uint32_t i = 0; i < actual_bytes; ++i) {
+   64:         const int32_t a = static_cast<int32_t>(actual[i]);
+
+Lines 78-85:
+   78: 
+   79:         if (a < actual_min) actual_min = a;
+   80:         if (a > actual_max) actual_max = a;
+   81:         if (r < reference_min) reference_min = r;
+   82:         if (r > reference_max) reference_max = r;
+   83:     }
+   84: 
+   85:     const uint32_t mae_milli_code = static_cast<uint32_t>(
+
+Lines 87-94:
+   87: 
+   88:     printk("TCN_V6_FIRST_ETHOS_%s: idx=%u bytes=%u actual_crc=%08x ref_crc=%08x crc_match=%u\n",
+   89:            label, invocation_index, actual_bytes,
+   90:            actual_crc, reference_crc,
+   91:            (actual_crc == reference_crc) ? 1U : 0U);
+   92:     k_sleep(K_MSEC(45));
+   93: 
+   94:     printk("TCN_V6_FIRST_ETHOS_%s_METRICS: mismatches=%u max_abs_diff=%u mae_milli_code=%u actual_range=[%d,%d] ref_range=[%d,%d]\n",
+
+Lines 99-106:
+   99: 
+  100: }  // namespace
+  101: 
+  102: extern "C" void tcn_v6_sample317_ethosu_boundary(
+  103:     const int8_t* data,
+  104:     uint32_t bytes,
+  105:     uint32_t invocation_index,
+  106:     uint32_t stage) {
+
+Lines 110-117:
+  110:                invocation_index, bytes);
+  111:         k_sleep(K_MSEC(35));
+  112: 
+  113:         Sample317BoundaryReport(
+  114:             "INPUT", data, bytes,
+  115:             sample317_ethosu_reference::kFirstEthosInput,
+  116:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosInput)),
+  117:             invocation_index);
+
+Lines 126-133:
+  126:         // Static storage avoids adding 28.8KB to the thread stack.
+  127:         static int8_t tcn_v6_first_ethos_output_snapshot[28800U];
+  128: 
+  129:         const uint32_t tcn_v6_expected_output_bytes =
+  130:             static_cast<uint32_t>(
+  131:                 sizeof(sample317_ethosu_reference::kFirstEthosOutput));
+  132: 
+  133:         if (bytes == tcn_v6_expected_output_bytes) {
+
+Lines 138-145:
+  138:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_BEGIN: idx=%u bytes=%u\n",
+  139:                    invocation_index, bytes);
+  140: 
+  141:             Sample317BoundaryReport(
+  142:                 "OUTPUT_IMMEDIATE",
+  143:                 tcn_v6_first_ethos_output_snapshot,
+  144:                 bytes,
+  145:                 sample317_ethosu_reference::kFirstEthosOutput,
+
+Lines 148-155:
+  148: 
+  149:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_END\n");
+  150:         } else {
+  151:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_SKIP: bytes=%u expected=%u\n",
+  152:                    bytes, tcn_v6_expected_output_bytes);
+  153:         }
+  154: 
+  155:         k_sleep(K_MSEC(35));
+
+Lines 156-163:
+  156: 
+  157:         Sample317BoundaryReport(
+  158:             "OUTPUT_AFTER_35MS", data, bytes,
+  159:             sample317_ethosu_reference::kFirstEthosOutput,
+  160:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosOutput)),
+  161:             invocation_index);
+  162: 
+  163: 
+
+Lines 199-206:
+  199:         // Time/channel localization of the first Ethos-U output mismatch.
+  200:         // Tensor 54 is [1, 900, 32] INT8.
+  201:         if (bytes == static_cast<uint32_t>(
+  202:                 sizeof(sample317_ethosu_reference::kFirstEthosOutput))) {
+  203:             constexpr uint32_t kRows = 900U;
+  204:             constexpr uint32_t kChannels = 32U;
+  205:             constexpr uint32_t kWindowRows = 60U;
+  206:             constexpr uint32_t kWindows = 15U;
+
+Lines 212-219:
+  212:                 uint16_t time;
+  213:                 uint8_t channel;
+  214:                 int8_t actual;
+  215:                 int8_t reference;
+  216:             };
+  217: 
+  218:             const int8_t* actual = tcn_v6_first_ethos_output_snapshot;
+  219:             const int8_t* reference =
+
+Lines 259-266:
+  259:                     const uint32_t index = t * kChannels + c;
+  260:                     const int diff =
+  261:                         static_cast<int>(actual[index]) -
+  262:                         static_cast<int>(reference[index]);
+  263: 
+  264:                     if (diff != 0) {
+  265:                         const uint32_t abs_diff =
+  266:                             static_cast<uint32_t>(diff < 0 ? -diff : diff);
+
+Lines 282-289:
+  282:                             sample.time = static_cast<uint16_t>(t);
+  283:                             sample.channel = static_cast<uint8_t>(c);
+  284:                             sample.actual = actual[index];
+  285:                             sample.reference = reference[index];
+  286:                         }
+  287:                     }
+  288:                 }
+  289: 
+
+Lines 422-429:
+  422:             for (uint32_t i = 0U; i < first_sample_count; ++i) {
+  423:                 const MismatchSample& sample = first_samples[i];
+  424:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_DIFF: time=%u channel=%u "
+  425:                        "actual=%d reference=%d\n",
+  426:                        static_cast<unsigned int>(sample.time),
+  427:                        static_cast<unsigned int>(sample.channel),
+  428:                        static_cast<int>(sample.actual),
+  429:                        static_cast<int>(sample.reference));
+
+Lines 432-439:
+  432:             }
+  433: 
+  434:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_END: mismatches=%u "
+  435:                    "expected_bytes=%u\n",
+  436:                    total_mismatches,
+  437:                    static_cast<uint32_t>(
+  438:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  439:         } else {
+
+Lines 440-447:
+  440:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_SKIP: bytes=%u expected=%u\n",
+  441:                    bytes,
+  442:                    static_cast<uint32_t>(
+  443:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  444:         }
+  445: 
+  446:         printk("TCN_V6_FIRST_ETHOS_OUTPUT_END\n");
+  447:         k_sleep(K_MSEC(35));
+
+Lines 452-459:
+  452: }
+  453: #include "BufAttributes.hpp"
+  454: #include "TcnV6Model.hpp"
+  455: #include "sample317_tcn_v6_vectors.hpp"
+  456: 
+  457: #include <zephyr/kernel.h>
+  458: #include <zephyr/sys/printk.h>
+  459: 
+
+Lines 481-488:
+  481: constexpr size_t kInputCount = 5;
+  482: constexpr size_t kOutputElements = 900U * 6U;
+  483: 
+  484: const int kExpectedRanks[kInputCount] = {3, 3, 3, 2, 3};
+  485: 
+  486: const int kExpectedDimensions[kInputCount][3] = {
+  487:     {1,  900,    6},
+  488:     {1,  900,    6},
+
+Lines 491-498:
+  491:     {1, 1800,    6}
+  492: };
+  493: 
+  494: const TfLiteType kExpectedTypes[kInputCount] = {
+  495:     kTfLiteFloat32,
+  496:     kTfLiteInt8,
+  497:     kTfLiteFloat32,
+  498:     kTfLiteFloat32,
+
+Lines 501-508:
+  501: 
+  502: bool ValidateAndPopulateInputs(tflite::MicroInterpreter* interpreter)
+  503: {
+  504:     using namespace sample317_vectors;
+  505: 
+  506:     if (interpreter == nullptr) {
+  507:         printk("TCN_V6_ERROR: null interpreter\n");
+  508:         return false;
+
+Lines 516-523:
+  516:         kCompactValues
+  517:     };
+  518: 
+  519:     const size_t expected_bytes[kInputCount] = {
+  520:         sizeof(kXValues),
+  521:         sizeof(kMissingMask),
+  522:         sizeof(kXMark),
+  523:         sizeof(kWorkerFeatures18),
+
+Lines 529-536:
+  529: 
+  530:         if (tensor == nullptr || tensor->dims == nullptr ||
+  531:             tensor->data.raw == nullptr) {
+  532:             printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+  533:                    static_cast<unsigned int>(i));
+  534:             return false;
+  535:         }
+  536: 
+
+Lines 538-545:
+  538:             printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+  539:                    static_cast<unsigned int>(i),
+  540:                    static_cast<int>(tensor->type),
+  541:                    static_cast<int>(kExpectedTypes[i]));
+  542:             return false;
+  543:         }
+  544: 
+  545:         if (tensor->dims->size != kExpectedRanks[i]) {
+
+Lines 548-555:
+  548:             return false;
+  549:         }
+  550: 
+  551:         for (int d = 0; d < kExpectedRanks[i]; ++d) {
+  552:             if (tensor->dims->data[d] != kExpectedDimensions[i][d]) {
+  553:                 printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+  554:                        static_cast<unsigned int>(i),
+  555:                        static_cast<unsigned int>(d));
+
+Lines 557-564:
+  557:             }
+  558:         }
+  559: 
+  560:         if (tensor->bytes != expected_bytes[i]) {
+  561:             printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+  562:                    static_cast<unsigned int>(i),
+  563:                    static_cast<unsigned int>(tensor->bytes),
+  564:                    static_cast<unsigned int>(expected_bytes[i]));
+
+Lines 565-572:
+  565:             return false;
+  566:         }
+  567: 
+  568:         std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+  569: 
+  570:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  571:                static_cast<unsigned int>(i),
+  572:                static_cast<int>(tensor->type),
+
+Lines 573-580:
+  573:                static_cast<unsigned int>(tensor->bytes));
+  574:     }
+  575: 
+  576:     printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  577:     return true;
+  578: }
+  579: 
+  580: bool ValidateOutput(tflite::MicroInterpreter* interpreter)
+
+Lines 604-611:
+  604: 
+  605: void ReportOutput(tflite::MicroInterpreter* interpreter)
+  606: {
+  607:     using namespace sample317_vectors;
+  608: 
+  609:     TfLiteTensor* output = interpreter->output(0);
+  610:     const float* values = reinterpret_cast<const float*>(output->data.raw);
+  611:     const float* reference = kReferenceOutput;
+
+Lines 633-640:
+  633: 
+  634:     for (size_t i = 0; i < kOutputElements; ++i) {
+  635:         const float actual = values[i];
+  636:         const float expected = reference[i];
+  637: 
+  638:         if (!std::isfinite(actual)) {
+  639:             ++nonfinite_count;
+  640:             continue;
+
+Lines 652-659:
+  652:         output_sum += static_cast<double>(actual);
+  653: 
+  654:         const double error =
+  655:             static_cast<double>(actual) - static_cast<double>(expected);
+  656:         const double absolute_error = std::fabs(error);
+  657:         const size_t channel = i % 6U;
+  658: 
+  659:         ++finite_count;
+
+Lines 696-703:
+  696:            static_cast<double>(maximum),
+  697:            mean_output);
+  698: 
+  699:     printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+  700:            "MAE=%f RMSE=%f max_abs=%f max_index=%u\n",
+  701:            static_cast<unsigned int>(kOutputElements),
+  702:            static_cast<unsigned int>(finite_count),
+  703:            static_cast<unsigned int>(nonfinite_count),
+
+Lines 706-713:
+  706:            maximum_absolute_error,
+  707:            static_cast<unsigned int>(maximum_error_index));
+  708: 
+  709:     printk("TCN_V6_SAMPLE317_ERROR_COUNTS: gt1e-6=%u gt1e-5=%u "
+  710:            "gt1e-4=%u gt1e-3=%u\n",
+  711:            static_cast<unsigned int>(count_gt_1e6),
+  712:            static_cast<unsigned int>(count_gt_1e5),
+  713:            static_cast<unsigned int>(count_gt_1e4),
+
+Lines 718-725:
+  718:             ? std::sqrt(channel_squared_error[c] /
+  719:                         static_cast<double>(channel_count[c])) : 0.0;
+  720: 
+  721:         printk("TCN_V6_SAMPLE317_CHANNEL: c=%u count=%u RMSE=%f max_abs=%f\n",
+  722:                static_cast<unsigned int>(c),
+  723:                static_cast<unsigned int>(channel_count[c]),
+  724:                channel_rmse,
+  725:                channel_maximum_absolute_error[c]);
+
+Lines 726-733:
+  726:     }
+  727: 
+  728:     if (finite_count == kOutputElements && nonfinite_count == 0U) {
+  729:         printk("TCN_V6_SAMPLE317_OUTPUTS: ALL_FINITE\n");
+  730:     } else {
+  731:         printk("TCN_V6_SAMPLE317_OUTPUTS: NONFINITE_ERROR\n");
+  732:     }
+  733: }
+
+Lines 826-833:
+  826:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  827:         const uint32_t run_number = pass + 1U;
+  828: 
+  829:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  830:                run_number, 1U + (pass * 16U));
+  831: 
+  832:         // Restore every original input tensor before each Invoke().
+  833:         if (!ValidateAndPopulateInputs(interpreter)) {
+
+Lines 898-905:
+  898:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  899:            static_cast<unsigned int>(sizeof(activationBuf)));
+  900: 
+  901:     printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+  902: }
+  903: 
+  904: 
+  905: namespace {
+
+Lines 966-973:
+  966:     TcnV6RepeatTensorStats* stats,
+  967:     const int8_t* data,
+  968:     uint32_t bytes,
+  969:     const int8_t* reference) {
+  970: 
+  971:   stats->seen = 1u;
+  972:   stats->bytes = bytes;
+  973:   stats->crc = TcnV6RepeatCrc32(data, bytes);
+
+Lines 975-982:
+  975:   stats->ref_crc = 0u;
+  976:   stats->ref_mismatches = 0xffffffffu;
+  977: 
+  978:   if (reference != nullptr) {
+  979:     stats->ref_crc = TcnV6RepeatCrc32(reference, bytes);
+  980:     stats->ref_mismatches = 0u;
+  981:   }
+  982: 
+
+Lines 993-1000:
+  993:       stats->max_value = value;
+  994:     }
+  995: 
+  996:     if (reference != nullptr && data[i] != reference[i]) {
+  997:       ++stats->ref_mismatches;
+  998:     }
+  999:   }
+ 1000: }
+
+Lines 1041-1048:
+ 1041:   if (stage == 0u) {
+ 1042:     const int8_t* ref =
+ 1043:         (bytes == 5412u)
+ 1044:             ? sample317_ethosu_reference::kFirstEthosInput
+ 1045:             : nullptr;
+ 1046: 
+ 1047:     TcnV6RepeatFillStats(
+ 1048:         &g_tcn_v6_input_stats[slot],
+
+Lines 1054-1061:
+ 1054:   } else {
+ 1055:     const int8_t* ref =
+ 1056:         (bytes == 28800u)
+ 1057:             ? sample317_ethosu_reference::kFirstEthosOutput
+ 1058:             : nullptr;
+ 1059: 
+ 1060:     TcnV6RepeatFillStats(
+ 1061:         &g_tcn_v6_output_stats[slot],
+
+Lines 1102-1109:
+ 1102: 
+ 1103:   if (stage == 0u) {
+ 1104:     const int8_t* ref =
+ 1105:         (bytes == sample317_second_ethosu_reference::kSecondEthosInputCount)
+ 1106:             ? sample317_second_ethosu_reference::kSecondEthosInput
+ 1107:             : nullptr;
+ 1108: 
+ 1109:     TcnV6RepeatFillStats(
+
+Lines 1115-1122:
+ 1115: 
+ 1116:   } else {
+ 1117:     const int8_t* ref =
+ 1118:         (bytes == sample317_second_ethosu_reference::kSecondEthosOutputCount)
+ 1119:             ? sample317_second_ethosu_reference::kSecondEthosOutput
+ 1120:             : nullptr;
+ 1121: 
+ 1122:     TcnV6RepeatFillStats(
+
+Lines 1161-1168:
+ 1161:   int32_t max_value;
+ 1162: };
+ 1163: 
+ 1164: struct TcnV6ThirdProfileRecord {
+ 1165:   uint32_t seen;
+ 1166:   int32_t status;
+ 1167:   uint32_t driver_valid;
+ 1168:   uint32_t invoke_ms;
+
+Lines 1170-1177:
+ 1170: };
+ 1171: 
+ 1172: static TcnV6ThirdBoundaryRecord g_tcn_v6_third_boundary[3][2] = {};
+ 1173: static TcnV6ThirdProfileRecord g_tcn_v6_third_profile[3] = {};
+ 1174: 
+ 1175: static int TcnV6ThirdSlot(uint32_t index) {
+ 1176:   if (index == 3u) return 0;
+ 1177:   if (index == 18u) return 1;
+
+Lines 1235-1242:
+ 1235: 
+ 1236:   if (data == nullptr ||
+ 1237:       bytes != static_cast<uint32_t>(
+ 1238:           sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes)) {
+ 1239:     return;
+ 1240:   }
+ 1241: 
+ 1242:   record.crc32 = TcnV6ThirdCrc32(data, bytes);
+
+Lines 1244-1251:
+ 1244: 
+ 1245: static void TcnV6EmitCvf5StagingSummary(void) {
+ 1246:   static const uint32_t indices[3] = {3u, 18u, 33u};
+ 1247:   const uint32_t reference_crc =
+ 1248:       sample317_cvf4_cvf5_reference::kCvf5PaddedInputCrc32;
+ 1249:   const uint32_t reference_bytes =
+ 1250:       static_cast<uint32_t>(
+ 1251:           sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes);
+
+Lines 1259-1266:
+ 1259: 
+ 1260:     const uint32_t match =
+ 1261:         (r.seen == 1u &&
+ 1262:          r.bytes == reference_bytes &&
+ 1263:          r.crc32 == reference_crc) ? 1u : 0u;
+ 1264: 
+ 1265:     printk("TCN_V6_REPEAT_CVF5_STAGING_COPY: "
+ 1266:            "run=%u idx=%u seen=%u bytes=%u "
+
+Lines 1271-1278:
+ 1271:            r.seen,
+ 1272:            r.bytes,
+ 1273:            r.crc32,
+ 1274:            reference_crc,
+ 1275:            match,
+ 1276:            r.ifm_address,
+ 1277:            r.staging_address);
+ 1278:   }
+
+Lines 1298-1305:
+ 1298:   record.min_value = 0;
+ 1299:   record.max_value = 0;
+ 1300: 
+ 1301:   const int8_t* reference = nullptr;
+ 1302:   uint32_t expected_bytes = 0u;
+ 1303: 
+ 1304:   if (stage == 0u) {
+ 1305:     reference = sample317_third_ethosu_reference::kThirdEthosInput;
+
+Lines 1306-1313:
+ 1306:     expected_bytes = static_cast<uint32_t>(
+ 1307:         sample317_third_ethosu_reference::kThirdEthosInputCount);
+ 1308:   } else {
+ 1309:     reference = sample317_third_ethosu_reference::kThirdEthosOutput;
+ 1310:     expected_bytes = static_cast<uint32_t>(
+ 1311:         sample317_third_ethosu_reference::kThirdEthosOutputCount);
+ 1312:   }
+ 1313: 
+
+Lines 1322-1329:
+ 1322: 
+ 1323:   for (uint32_t i = 0; i < bytes; ++i) {
+ 1324:     const int32_t value = static_cast<int32_t>(data[i]);
+ 1325:     if (data[i] != reference[i]) {
+ 1326:       ++record.ref_mismatch;
+ 1327:     }
+ 1328:     if (value < record.min_value) {
+ 1329:       record.min_value = value;
+
+Lines 1345-1352:
+ 1345:     return;
+ 1346:   }
+ 1347: 
+ 1348:   TcnV6ThirdProfileRecord& record = g_tcn_v6_third_profile[slot];
+ 1349:   record.seen = 1u;
+ 1350:   record.status = status;
+ 1351:   record.driver_valid = driver_valid;
+ 1352:   record.invoke_ms = invoke_ms;
+
+Lines 1364-1371:
+ 1364:         g_tcn_v6_third_boundary[run][0];
+ 1365:     const TcnV6ThirdBoundaryRecord& ofm =
+ 1366:         g_tcn_v6_third_boundary[run][1];
+ 1367:     const TcnV6ThirdProfileRecord& profile =
+ 1368:         g_tcn_v6_third_profile[run];
+ 1369: 
+ 1370:     printk("TCN_V6_REPEAT_THIRD_PARTITION_INPUT: "
+ 1371:            "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+
+Lines 1372-1379:
+ 1372:            "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+ 1373:            run + 1u, indices[run], ifm.seen, ifm.bytes,
+ 1374:            ifm.crc32,
+ 1375:            sample317_third_ethosu_reference::kThirdEthosInputCrc32,
+ 1376:            ifm.ref_mismatch, ifm.min_value, ifm.max_value);
+ 1377: 
+ 1378:     printk("TCN_V6_REPEAT_THIRD_PARTITION_OUTPUT: "
+ 1379:            "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+
+Lines 1380-1387:
+ 1380:            "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+ 1381:            run + 1u, indices[run], ofm.seen, ofm.bytes,
+ 1382:            ofm.crc32,
+ 1383:            sample317_third_ethosu_reference::kThirdEthosOutputCrc32,
+ 1384:            ofm.ref_mismatch, ofm.min_value, ofm.max_value);
+ 1385: 
+ 1386:     printk("TCN_V6_REPEAT_THIRD_PARTITION_PROFILE: "
+ 1387:            "run=%u idx=%u seen=%u status=%d drv_valid=%u "
+
+--- FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc ---
+MATCH_COUNT=3
+
+Lines 85-92:
+   85:     }
+   86: 
+   87:     // Verify that every built-in registration exists and has an invoke.
+   88:     const tflite::BuiltinOperator expected_ops[] = {
+   89:         tflite::BuiltinOperator_ABS,
+   90:         tflite::BuiltinOperator_ADD,
+   91:         tflite::BuiltinOperator_BROADCAST_ARGS,
+   92:         tflite::BuiltinOperator_BROADCAST_TO,
+
+Lines 113-120:
+  113:         tflite::BuiltinOperator_TRANSPOSE
+  114:     };
+  115: 
+  116:     for (const auto op : expected_ops) {
+  117:         const TFLMRegistration* registration = m_resolver.FindOp(op);
+  118:         if (registration == nullptr || registration->invoke == nullptr) {
+  119:             printk("TCN_V6_RESOLVER: missing builtin registration %d\n",
+  120:                    static_cast<int>(op));
+
+Lines 133-140:
+  133: 
+  134:     m_resolverOk = ok;
+  135: 
+  136:     printk("TCN_V6_RESOLVER: builtin_expected=25 custom=ethos-u status=%s\n",
+  137:            m_resolverOk ? "PASS" : "FAIL");
+  138: 
+  139:     return m_resolverOk;
+  140: }
+
+========== 2. TFLM GRAPH OP INVOCATION LOOP ==========
+   190	      if (registration != nullptr && registration->free != nullptr) {
+   191	        registration->free(context_, node->user_data);
+   192	      }
+   193	    }
+   194	  }
+   195	  current_subgraph_index_ = previous_subgraph_idx;
+   196	  current_operator_index_ = previous_operator_idx;
+   197	
+   198	  return kTfLiteOk;
+   199	}
+   200	
+   201	TfLiteStatus MicroInterpreterGraph::InvokeSubgraph(int subgraph_idx) {
+   202	  /*
+   203	   * TCN V6 operator profiling.
+   204	   *
+   205	   * CPU cycles:
+   206	   *   Time inside ordinary TFLM registered kernels.
+   207	   *
+   208	   * Ethos-U call cycles:
+   209	   *   Time inside the synchronous Ethos-U custom kernel, including
+   210	   *   driver overhead, waiting and the existing profile printk.
+   211	   *
+   212	   * These are Cortex-M55 cycle-counter measurements. Ethos-U call
+   213	   * cycles are NOT the accelerator's internal active-cycle counter.
+   214	   */
+   215	  struct TcnV6ProfileTopEntry {
+   216	    uint32_t operator_index;
+   217	    uint32_t cycles;
+   218	    const char* name;
+   219	    bool is_ethosu;
+   220	  };
+   221	
+   222	  static uint64_t tcn_v6_cpu_kernel_cycles = 0;
+   223	  static uint64_t tcn_v6_ethosu_call_cycles = 0;
+   224	  static uint32_t tcn_v6_cpu_kernel_count = 0;
+   225	  static uint32_t tcn_v6_ethosu_call_count = 0;
+   226	  static TcnV6ProfileTopEntry tcn_v6_top[8] = {};
+   227	
+   228	  if (subgraph_idx == 0) {
+   229	    tcn_v6_cpu_kernel_cycles = 0;
+   230	    tcn_v6_ethosu_call_cycles = 0;
+   231	    tcn_v6_cpu_kernel_count = 0;
+   232	    tcn_v6_ethosu_call_count = 0;
+   233	
+   234	    for (auto& entry : tcn_v6_top) {
+   235	      entry.operator_index = 0;
+   236	      entry.cycles = 0;
+   237	      entry.name = nullptr;
+   238	      entry.is_ethosu = false;
+   239	    }
+   240	  }
+   241	
+   242	  const int64_t tcn_v6_graph_start_ms = k_uptime_get();
+   243	  TfLiteStatus tcn_v6_last_invoke_status = kTfLiteOk;
+   244	
+   245	  int previous_subgraph_idx = current_subgraph_index_;
+   246	  uint32_t previous_operator_idx = current_operator_index_;
+   247	  current_subgraph_index_ = subgraph_idx;
+   248	
+   249	  if (static_cast<size_t>(subgraph_idx) >= subgraphs_->size()) {
+   250	    MicroPrintf("Accessing subgraph %d but only %d subgraphs found",
+   251	                subgraph_idx, subgraphs_->size());
+   252	    return kTfLiteError;
+   253	  }
+   254	  uint32_t operators_size = NumSubgraphOperators(model_, subgraph_idx);
+   255	  for (current_operator_index_ = 0; current_operator_index_ < operators_size;
+   256	       ++current_operator_index_) {
+   257	    TfLiteNode* node = &(subgraph_allocations_[subgraph_idx]
+   258	                             .node_and_registrations[current_operator_index_]
+   259	                             .node);
+   260	    const TFLMRegistration* registration =
+   261	        subgraph_allocations_[subgraph_idx]
+   262	            .node_and_registrations[current_operator_index_]
+   263	            .registration;
+   264	
+   265	// This ifdef is needed (even though ScopedMicroProfiler itself is a no-op with
+   266	// -DTF_LITE_STRIP_ERROR_STRINGS) because the function OpNameFromRegistration is
+   267	// only defined for builds with the error strings.
+   268	#if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+   269	    ScopedMicroProfiler scoped_profiler(
+   270	        OpNameFromRegistration(registration),
+   271	        reinterpret_cast<MicroProfilerInterface*>(context_->profiler));
+   272	#endif
+   273	
+   274	    TFLITE_DCHECK(registration->invoke);
+   275	    const uint32_t tcn_v6_op_start_cycles = k_cycle_get_32();
+   276	    TfLiteStatus invoke_status = registration->invoke(context_, node);
+   277	    const uint32_t tcn_v6_op_cycles = k_cycle_get_32() - tcn_v6_op_start_cycles;
+   278	    const char* tcn_v6_op_name = OpNameFromRegistration(registration);
+   279	    const bool tcn_v6_is_ethosu = (registration->builtin_code == BuiltinOperator_CUSTOM && registration->custom_name != nullptr && std::strcmp(registration->custom_name, "ethos-u") == 0);
+   280	    tcn_v6_last_invoke_status = invoke_status;
+   281	    if (tcn_v6_is_ethosu) {
+   282	      tcn_v6_ethosu_call_cycles += tcn_v6_op_cycles;
+   283	      ++tcn_v6_ethosu_call_count;
+   284	    } else {
+   285	      tcn_v6_cpu_kernel_cycles += tcn_v6_op_cycles;
+   286	      ++tcn_v6_cpu_kernel_count;
+   287	    }
+   288	    int tcn_v6_min_slot = 0;
+   289	    for (int j = 1; j < 8; ++j) {
+   290	      if (tcn_v6_top[j].cycles < tcn_v6_top[tcn_v6_min_slot].cycles) {
+   291	        tcn_v6_min_slot = j;
+   292	      }
+   293	    }
+   294	    if (tcn_v6_op_cycles > tcn_v6_top[tcn_v6_min_slot].cycles) {
+   295	      tcn_v6_top[tcn_v6_min_slot] = {current_operator_index_, tcn_v6_op_cycles, tcn_v6_op_name, tcn_v6_is_ethosu};
+
+========== 3. TFLM PROFILER API AND ALTERNATE PROFILER ==========
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler_interface.h (1-180) ---
+     1	/* Copyright 2022 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#ifndef TENSORFLOW_LITE_MICRO_MICRO_PROFILER_INTERFACE_H_
+    17	#define TENSORFLOW_LITE_MICRO_MICRO_PROFILER_INTERFACE_H_
+    18	
+    19	#include <cstdint>
+    20	
+    21	namespace tflite {
+    22	
+    23	// Interface class that the TFLM framework relies on for profiling.
+    24	class MicroProfilerInterface {
+    25	 public:
+    26	  virtual ~MicroProfilerInterface() {}
+    27	
+    28	  // Marks the start of a new event and returns an event handle that can be used
+    29	  // to mark the end of the event via EndEvent.
+    30	  virtual uint32_t BeginEvent(const char* tag) = 0;
+    31	
+    32	  // Marks the end of an event associated with event_handle.
+    33	  virtual void EndEvent(uint32_t event_handle) = 0;
+    34	};
+    35	
+    36	}  // namespace tflite
+    37	
+    38	#endif  // TENSORFLOW_LITE_MICRO_MICRO_PROFILER_INTERFACE_H_
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.h (1-150) ---
+     1	/* Copyright 2024 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#ifndef TENSORFLOW_LITE_MICRO_MICRO_PROFILER_H_
+    17	#define TENSORFLOW_LITE_MICRO_MICRO_PROFILER_H_
+    18	
+    19	#include "tensorflow/lite/micro/compatibility.h"
+    20	#include "tensorflow/lite/micro/micro_profiler_interface.h"
+    21	
+    22	namespace tflite {
+    23	
+    24	// MicroProfiler creates a common way to gain fine-grained insight into runtime
+    25	// performance. Bottleck operators can be identified along with slow code
+    26	// sections. This can be used in conjunction with running the relevant micro
+    27	// benchmark to evaluate end-to-end performance.
+    28	class MicroProfiler : public MicroProfilerInterface {
+    29	 public:
+    30	  MicroProfiler() = default;
+    31	  virtual ~MicroProfiler() = default;
+    32	
+    33	  // Marks the start of a new event and returns an event handle that can be used
+    34	  // to mark the end of the event via EndEvent. The lifetime of the tag
+    35	  // parameter must exceed that of the MicroProfiler.
+    36	  virtual uint32_t BeginEvent(const char* tag) override;
+    37	
+    38	  // Marks the end of an event associated with event_handle. It is the
+    39	  // responsibility of the caller to ensure than EndEvent is called once and
+    40	  // only once per event_handle.
+    41	  //
+    42	  // If EndEvent is called more than once for the same event_handle, the last
+    43	  // call will be used as the end of event marker. If EndEvent is called 0 times
+    44	  // for a particular event_handle, the duration of that event will be 0 ticks.
+    45	  virtual void EndEvent(uint32_t event_handle) override;
+    46	
+    47	  // Clears all the events that have been currently profiled.
+    48	  void ClearEvents();
+    49	
+    50	  // Returns the sum of the ticks taken across all the events. This number
+    51	  // is only meaningful if all of the events are disjoint (the end time of
+    52	  // event[i] <= start time of event[i+1]).
+    53	  uint32_t GetTotalTicks() const;
+    54	
+    55	  // Prints the profiling information of each of the events in human readable
+    56	  // form.
+    57	  void Log() const;
+    58	
+    59	  // Prints the profiling information of each of the events in CSV (Comma
+    60	  // Separated Value) form.
+    61	  void LogCsv() const;
+    62	
+    63	  // Prints  total ticks for each unique tag in CSV format.
+    64	  // Output will have one row for each unique tag along with the
+    65	  // total ticks summed across all events with that particular tag.
+    66	  void LogTicksPerTagCsv();
+    67	
+    68	 private:
+    69	  // Maximum number of events that this class can keep track of. The
+    70	  // MicroProfiler will abort if AddEvent is called more than kMaxEvents number
+    71	  // of times. Increase this number if you need more events.
+    72	  static constexpr int kMaxEvents = 4096;
+    73	
+    74	  const char* tags_[kMaxEvents];
+    75	  uint32_t start_ticks_[kMaxEvents];
+    76	  uint32_t end_ticks_[kMaxEvents];
+    77	  int num_events_ = 0;
+    78	
+    79	  struct TicksPerTag {
+    80	    const char* tag;
+    81	    uint32_t ticks;
+    82	  };
+    83	  // In practice, the number of tags will be much lower than the number of
+    84	  // events. But it is theoretically possible that each event to be unique and
+    85	  // hence we allow total_ticks_per_tag to have kMaxEvents entries.
+    86	  TicksPerTag total_ticks_per_tag_[kMaxEvents] = {};
+    87	
+    88	  int FindExistingOrNextPosition(const char* tag_name);
+    89	
+    90	  TF_LITE_REMOVE_VIRTUAL_DELETE
+    91	};
+    92	
+    93	#if defined(TF_LITE_STRIP_ERROR_STRINGS)
+    94	// For release builds, the ScopedMicroProfiler is a noop.
+    95	//
+    96	// This is done because the ScipedProfiler is used as part of the
+    97	// MicroInterpreter and we want to ensure zero overhead for the release builds.
+    98	class ScopedMicroProfiler {
+    99	 public:
+   100	  explicit ScopedMicroProfiler(const char* tag,
+   101	                               MicroProfilerInterface* profiler) {}
+   102	};
+   103	
+   104	#else
+   105	
+   106	// This class can be used to add events to a MicroProfiler object that span the
+   107	// lifetime of the ScopedMicroProfiler object.
+   108	// Usage example:
+   109	//
+   110	// MicroProfiler profiler();
+   111	// ...
+   112	// {
+   113	//   ScopedMicroProfiler scoped_profiler("custom_tag", profiler);
+   114	//   work_to_profile();
+   115	// }
+   116	class ScopedMicroProfiler {
+   117	 public:
+   118	  explicit ScopedMicroProfiler(const char* tag,
+   119	                               MicroProfilerInterface* profiler)
+   120	      : profiler_(profiler) {
+   121	    if (profiler_ != nullptr) {
+   122	      event_handle_ = profiler_->BeginEvent(tag);
+   123	    }
+   124	  }
+   125	
+   126	  ~ScopedMicroProfiler() {
+   127	    if (profiler_ != nullptr) {
+   128	      profiler_->EndEvent(event_handle_);
+   129	    }
+   130	  }
+   131	
+   132	 private:
+   133	  uint32_t event_handle_ = 0;
+   134	  MicroProfilerInterface* profiler_ = nullptr;
+   135	};
+   136	#endif  // !defined(TF_LITE_STRIP_ERROR_STRINGS)
+   137	
+   138	}  // namespace tflite
+   139	
+   140	#endif  // TENSORFLOW_LITE_MICRO_MICRO_PROFILER_H_
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc (85-115) ---
+    85	  if (graph_.GetAllocations() != nullptr) {
+    86	    graph_.FreeSubgraphs();
+    87	  }
+    88	}
+    89	
+    90	void MicroInterpreter::Init(MicroProfilerInterface* profiler) {
+    91	  micro_context_.SetInterpreterState(
+    92	      MicroInterpreterContext::InterpreterState::kInit);
+    93	  context_.impl_ = static_cast<void*>(&micro_context_);
+    94	  context_.ReportError = MicroContextReportOpError;
+    95	  context_.GetTensor = MicroContextGetTensor;
+    96	  context_.GetEvalTensor = MicroContextGetEvalTensor;
+    97	  context_.profiler = profiler;
+    98	  context_.RequestScratchBufferInArena =
+    99	      MicroContextRequestScratchBufferInArena;
+   100	  context_.GetExternalContext = MicroContextGetExternalContext;
+   101	  context_.AllocatePersistentBuffer = MicroContextAllocatePersistentBuffer;
+   102	  context_.GetScratchBuffer = MicroContextGetScratchBuffer;
+   103	
+   104	  initialization_status_ = kTfLiteOk;
+   105	}
+   106	
+   107	TfLiteStatus MicroInterpreter::PrepareNodeAndRegistrationDataFromFlatbuffer() {
+   108	  for (int subgraph_idx = 0; subgraph_idx < graph_.NumSubgraphs();
+   109	       subgraph_idx++) {
+   110	    const SubGraph* subgraph = model_->subgraphs()->Get(subgraph_idx);
+   111	    TFLITE_DCHECK(subgraph != nullptr);
+   112	
+   113	    auto* opcodes = model_->operator_codes();
+   114	    TfLiteBridgeBuiltinDataAllocator* builtin_data_allocator =
+   115	        allocator_.GetBuiltinDataAllocator();
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_context.cc (255-285) ---
+   255	  }
+   256	
+   257	  return nullptr;
+   258	}
+   259	
+   260	void MicroInterpreterContext::ResetDecompressionMemoryAllocations() {
+   261	  if (decompress_regions_ == nullptr) {
+   262	    return;
+   263	  }
+   264	  TFLITE_DCHECK(decompress_regions_allocations_ != nullptr);
+   265	  std::fill_n(decompress_regions_allocations_, decompress_regions_->size(), 0);
+   266	}
+   267	
+   268	#endif  // USE_TFLM_COMPRESSION
+   269	
+   270	TfLiteStatus MicroInterpreterContext::SetAlternateProfiler(
+   271	    tflite::MicroProfilerInterface* alt_profiler) {
+   272	  alt_profiler_ = alt_profiler;
+   273	  return kTfLiteOk;
+   274	}
+   275	
+   276	MicroProfilerInterface* MicroInterpreterContext::GetAlternateProfiler() const {
+   277	  return alt_profiler_;
+   278	}
+   279	
+   280	}  // namespace tflite
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_context.h (1-220) ---
+     1	/* Copyright 2024 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#ifndef TENSORFLOW_LITE_MICRO_MICRO_INTERPRETER_CONTEXT_H_
+    17	#define TENSORFLOW_LITE_MICRO_MICRO_INTERPRETER_CONTEXT_H_
+    18	
+    19	#include "tensorflow/lite/c/common.h"
+    20	#include "tensorflow/lite/micro/micro_allocator.h"
+    21	#include "tensorflow/lite/micro/micro_context.h"
+    22	#include "tensorflow/lite/micro/micro_interpreter_graph.h"
+    23	#include "tensorflow/lite/micro/micro_log.h"
+    24	
+    25	namespace tflite {
+    26	
+    27	// A full implementation of the MicroContext, to be used by the
+    28	// MicroInterpreter. Kernels should not depend on this directly. Instead they
+    29	// should only depend on the MicroContext.
+    30	class MicroInterpreterContext : public MicroContext {
+    31	 public:
+    32	  // Enum that allows MicroContext to keep track of the stages different memory
+    33	  // planning APIs are available to kernels.
+    34	  enum class InterpreterState {
+    35	    kInit,
+    36	    kPrepare,
+    37	    kMemoryPlanning,
+    38	    kInvoke,
+    39	  };
+    40	
+    41	  // Does not take any ownership, and all pointers must refer to valid objects
+    42	  // that outlive the one constructed.
+    43	  MicroInterpreterContext(MicroAllocator* allocator, const Model* model,
+    44	                          MicroInterpreterGraph* graph);
+    45	  virtual ~MicroInterpreterContext();
+    46	
+    47	  // Allocate persistent buffer which has the same life time as the interpreter.
+    48	  // Returns nullptr on failure.
+    49	  // The memory is allocated from the tail.
+    50	  // This method is only available in Init or Prepare stage.
+    51	  // Virtual so that it can be faked for kernel tests.
+    52	  virtual void* AllocatePersistentBuffer(size_t bytes) override;
+    53	
+    54	  // Request a scratch buffer in the arena through static memory planning.
+    55	  // This method is only available in Prepare stage and the buffer is allocated
+    56	  // by the interpreter between Prepare and Eval stage. In Eval stage,
+    57	  // GetScratchBuffer API can be used to fetch the address.
+    58	  // Virtual so that it can be faked for kernel tests.
+    59	  virtual TfLiteStatus RequestScratchBufferInArena(size_t bytes,
+    60	                                                   int* buffer_idx) override;
+    61	
+    62	  // Get the scratch buffer pointer.
+    63	  // This method is only available in Eval stage.
+    64	  // Virtual so that it can be faked for kernel tests.
+    65	  virtual void* GetScratchBuffer(int buffer_idx) override;
+    66	
+    67	  // Returns a temporary TfLiteTensor struct for a given index.
+    68	  // Virtual so that it can be faked for kernel tests.
+    69	  virtual TfLiteTensor* AllocateTempTfLiteTensor(int tensor_idx) override;
+    70	
+    71	  // Deallocates a temp TfLiteTensor.
+    72	  // Virtual so that it can be faked for kernel tests.
+    73	  virtual void DeallocateTempTfLiteTensor(TfLiteTensor* tensor) override;
+    74	
+    75	  // Returns a pointer to a temporary buffer (from the arena).
+    76	  // This API is only valid from the kernel's Prepare function and
+    77	  // the buffer's lifetime is also that of the Prepare function.
+    78	  // Virtual so that it can be faked for kernel tests.
+    79	  virtual uint8_t* AllocateTempBuffer(size_t size, size_t alignment) override;
+    80	
+    81	  // Signals that the temporary buffer is no longer needed.
+    82	  // Virtual so that it can be faked for kernel tests.
+    83	  virtual void DeallocateTempBuffer(uint8_t* buffer) override;
+    84	
+    85	  // Returns a TfLiteEvalTensor struct for a given index.
+    86	  // Virtual so that it can be faked for kernel tests.
+    87	  virtual TfLiteEvalTensor* GetEvalTensor(int tensor_idx) override;
+    88	
+    89	  // Sets the State of MemoryPlanning MicroInterpreterContext
+    90	  void SetInterpreterState(InterpreterState state);
+    91	
+    92	  // Sets the State of MemoryPlanning MicroInterpreterContext
+    93	  InterpreterState GetInterpreterState() const;
+    94	
+    95	  // Does not take ownership of the pointer and the pointer must refer to valid
+    96	  // an object that outlive this class instance.
+    97	  // This can only be called once to set one external context.
+    98	  TfLiteStatus set_external_context(void* external_context_payload) override;
+    99	
+   100	  void* external_context() override { return external_context_payload_; }
+   101	
+   102	  MicroGraph& graph() override { return graph_; }
+   103	
+   104	  // Sets the pointer to a list of ScratchBufferHandle instances.
+   105	  // Not API between TFLM and kernels. Primarily used by the framework for
+   106	  // housekeeping in MicroInterpreterContext.
+   107	  void SetScratchBufferHandles(ScratchBufferHandle* scratch_buffer_handles);
+   108	
+   109	#ifdef USE_TFLM_COMPRESSION
+   110	
+   111	  // Available during Prepare & Eval. Returns false if tensor is not
+   112	  // compressed.
+   113	  bool IsTensorCompressed(const TfLiteNode* node, int tensor_idx) override;
+   114	
+   115	  // Only available during Prepare. The kernel is responsible for storing the
+   116	  // scratch buffer handle.
+   117	  int AllocateDecompressionScratchBuffer(const TfLiteNode* node,
+   118	                                         int tensor_idx) override;
+   119	
+   120	  // Available during Prepare & Eval. Returns nullptr if tensor is not
+   121	  // compressed.
+   122	  const CompressionTensorData* GetTensorCompressionData(
+   123	      const TfLiteNode* node, int tensor_idx) override;
+   124	
+   125	  // Only available during Prepare & Eval. Returns nullptr on failure, otherwise
+   126	  // returns a pointer to the buffer.
+   127	  void* DecompressTensorToBuffer(const TfLiteEvalTensor& tensor,
+   128	                                 const CompressionTensorData& compression_data,
+   129	                                 void* buffer) override;
+   130	
+   131	  // Set the alternate decompression memory regions.
+   132	  // Can only be called during the MicroInterpreter kInit state.
+   133	  TfLiteStatus SetDecompressionMemory(
+   134	      const std::initializer_list<AlternateMemoryRegion>& regions) override;
+   135	
+   136	  // Return a pointer to memory that can be used for decompression.
+   137	  // The pointer will be aligned to the <alignment> value.
+   138	  // Return nullptr if the requested size is not available.
+   139	  // Can be called during kPrepare and kInvoke states.
+   140	  void* AllocateDecompressionMemory(size_t bytes, size_t alignment) override;
+   141	
+   142	  // reset all allocation tracking
+   143	  void ResetDecompressionMemoryAllocations() override;
+   144	
+   145	#endif  // USE_TFLM_COMPRESSION
+   146	
+   147	  // Set the alternate MicroProfilerInterface.
+   148	  // This can be used to profile subsystems simultaneously with the profiling
+   149	  // of kernels during the Eval phase.  See (b/379584353).
+   150	  // The alternate MicroProfilerInterface is currently used by the tensor
+   151	  // decompression subsystem.
+   152	  TfLiteStatus SetAlternateProfiler(
+   153	      MicroProfilerInterface* alt_profiler) override;
+   154	
+   155	  // Get the alternate MicroProfilerInterface.
+   156	  // This can be used to profile subsystems simultaneously with the profiling
+   157	  // of kernels during the Eval phase.  See (b/379584353).
+   158	  // The alternate MicroProfilerInterface is currently used by the tensor
+   159	  // decompression subsystem.
+   160	  MicroProfilerInterface* GetAlternateProfiler() const override;
+   161	
+   162	 private:
+   163	  MicroAllocator& allocator_;
+   164	  MicroInterpreterGraph& graph_;
+   165	  const Model* model_;
+   166	  InterpreterState state_;
+   167	
+   168	  ScratchBufferHandle* scratch_buffer_handles_ = nullptr;
+   169	  void* external_context_payload_ = nullptr;
+   170	  MicroProfilerInterface* alt_profiler_ = nullptr;
+   171	
+   172	#ifdef USE_TFLM_COMPRESSION
+   173	
+   174	  const std::initializer_list<AlternateMemoryRegion>* decompress_regions_ =
+   175	      nullptr;
+   176	  // array of size_t elements with length equal to decompress_regions_.size()
+   177	  size_t* decompress_regions_allocations_;
+   178	
+   179	#endif  // USE_TFLM_COMPRESSION
+   180	
+   181	  TF_LITE_REMOVE_VIRTUAL_DELETE
+   182	};
+   183	
+   184	}  // namespace tflite
+   185	
+   186	#endif  // TENSORFLOW_LITE_MICRO_MICRO_INTERPRETER_CONTEXT_H_
+
+========== 4. LOCATE MEMORY PLANNER FILES ==========
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner.cc
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner.h
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner_test.cc
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/linear_memory_planner.cc
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/linear_memory_planner.h
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/linear_memory_planner_test.cc
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/micro_memory_planner.h
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.h
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info_test.cc
+
+========== 5. GREEDY MEMORY PLANNER IMPLEMENTATION ==========
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner.cc ---
+     1	/* Copyright 2023 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#include "tensorflow/lite/micro/memory_planner/greedy_memory_planner.h"
+    17	
+    18	#include "tensorflow/lite/micro/micro_log.h"
+    19	
+    20	namespace tflite {
+    21	
+    22	namespace {
+    23	
+    24	// Returns a character representing a numbered buffer
+    25	// for GreedyMemoryPlanner::PrintMemoryPlan()
+    26	char GetOrdinalCharacter(int i) {
+    27	  if (i < 10) {
+    28	    return '0' + i;
+    29	  } else if (i < 36) {
+    30	    return 'a' + (i - 10);
+    31	  } else if (i < 62) {
+    32	    return 'A' + (i - 36);
+    33	  }
+    34	  return GetOrdinalCharacter(i % 62);
+    35	}
+    36	
+    37	}  // namespace
+    38	
+    39	// Simple stable in-place sort function. Not time-efficient for large arrays.
+    40	// Would normally be in an anonymous namespace to keep it private, but we want
+    41	// to be able to test it externally.
+    42	void ReverseSortInPlace(int* values, int* ids, int size) {
+    43	  bool any_swapped;
+    44	  do {
+    45	    any_swapped = false;
+    46	    for (int i = 1; i < size; ++i) {
+    47	      if (values[i - 1] < values[i]) {
+    48	        const int value_temp = values[i - 1];
+    49	        values[i - 1] = values[i];
+    50	        values[i] = value_temp;
+    51	        const int id_temp = ids[i - 1];
+    52	        ids[i - 1] = ids[i];
+    53	        ids[i] = id_temp;
+    54	        any_swapped = true;
+    55	      }
+    56	    }
+    57	  } while (any_swapped);
+    58	}
+    59	
+    60	GreedyMemoryPlanner::GreedyMemoryPlanner() {}
+    61	
+    62	TfLiteStatus GreedyMemoryPlanner::Init(unsigned char* scratch_buffer,
+    63	                                       int scratch_buffer_size) {
+    64	  // Reset internal states
+    65	  buffer_count_ = 0;
+    66	  need_to_calculate_offsets_ = true;
+    67	
+    68	  // Allocate the arrays we need within the scratch buffer arena.
+    69	  max_buffer_count_ = scratch_buffer_size / per_buffer_size();
+    70	
+    71	  unsigned char* next_free = scratch_buffer;
+    72	  requirements_ = reinterpret_cast<BufferRequirements*>(next_free);
+    73	  next_free += sizeof(BufferRequirements) * max_buffer_count_;
+    74	
+    75	  buffer_sizes_sorted_ = reinterpret_cast<int*>(next_free);
+    76	  next_free += sizeof(int) * max_buffer_count_;
+    77	
+    78	  buffer_ids_sorted_ = reinterpret_cast<int*>(next_free);
+    79	  next_free += sizeof(int) * max_buffer_count_;
+    80	
+    81	  buffers_sorted_by_offset_ = reinterpret_cast<ListEntry*>(next_free);
+    82	  next_free += sizeof(ListEntry) * max_buffer_count_;
+    83	
+    84	  buffer_offsets_ = reinterpret_cast<int*>(next_free);
+    85	  return kTfLiteOk;
+    86	}
+    87	
+    88	GreedyMemoryPlanner::~GreedyMemoryPlanner() {
+    89	  // We don't own the scratch buffer, so don't deallocate anything.
+    90	}
+    91	
+    92	TfLiteStatus GreedyMemoryPlanner::AddBuffer(int size, int first_time_used,
+    93	                                            int last_time_used) {
+    94	  if (buffer_count_ >= max_buffer_count_) {
+    95	    MicroPrintf("Too many buffers (max is %d)", max_buffer_count_);
+    96	    return kTfLiteError;
+    97	  }
+    98	  BufferRequirements* current = &requirements_[buffer_count_];
+    99	  current->size = size;
+   100	  current->first_time_used = first_time_used;
+   101	  current->last_time_used = last_time_used;
+   102	  current->offline_offset = kOnlinePlannedBuffer;
+   103	  ++buffer_count_;
+   104	  need_to_calculate_offsets_ = true;
+   105	  return kTfLiteOk;
+   106	}
+   107	
+   108	TfLiteStatus GreedyMemoryPlanner::AddBuffer(int size, int first_time_used,
+   109	                                            int last_time_used,
+   110	                                            int offline_offset) {
+   111	  BufferRequirements* current = &requirements_[buffer_count_];
+   112	  if (AddBuffer(size, first_time_used, last_time_used) != kTfLiteOk) {
+   113	    return kTfLiteError;
+   114	  }
+   115	  current->offline_offset = offline_offset;
+   116	  return kTfLiteOk;
+   117	}
+   118	
+   119	bool GreedyMemoryPlanner::DoesEntryOverlapInTime(
+   120	    const GreedyMemoryPlanner::ListEntry* entry, const int first_time_used,
+   121	    const int last_time_used) const {
+   122	  const BufferRequirements* entry_requirements =
+   123	      &requirements_[entry->requirements_index];
+   124	  if (entry_requirements->first_time_used > last_time_used) {
+   125	    return false;
+   126	  }
+   127	  if (first_time_used > entry_requirements->last_time_used) {
+   128	    return false;
+   129	  }
+   130	  return true;
+   131	}
+   132	
+   133	GreedyMemoryPlanner::ListEntry*
+   134	GreedyMemoryPlanner::NextSimultaneouslyActiveBuffer(
+   135	    const GreedyMemoryPlanner::ListEntry* start, const int first_time_used,
+   136	    const int last_time_used) {
+   137	  ListEntry* result = nullptr;
+   138	  ListEntry* candidate_next_entry;
+   139	  if (start == nullptr) {
+   140	    candidate_next_entry = &buffers_sorted_by_offset_[first_entry_index_];
+   141	  } else {
+   142	    if (start->next_entry_index == -1) {
+   143	      return nullptr;
+   144	    }
+   145	    candidate_next_entry = &buffers_sorted_by_offset_[start->next_entry_index];
+   146	  }
+   147	  do {
+   148	    if (DoesEntryOverlapInTime(candidate_next_entry, first_time_used,
+   149	                               last_time_used)) {
+   150	      result = candidate_next_entry;
+   151	      break;
+   152	    }
+   153	    if (candidate_next_entry->next_entry_index == -1) {
+   154	      break;
+   155	    }
+   156	    candidate_next_entry =
+   157	        &buffers_sorted_by_offset_[candidate_next_entry->next_entry_index];
+   158	  } while (true);
+   159	  return result;
+   160	}
+   161	
+   162	void GreedyMemoryPlanner::CalculateOffsetsIfNeeded() {
+   163	  if (!need_to_calculate_offsets_ || (buffer_count_ == 0)) {
+   164	    return;
+   165	  }
+   166	  need_to_calculate_offsets_ = false;
+   167	
+   168	  // Start off by ordering the buffers in descending order of size.
+   169	  // This helps find a more compact layout. Intuitively, you can think
+   170	  // about putting the large buffers in place first, and then the
+   171	  // smaller buffers can fit in the gaps, rather than fragmenting the
+   172	  // gaps with small buffers at the beginning. Add offline planned offsets
+   173	  // first in the list, since they have a predetermined offset.
+   174	  int idx_from_tail = buffer_count_;
+   175	  int idx_from_head = 0;
+   176	  for (int i = 0; i < buffer_count_; ++i) {
+   177	    if (requirements_[i].offline_offset == kOnlinePlannedBuffer) {
+   178	      idx_from_tail--;
+   179	      buffer_sizes_sorted_[idx_from_tail] = requirements_[i].size;
+   180	      buffer_ids_sorted_[idx_from_tail] = i;
+   181	      buffer_offsets_[i] = -1;
+   182	    } else {
+   183	      buffer_sizes_sorted_[idx_from_head] = requirements_[i].size;
+   184	      buffer_ids_sorted_[idx_from_head] = i;
+   185	      buffer_offsets_[i] = requirements_[i].offline_offset;
+   186	      idx_from_head++;
+   187	    }
+   188	  }
+   189	
+   190	  // This sorting algorithm is naive, and may end up taking a very long time
+   191	  // with hundreds of buffers. Do not sort the offline planned offsets.
+   192	  ReverseSortInPlace(&buffer_sizes_sorted_[idx_from_head],
+   193	                     &buffer_ids_sorted_[idx_from_head],
+   194	                     buffer_count_ - idx_from_head);
+   195	
+   196	  // Initialize the first entry to the first buffer in
+   197	  // buffer_ids_sorted_.
+   198	  //   - If there are no offline planned offsets, the largest buffer will be
+   199	  //     first, and the buffers will be handled in size order.
+   200	  //   - If offline offsets are present, these will be handled first in order
+   201	  //     for the greedy algorithm to utilized gaps in the offline plan.
+   202	  first_entry_index_ = 0;
+   203	  next_free_entry_ = 1;
+   204	  ListEntry* first_entry = &buffers_sorted_by_offset_[first_entry_index_];
+   205	  first_entry->next_entry_index = -1;  // to mark the entry as end of list
+   206	  int buffer_id = buffer_ids_sorted_[0];
+   207	  first_entry->requirements_index = buffer_id;
+   208	  if (requirements_[buffer_id].offline_offset == kOnlinePlannedBuffer) {
+   209	    buffer_offsets_[buffer_id] = 0;
+   210	  }
+   211	  first_entry->offset = buffer_offsets_[buffer_id];
+   212	
+   213	  // Work through the rest of the buffers to find a good gap to place each one.
+   214	  for (int i = 1; i < buffer_count_; ++i) {
+   215	    // The id is the order the buffer was originally added by the client.
+   216	    buffer_id = buffer_ids_sorted_[i];
+   217	    // Look at what size and time range the buffer needs to be active.
+   218	    BufferRequirements* wanted_requirements = &requirements_[buffer_id];
+   219	    const int wanted_size = wanted_requirements->size;
+   220	    const int wanted_first_time_used = wanted_requirements->first_time_used;
+   221	    const int wanted_last_time_used = wanted_requirements->last_time_used;
+   222	
+   223	    // Find the first buffer that's active in our time range. All placed
+   224	    // buffers are stored in the order of their starting position in the arena
+   225	    // so that it's easy to find the next buffer in memory, and so the gap.
+   226	    // The candidate_entry variable holds the buffer that we're considering
+   227	    // placing the current buffer after.
+   228	
+   229	    int candidate_offset = 0;
+   230	    // Loop through the offset-ordered list of buffers, looking for gaps.
+   231	    if (wanted_requirements->offline_offset == kOnlinePlannedBuffer) {
+   232	      ListEntry* prior_entry = nullptr;
+   233	      while (true) {
+   234	        // Find out what the next active buffer is.
+   235	        ListEntry* next_entry = NextSimultaneouslyActiveBuffer(
+   236	            prior_entry, wanted_first_time_used, wanted_last_time_used);
+   237	
+   238	        if (prior_entry) {
+   239	          BufferRequirements* candidate_requirements =
+   240	              &requirements_[prior_entry->requirements_index];
+   241	          const int prior_entry_offset =
+   242	              prior_entry->offset + candidate_requirements->size;
+   243	          if (prior_entry_offset > candidate_offset) {
+   244	            candidate_offset = prior_entry_offset;
+   245	          }
+   246	        }
+   247	        if (next_entry == nullptr) {
+   248	          // We're at the end of the list, so we can always append the buffer
+   249	          // here.
+   250	          break;
+   251	        }
+   252	        // Find out how much space there is between us and the next buffer.
+   253	        const int gap = next_entry->offset - candidate_offset;
+   254	        if (gap >= wanted_size) {
+   255	          // This entry has a big enough gap between it and the next, so
+   256	          // use it!
+   257	          break;
+   258	        }
+   259	        // The gap wasn't big enough, so move on to another candidate.
+   260	        prior_entry = next_entry;
+   261	      }
+   262	    } else {
+   263	      // Offline planned offset are to be considered constant
+   264	      candidate_offset = wanted_requirements->offline_offset;
+   265	    }
+   266	    // At this point, we've either found a gap (possibly at the end of the
+   267	    // list) and want to place the buffer there, or there are no other active
+   268	    // buffers in this time range and so we can put it at offset zero.
+   269	    // Record the buffer's offset in our plan.
+   270	    buffer_offsets_[buffer_id] = candidate_offset;
+   271	    // Add the newly-placed buffer to our offset-ordered list, so that
+   272	    // subsequent passes can fit in their buffers around it.
+   273	    ListEntry* new_entry = &buffers_sorted_by_offset_[next_free_entry_];
+   274	    new_entry->offset = candidate_offset;
+   275	    new_entry->requirements_index = buffer_id;
+   276	    const int new_entry_index = next_free_entry_;
+   277	    ++next_free_entry_;
+   278	
+   279	    if (first_entry->offset > candidate_offset) {
+   280	      // The new entry offset is smaller than the first entry offset =>
+   281	      // replace the first entry
+   282	      first_entry = new_entry;
+   283	      first_entry->next_entry_index = first_entry_index_;
+   284	      first_entry_index_ = new_entry_index;
+   285	    } else {
+   286	      ListEntry* current_entry = first_entry;
+   287	      // Make sure that we insert the buffer at the correct place in the
+   288	      // buffer-offset-ordered list
+   289	      while (true) {
+   290	        const int next_entry_index = current_entry->next_entry_index;
+   291	        if (next_entry_index == -1) {
+   292	          // We're at the end of the list, so just add the new entry here.
+   293	          current_entry->next_entry_index = new_entry_index;
+   294	          new_entry->next_entry_index = -1;
+   295	          break;
+   296	        }
+   297	        // not at the end of the list -> take a look at next entry
+   298	        ListEntry* next_entry = &buffers_sorted_by_offset_[next_entry_index];
+   299	        if (next_entry->offset > candidate_offset) {
+   300	          // We're at the right spot to do an insertion and retain the sorting
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner.h ---
+     1	/* Copyright 2019 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#ifndef TENSORFLOW_LITE_MICRO_MEMORY_PLANNER_GREEDY_MEMORY_PLANNER_H_
+    17	#define TENSORFLOW_LITE_MICRO_MEMORY_PLANNER_GREEDY_MEMORY_PLANNER_H_
+    18	
+    19	#include "tensorflow/lite/micro/compatibility.h"
+    20	#include "tensorflow/lite/micro/memory_planner/micro_memory_planner.h"
+    21	
+    22	namespace tflite {
+    23	
+    24	constexpr int kOnlinePlannedBuffer = -1;
+    25	
+    26	// A memory planner that uses a greedy algorithm to arrange buffers in memory
+    27	// to minimize the overall arena size needed.
+    28	//
+    29	// The algorithm works like this:
+    30	//  - The client enters the buffer information through AddBuffer().
+    31	//  - When a function like GetOffsetForBuffer() is called, the
+    32	//    CalculateOffsetsIfNeeded() method is invoked.
+    33	//  - If an up to date plan is not already present, one will be calculated.
+    34	//  - The buffers are sorted in descending order of size.
+    35	//  - The largest buffer is placed at offset zero.
+    36	//  - The rest of the buffers are looped through in descending size order.
+    37	//  - The other buffers that need to be in memory at the same time are found.
+    38	//  - The first gap between simultaneously active buffers that the current
+    39	//    buffer fits into will be used.
+    40	//  - If no large-enough gap is found, the current buffer is placed after the
+    41	//    last buffer that's simultaneously active.
+    42	//  - This continues until all buffers are placed, and the offsets stored.
+    43	//
+    44	// This is not guaranteed to produce the best placement, since that's an
+    45	// NP-Complete problem, but in practice it should produce one that's decent.
+    46	class GreedyMemoryPlanner : public MicroMemoryPlanner {
+    47	 public:
+    48	  GreedyMemoryPlanner();
+    49	  ~GreedyMemoryPlanner() override;
+    50	
+    51	  // You need to pass in an area of memory to be used for planning. The client
+    52	  // should ensure the validity of the memory when it needs to use this object.
+    53	  // This memory isn't owned by this object, so management should be handled by
+    54	  // the client. This is so it can be stack or globally allocated if necessary
+    55	  // on devices without dynamic memory allocation. How many buffers can be
+    56	  // planned for will depend on the size of this scratch memory, so you should
+    57	  // enlarge it if you see an error when calling AddBuffer(). The memory can be
+    58	  // reused once you're done with the planner, as long as you copy the
+    59	  // calculated offsets to another location. Each buffer requires about 36 bytes
+    60	  // of scratch.
+    61	  TfLiteStatus Init(unsigned char* scratch_buffer,
+    62	                    int scratch_buffer_size) override;
+    63	
+    64	  // Record details of a buffer we want to place.
+    65	  TfLiteStatus AddBuffer(int size, int first_time_used,
+    66	                         int last_time_used) override;
+    67	
+    68	  // Record details of an offline planned buffer offset we want to place.
+    69	  // offline_offset is the buffer offset from the start of the arena.
+    70	  TfLiteStatus AddBuffer(int size, int first_time_used, int last_time_used,
+    71	                         int offline_offset) override;
+    72	
+    73	  // Returns the high-water mark of used memory. This is the minimum size of a
+    74	  // memory arena you'd need to allocate to hold these buffers.
+    75	  size_t GetMaximumMemorySize() override;
+    76	
+    77	  // How many buffers have been recorded.
+    78	  int GetBufferCount() override;
+    79	
+    80	  // Where a given buffer should be placed in the memory arena.
+    81	  // This information is stored in the memory arena itself, so once the arena
+    82	  // is used for inference, it will be overwritten.
+    83	  TfLiteStatus GetOffsetForBuffer(int buffer_index, int* offset) override;
+    84	
+    85	  // Prints an ascii-art diagram of the buffer layout plan.
+    86	  void PrintMemoryPlan() override;
+    87	
+    88	  // Debug method to check whether any buffer allocations are overlapping. This
+    89	  // is an O(N^2) complexity operation, so only use for testing.
+    90	  bool DoAnyBuffersOverlap();
+    91	
+    92	  // Used to store a list of buffers ordered by their offset.
+    93	  struct ListEntry {
+    94	    int offset;
+    95	    int requirements_index;
+    96	    int next_entry_index;
+    97	  };
+    98	
+    99	  // Number of bytes required in order to plan a buffer.
+   100	  static size_t per_buffer_size() {
+   101	    const int per_buffer_size =
+   102	        sizeof(BufferRequirements) +  // requirements_
+   103	        sizeof(int) +                 // buffer_sizes_sorted_
+   104	        sizeof(int) +                 // buffer_ids_sorted_
+   105	        sizeof(ListEntry) +           // buffers_sorted_by_offset_
+   106	        sizeof(int);                  // buffer_offsets_;
+   107	    return per_buffer_size;
+   108	  }
+   109	
+   110	  // Returns False because the GreedyMemoryPlanner doesn't preserves all tensors
+   111	  // after invocation. Do to the fact that tensors that tensor data for tensors
+   112	  // that aren't being used during a phase of invocation are overwritten.
+   113	  bool preserves_all_tensors() const override { return false; }
+   114	
+   115	 private:
+   116	  // Whether a buffer is active in a given time range.
+   117	  bool DoesEntryOverlapInTime(const ListEntry* entry, const int first_time_used,
+   118	                              const int last_time_used) const;
+   119	
+   120	  // Walks the list to return the next buffer that is active in a given time
+   121	  // range, or a null pointer if there are none.
+   122	  ListEntry* NextSimultaneouslyActiveBuffer(const ListEntry* start,
+   123	                                            const int first_time_used,
+   124	                                            const int last_time_used);
+   125	
+   126	  // If there isn't an up to date plan, calculate a new one.
+   127	  void CalculateOffsetsIfNeeded();
+   128	
+   129	  // How many buffers we can plan for, based on the arena size we're given in
+   130	  // the constructor.
+   131	  int max_buffer_count_;
+   132	
+   133	  // The number of buffers added so far.
+   134	  int buffer_count_;
+   135	
+   136	  // Records the client-provided information about each buffer.
+   137	  struct BufferRequirements {
+   138	    int size;
+   139	    int offline_offset;
+   140	    int first_time_used;
+   141	    int last_time_used;
+   142	  };
+   143	
+   144	  // Working arrays used during the layout algorithm.
+   145	  BufferRequirements* requirements_;
+   146	  // buffer_sizes_sorted_ and buffer_ids_sorted_ are sorted according to:
+   147	  //   {
+   148	  //     offline planned buffers,
+   149	  //     online planned buffers sorted by size
+   150	  //   }
+   151	  int* buffer_sizes_sorted_;
+   152	  int* buffer_ids_sorted_;
+   153	  ListEntry* buffers_sorted_by_offset_;
+   154	  int next_free_entry_;    // Index of the next free entry of
+   155	                           // buffers_sorted_by_offset_
+   156	  int first_entry_index_;  // Index of the first entry (smallest offset) of
+   157	                           // buffers_sorted_by_offset_
+   158	
+   159	  // Stores the outcome of the plan, the location of each buffer in the arena.
+   160	  int* buffer_offsets_;
+   161	
+   162	  // Whether buffers have been added since the last plan was calculated.
+   163	  bool need_to_calculate_offsets_;
+   164	
+   165	  TF_LITE_REMOVE_VIRTUAL_DELETE
+   166	};
+   167	
+   168	}  // namespace tflite
+   169	
+   170	#endif  // TENSORFLOW_LITE_MICRO_MEMORY_PLANNER_GREEDY_MEMORY_PLANNER_H_
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/linear_memory_planner.cc ---
+     1	/* Copyright 2019 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#include "tensorflow/lite/micro/memory_planner/linear_memory_planner.h"
+    17	
+    18	#include "tensorflow/lite/micro/micro_log.h"
+    19	
+    20	namespace tflite {
+    21	
+    22	// C++11 requires defining a constexpr static class member in a .cc file
+    23	constexpr int tflite::LinearMemoryPlanner::kMaxBufferCount;
+    24	
+    25	LinearMemoryPlanner::LinearMemoryPlanner()
+    26	    : current_buffer_count_(0), next_free_offset_(0) {}
+    27	LinearMemoryPlanner::~LinearMemoryPlanner() {}
+    28	
+    29	TfLiteStatus LinearMemoryPlanner::AddBuffer(int size, int first_time_used,
+    30	                                            int last_time_used) {
+    31	  if (current_buffer_count_ >= kMaxBufferCount) {
+    32	    MicroPrintf("Too many buffers (max is %d)", kMaxBufferCount);
+    33	    return kTfLiteError;
+    34	  }
+    35	  buffer_offsets_[current_buffer_count_] = next_free_offset_;
+    36	  next_free_offset_ += size;
+    37	  ++current_buffer_count_;
+    38	  return kTfLiteOk;
+    39	}
+    40	
+    41	size_t LinearMemoryPlanner::GetMaximumMemorySize() { return next_free_offset_; }
+    42	
+    43	int LinearMemoryPlanner::GetBufferCount() { return current_buffer_count_; }
+    44	
+    45	TfLiteStatus LinearMemoryPlanner::GetOffsetForBuffer(int buffer_index,
+    46	                                                     int* offset) {
+    47	  if ((buffer_index < 0) || (buffer_index >= current_buffer_count_)) {
+    48	    MicroPrintf("buffer index %d is outside range 0 to %d", buffer_index,
+    49	                current_buffer_count_);
+    50	    return kTfLiteError;
+    51	  }
+    52	  *offset = buffer_offsets_[buffer_index];
+    53	  return kTfLiteOk;
+    54	}
+    55	
+    56	}  // namespace tflite
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc ---
+     1	/* Copyright 2023 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#include "tensorflow/lite/micro/micro_allocation_info.h"
+    17	
+    18	#include <algorithm>
+    19	
+    20	#include "tensorflow/lite/c/c_api_types.h"
+    21	#include "tensorflow/lite/kernels/internal/compatibility.h"
+    22	#include "tensorflow/lite/kernels/kernel_util.h"
+    23	#include "tensorflow/lite/micro/memory_helpers.h"
+    24	#include "tensorflow/lite/micro/memory_planner/greedy_memory_planner.h"
+    25	#include "tensorflow/lite/micro/micro_log.h"
+    26	
+    27	namespace tflite {
+    28	
+    29	namespace {
+    30	constexpr char kOfflineMemAllocMetadata[] = "OfflineMemoryAllocation";
+    31	constexpr int kUninitializedLifetime = -1;
+    32	}  // namespace
+    33	
+    34	// Mark the given Allocation info as first created at the specified allocation
+    35	// scope count. Only the first creation must be recorded since the allocation
+    36	// scope count monotonically increases throughout the lifetime marking process.
+    37	void AllocationInfoBuilder::UpdateFirstCreated(AllocationInfo* current,
+    38	                                               int allocation_scope_count) {
+    39	  TFLITE_DCHECK(current->first_created <= allocation_scope_count);
+    40	  if (current->first_created == kUninitializedLifetime) {
+    41	    current->first_created = allocation_scope_count;
+    42	  }
+    43	}
+    44	
+    45	// Mark the given AllocationInfo as last used at the specified allocation scope
+    46	// count. Update the last used marker every time, since the allocation scope
+    47	// count monotonically increases through the lifetime marking process.
+    48	void AllocationInfoBuilder::UpdateLastUsed(AllocationInfo* current,
+    49	                                           int allocation_scope_count) {
+    50	  TFLITE_DCHECK(current->last_used <= allocation_scope_count);
+    51	  current->last_used = allocation_scope_count;
+    52	}
+    53	
+    54	TfLiteStatus AllocationInfoBuilder::MarkSubgraphLifetimesIfNecessary(
+    55	    const Operator* op, internal::ScratchBufferRequest* scratch_buffer_requests,
+    56	    ScratchBufferHandle* scratch_buffer_handles,
+    57	    SubgraphAllocations* allocations) {
+    58	  int first_subgraph_index = -1;
+    59	  int second_subgraph_index = -1;
+    60	  const OperatorCode* opcode =
+    61	      model_->operator_codes()->Get(op->opcode_index());
+    62	  switch (opcode->builtin_code()) {
+    63	    case BuiltinOperator_IF: {
+    64	      first_subgraph_index =
+    65	          op->builtin_options_as_IfOptions()->then_subgraph_index();
+    66	      second_subgraph_index =
+    67	          op->builtin_options_as_IfOptions()->else_subgraph_index();
+    68	      break;
+    69	    }
+    70	    case BuiltinOperator_CALL_ONCE: {
+    71	      first_subgraph_index =
+    72	          op->builtin_options_as_CallOnceOptions()->init_subgraph_index();
+    73	      break;
+    74	    }
+    75	    case BuiltinOperator_WHILE: {
+    76	      first_subgraph_index =
+    77	          op->builtin_options_as_WhileOptions()->cond_subgraph_index();
+    78	      second_subgraph_index =
+    79	          op->builtin_options_as_WhileOptions()->body_subgraph_index();
+    80	      break;
+    81	    }
+    82	    default: {
+    83	      break;
+    84	    }
+    85	  }
+    86	  if (first_subgraph_index != -1) {
+    87	    // Enter a new allocation scope for each subgraph.
+    88	    allocation_scope_count_++;
+    89	    TF_LITE_ENSURE_STATUS(
+    90	        MarkAllocationLifetimes(first_subgraph_index, scratch_buffer_requests,
+    91	                                scratch_buffer_handles, allocations));
+    92	  }
+    93	  if (second_subgraph_index != -1) {
+    94	    // Enter a new allocation scope for each subgraph.
+    95	    allocation_scope_count_++;
+    96	    TF_LITE_ENSURE_STATUS(
+    97	        MarkAllocationLifetimes(second_subgraph_index, scratch_buffer_requests,
+    98	                                scratch_buffer_handles, allocations));
+    99	  }
+   100	  return kTfLiteOk;
+   101	}
+   102	
+   103	TfLiteStatus AllocationInfoBuilder::CreateAllocationInfo(
+   104	    int scratch_buffer_request_count) {
+   105	  size_t subgraph_offsets_length = model_->subgraphs()->size() * sizeof(size_t);
+   106	  info_.subgraph_offsets =
+   107	      reinterpret_cast<size_t*>(non_persistent_allocator_->AllocateTemp(
+   108	          subgraph_offsets_length, alignof(size_t)));
+   109	  if (info_.subgraph_offsets == nullptr) {
+   110	    MicroPrintf(
+   111	        "Failed to allocate memory for memory planning, %d bytes required",
+   112	        subgraph_offsets_length);
+   113	    return kTfLiteError;
+   114	  }
+   115	  size_t tensor_count = 0;
+   116	  for (size_t subgraph_idx = 0; subgraph_idx < model_->subgraphs()->size();
+   117	       subgraph_idx++) {
+   118	    // Add all tensors in each subgraph to the AllocationInfo array. Even weight
+   119	    // tensors are added but marked with needs_allocating = false. Including all
+   120	    // tensors in the graph here simplifies logic.
+   121	    info_.subgraph_offsets[subgraph_idx] = tensor_count;
+   122	    tensor_count += model_->subgraphs()->Get(subgraph_idx)->tensors()->size();
+   123	  }
+   124	  info_.tensor_count = tensor_count;
+   125	
+   126	  // Scratch buffer allocations follow tensor allocations, so the scratch offset
+   127	  // is equal to the number of tensor allocations.
+   128	  info_.scratch_offset = tensor_count;
+   129	  info_.allocation_info_count = tensor_count + scratch_buffer_request_count;
+   130	  info_.scratch_buffer_count = scratch_buffer_request_count;
+   131	  size_t bytes = sizeof(AllocationInfo) * info_.allocation_info_count;
+   132	
+   133	  // Allocate an array of AllocationInfo structs from the temp section. This
+   134	  // struct will be used by AllocationInfoBuilder to find buffer usage.
+   135	  info_.allocation_info = reinterpret_cast<AllocationInfo*>(
+   136	      non_persistent_allocator_->AllocateTemp(bytes, alignof(AllocationInfo)));
+   137	  if (info_.allocation_info == nullptr) {
+   138	    MicroPrintf(
+   139	        "Failed to allocate memory for memory planning, %d bytes required",
+   140	        bytes);
+   141	    return kTfLiteError;
+   142	  }
+   143	  return kTfLiteOk;
+   144	}
+   145	
+   146	TfLiteStatus AllocationInfoBuilder::FreeAllocationInfo() {
+   147	  non_persistent_allocator_->DeallocateTemp(
+   148	      reinterpret_cast<uint8_t*>(info_.allocation_info));
+   149	  non_persistent_allocator_->DeallocateTemp(
+   150	      reinterpret_cast<uint8_t*>(info_.subgraph_offsets));
+   151	  return kTfLiteOk;
+   152	}
+   153	
+   154	TfLiteStatus AllocationInfoBuilder::ValidateSubgraph(
+   155	    const SubGraph* subgraph, TfLiteEvalTensor* eval_tensors) {
+   156	  uint32_t operators_size = NumSubgraphOperators(subgraph);
+   157	
+   158	  for (uint32_t i = 0; i < operators_size; i++) {
+   159	    const auto op = subgraph->operators()->Get(i);
+   160	    for (size_t n = 0;
+   161	         op->intermediates() != nullptr && n < op->intermediates()->size();
+   162	         n++) {
+   163	      const int tensor_index = op->intermediates()->Get(n);
+   164	      size_t tensor_size = -1;
+   165	      TF_LITE_ENSURE_STATUS(TfLiteEvalTensorByteLength(
+   166	          &eval_tensors[tensor_index], &tensor_size));
+   167	      if (tensor_size != 0) {
+   168	        MicroPrintf(
+   169	            "Does not support intermediate tensor with non-zero size: %d",
+   170	            tensor_size);
+   171	        return kTfLiteError;
+   172	      }
+   173	    }
+   174	  }
+   175	  return kTfLiteOk;
+   176	}
+   177	
+   178	TfLiteStatus AllocationInfoBuilder::InitializeAllocationInfo(
+   179	    const int32_t* offline_offsets, SubgraphAllocations* allocations) {
+   180	  AllocationInfo* allocation_info = info_.allocation_info;
+   181	  // Initialize allocation info for every tensor in every subgraph.
+   182	  int offline_index = 0;
+   183	  for (size_t subgraph_idx = 0; subgraph_idx < model_->subgraphs()->size();
+   184	       subgraph_idx++) {
+   185	    const SubGraph* subgraph = model_->subgraphs()->Get(subgraph_idx);
+   186	    TfLiteEvalTensor* eval_tensors = allocations[subgraph_idx].tensors;
+   187	    AllocationInfo* subgraph_allocation_info =
+   188	        &allocation_info[info_.subgraph_offsets[subgraph_idx]];
+   189	
+   190	    // Ensure constraints are met.
+   191	    TF_LITE_ENSURE_STATUS(ValidateSubgraph(subgraph, eval_tensors));
+   192	
+   193	    for (size_t i = 0; i < subgraph->tensors()->size(); ++i) {
+   194	      AllocationInfo* current = &subgraph_allocation_info[i];
+   195	      current->output_ptr = &(eval_tensors[i].data.data);
+   196	
+   197	      TF_LITE_ENSURE_STATUS(
+   198	          TfLiteEvalTensorByteLength(&eval_tensors[i], &current->bytes));
+   199	
+   200	      current->first_created = kUninitializedLifetime;
+   201	      current->last_used = kUninitializedLifetime;
+   202	      current->needs_allocating =
+   203	          (eval_tensors[i].data.data == nullptr) &&
+   204	          (!subgraph->tensors()->Get(i)->is_variable()) &&
+   205	          (current->bytes != 0);
+   206	      if (offline_offsets) {
+   207	        current->offline_offset = offline_offsets[offline_index++];
+   208	
+   209	        // Mark offline planned variable tensors so they can get an offline
+   210	        // offset and be handled offline.
+   211	        if (subgraph->tensors()->Get(i)->is_variable() &&
+   212	            current->offline_offset != kOnlinePlannedBuffer) {
+   213	          current->needs_allocating = true;
+   214	        }
+   215	      } else {
+   216	        current->offline_offset = kOnlinePlannedBuffer;
+   217	      }
+   218	    }
+   219	  }
+   220	  // Initialize allocation info for every scratch buffer.
+   221	  AllocationInfo* scratch_allocation_info =
+   222	      &allocation_info[info_.scratch_offset];
+   223	  for (size_t i = 0; i < info_.scratch_buffer_count; i++) {
+   224	    AllocationInfo* current = &scratch_allocation_info[i];
+   225	    current->first_created = kUninitializedLifetime;
+   226	    current->last_used = kUninitializedLifetime;
+   227	    current->needs_allocating = true;
+   228	    current->offline_offset = kOnlinePlannedBuffer;
+   229	  }
+   230	  return kTfLiteOk;
+   231	}
+   232	
+   233	TfLiteStatus AllocationInfoBuilder::MarkAllocationLifetimes(
+   234	    int subgraph_idx, internal::ScratchBufferRequest* scratch_buffer_requests,
+   235	    ScratchBufferHandle* scratch_buffer_handles,
+   236	    SubgraphAllocations* allocations) {
+   237	  const SubGraph* subgraph = model_->subgraphs()->Get(subgraph_idx);
+   238	
+   239	  AllocationInfo* allocation_info = info_.allocation_info;
+   240	  // Each subgraph's tensor allocations are in a contiguous block starting at
+   241	  // subgraph_offsets_[subgraph index] with one entry per tensor.
+   242	  AllocationInfo* subgraph_allocation_info =
+   243	      &allocation_info[info_.subgraph_offsets[subgraph_idx]];
+   244	
+   245	  uint32_t operators_size = NumSubgraphOperators(subgraph);
+   246	  // Mark all inputs as created at the start of the subgraph invocation.
+   247	  for (size_t i = 0;
+   248	       subgraph->inputs() != nullptr && i < subgraph->inputs()->size(); ++i) {
+   249	    const int tensor_index = subgraph->inputs()->Get(i);
+   250	    AllocationInfo* current = &subgraph_allocation_info[tensor_index];
+   251	    UpdateFirstCreated(current, allocation_scope_count_);
+   252	    // This will ensure that the tensors that are inputs to the subgraphs
+   253	    // but not used in any ops also have a reasonable lifetime.
+   254	    UpdateLastUsed(current, allocation_scope_count_);
+   255	  }
+   256	
+   257	  for (uint32_t i = 0; i < operators_size; i++) {
+   258	    // Each operator has a new allocation scope.
+   259	    allocation_scope_count_++;
+   260	    const auto* op = subgraph->operators()->Get(i);
+   261	    // Figure out when the first creation and use of each tensor is.
+   262	    for (size_t n = 0; op->outputs() != nullptr && n < op->outputs()->size();
+   263	         ++n) {
+   264	      const int tensor_index = op->outputs()->Get(n);
+   265	      AllocationInfo* current = &subgraph_allocation_info[tensor_index];
+   266	      UpdateFirstCreated(current, allocation_scope_count_);
+   267	    }
+   268	
+   269	    // Keep track of scope count before any subgraphs, so that scratch buffers'
+   270	    // lifetime within a control flow op properly overlaps with all subgraphs.
+   271	    int start_allocation_scope_count = allocation_scope_count_;
+   272	
+   273	    // Control flow operators can invoke subgraphs. Plan these subgraphs
+   274	    // before continuing on to the rest of the graph.
+   275	    MarkSubgraphLifetimesIfNecessary(op, scratch_buffer_requests,
+   276	                                     scratch_buffer_handles, allocations);
+   277	
+   278	    // Figure out when the last use of each tensor is.
+   279	    for (size_t n = 0; op->inputs() != nullptr && n < op->inputs()->size();
+   280	         ++n) {
+   281	      const int tensor_index = op->inputs()->Get(n);
+   282	      // Optional bias tensors can have an index of -1 when they are omitted.
+   283	      if (tensor_index >= 0) {
+   284	        AllocationInfo* current = &subgraph_allocation_info[tensor_index];
+   285	        // No need to update creation since it is either marked by the subgraph
+   286	        // or producer op, or it is not part of the memory plan (weight, bias
+   287	        // tensor).
+   288	        UpdateLastUsed(current, allocation_scope_count_);
+   289	      }
+   290	    }
+   291	    for (size_t n = 0; op->outputs() != nullptr && n < op->outputs()->size();
+   292	         ++n) {
+   293	      const int tensor_index = op->outputs()->Get(n);
+   294	      AllocationInfo* current = &subgraph_allocation_info[tensor_index];
+   295	      UpdateLastUsed(current, allocation_scope_count_);
+   296	    }
+   297	
+   298	    // Mark thse lifetime of scratch buffers belonging to the current node. This
+   299	    // operation is O(N * M) where N is the total number of visited nodes and M
+   300	    // is the total number of scratch buffers.
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.h ---
+     1	/* Copyright 2022 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	#ifndef TENSORFLOW_LITE_MICRO_MICRO_ALLOCATION_INFO_H_
+    16	#define TENSORFLOW_LITE_MICRO_MICRO_ALLOCATION_INFO_H_
+    17	
+    18	#include "tensorflow/lite/c/common.h"
+    19	#include "tensorflow/lite/micro/compatibility.h"
+    20	#include "tensorflow/lite/micro/flatbuffer_utils.h"
+    21	#include "tensorflow/lite/micro/micro_allocator.h"
+    22	#include "tensorflow/lite/schema/schema_generated.h"
+    23	
+    24	namespace tflite {
+    25	
+    26	// Used to hold information used during allocation calculations.
+    27	struct AllocationInfo {
+    28	  size_t bytes;
+    29	  void** output_ptr;
+    30	  int first_created;
+    31	  int last_used;
+    32	  int32_t offline_offset;
+    33	  bool needs_allocating;
+    34	};
+    35	
+    36	// Used to hold the allocation info list and related metadata for the entire
+    37	// graph (including subgraphs). Since all subgraphs are planned together, the
+    38	// allocation info list contains allocations for all subgraphs. Track the offset
+    39	// into this list for each subgraph then reserve space to track all allocations.
+    40	//
+    41	// The AllocationInfo list is a contiguous list of allocations across all
+    42	// subgraphs and scratch buffers. Each element here is marked as
+    43	// s<subgraph index>t<tensor index>. The following is a possible
+    44	// AllocationInfo list:
+    45	// [s0t0, s0t1, s1t0, s2t1, s1t2, s3t0, s3t1, scratch0, scratch1, scratch2]
+    46	//
+    47	// For this example, the subgraph offsets would be [0, 2, 5] and the scratch
+    48	// offset would be 7.
+    49	struct GraphAllocationInfo {
+    50	  AllocationInfo* allocation_info;
+    51	  size_t allocation_info_count;
+    52	  size_t* subgraph_offsets;
+    53	  size_t scratch_offset;
+    54	  size_t tensor_count;
+    55	  size_t scratch_buffer_count;
+    56	};
+    57	
+    58	// A helper class to construct AllocationInfo array. This array contains the
+    59	// lifetime of tensors / scratch_buffer and will be used to calculate the memory
+    60	// plan. Methods need to be called in order from `Create`, Init`, `Add*`, to
+    61	// `Finish`.
+    62	class AllocationInfoBuilder {
+    63	 public:
+    64	  AllocationInfoBuilder(const Model* model,
+    65	                        INonPersistentBufferAllocator* non_persistent_allocator)
+    66	      : model_(model), non_persistent_allocator_(non_persistent_allocator) {}
+    67	
+    68	  // Check if model contains offline planned buffer offsets.
+    69	  //  - If there's no metadata available, offline_planner_offsets is not set
+    70	  //  - If there's metadata available, offline_planner_offsets will point to the
+    71	  //    first offset in the metadata buffer list.
+    72	  TfLiteStatus GetOfflinePlannedOffsets(
+    73	      const int32_t** offline_planner_offsets);
+    74	
+    75	  // Allocate memory for the allocation info array as well as offsets into that
+    76	  // array for each subgraph.
+    77	  TfLiteStatus CreateAllocationInfo(int scratch_buffer_request_count);
+    78	
+    79	  // Release memory used for the allocation info array.
+    80	  TfLiteStatus FreeAllocationInfo();
+    81	
+    82	  // Initialize AllocationInfo for all tensors and scratch buffers in the graph.
+    83	  TfLiteStatus InitializeAllocationInfo(const int32_t* offline_offsets,
+    84	                                        SubgraphAllocations* allocations);
+    85	
+    86	  // Mark the scope of each tensor and scratch buffer across the graph. Enter
+    87	  // all possible subgraphs invoked by each control flow operator. This method
+    88	  // marks the maximum lifetime of each buffer so that tensors are correctly
+    89	  // planned for all valid invocation flows.
+    90	  TfLiteStatus MarkAllocationLifetimes(
+    91	      int subgraph_idx, internal::ScratchBufferRequest* scratch_buffer_request,
+    92	      ScratchBufferHandle* scratch_buffer_handles,
+    93	      SubgraphAllocations* allocations);
+    94	
+    95	  // Identify control flow operators and recursively mark all subgraphs which
+    96	  // that operator can invoke. The lifetime of all tensors within a subgraph
+    97	  // can only be extended. The order of subgraph invocation does not matter
+    98	  // since subgraphs within the same control flow operator are executed
+    99	  // within their own allocation scope (planned buffers in a subgraph cannot
+   100	  // persist beyond the end of that subgraph's invocation).
+   101	  TfLiteStatus MarkSubgraphLifetimesIfNecessary(
+   102	      const Operator* op,
+   103	      internal::ScratchBufferRequest* scratch_buffer_requests,
+   104	      ScratchBufferHandle* scratch_buffer_handles,
+   105	      SubgraphAllocations* allocations);
+   106	
+   107	  // Returns the number of allocations.
+   108	  int AllocationCount() const { return info_.allocation_info_count; }
+   109	
+   110	  // Returns a pointer to the built AllocationInfo array.
+   111	  AllocationInfo* Finish() const { return info_.allocation_info; }
+   112	
+   113	 private:
+   114	  // Mark the given Allocation info as first created at the specified allocation
+   115	  // scope count. Only the first creation must be recorded since the allocation
+   116	  // scope count monotonically increases throughout the lifetime marking
+   117	  // process.
+   118	  void UpdateFirstCreated(AllocationInfo* current, int allocation_scope_count);
+   119	
+   120	  // Mark the given AllocationInfo as last used at the specified allocation
+   121	  // scope
+   122	  // count. Update the last used marker every time, since the allocation scope
+   123	  // count monotonically increases through the lifetime marking process.
+   124	  void UpdateLastUsed(AllocationInfo* current, int allocation_scope_count);
+   125	
+   126	  // Validate if a subgraph satisfies assumptions.
+   127	  TfLiteStatus ValidateSubgraph(const SubGraph* subgraph,
+   128	                                TfLiteEvalTensor* eval_tensors);
+   129	
+   130	  const tflite::Model* model_ = nullptr;
+   131	  INonPersistentBufferAllocator* non_persistent_allocator_ = nullptr;
+   132	  GraphAllocationInfo info_ =
+   133	      {};  // Prevents problems caused by accessing uninitialized memory.
+   134	  int allocation_scope_count_ = 0;
+   135	};
+   136	
+   137	}  // namespace tflite
+   138	
+   139	#endif  // TENSORFLOW_LITE_MICRO_MICRO_ALLOCATION_INFO_H_
+
+========== 6. ALLOCATOR LIFETIME AND BUFFER OVERLAP LOGIC ==========
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc ---
+
+
+========== 7. ETHOS-U ADDRESS ARRAY CONSTRUCTION ==========
+
+
+========== 8. CPU OPERATORS 79, 84 AND 116 IN GRAPH AUDIT ==========
+
+
+========== 9. ORDINAL 6 AND 7 GRAPH DEFINITIONS ==========
+
+--- ETHOS_U_ORDINAL=6 ---
+  123: ETHOS_U_ORDINAL=6 SUBGRAPH=0 OP_INDEX=139 CUSTOM_CODE='ethos-u'
+  124:   INPUTS:
+  125:     0 tensor=229 name='ethos_u_command_stream' shape=[1332] type=UINT8 bytes=1332
+  126:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  127:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  128:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  129:     4 tensor=228 name='/Transpose_2_output_0_DequantizeLinear_Output' shape=[1, 900, 16] type=INT8 bytes=14400 scale=[0.5809819102287292] zero_point=[0]
+  130:   OUTPUTS:
+  131:     0 tensor=230 name='/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_copy' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.23490256071090698] zero_point=[0]
+  132:     1 tensor=231 name='/tcn_blocks.0/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.1111641526222229] zero_point=[0]
+  133:   NEIGHBOR_OPERATORS:
+  134:     index=138 name=QUANTIZE
+  135:     index=139 name=ethos-u
+  136:     index=140 name=DEQUANTIZE
+  137: 
+  138: ETHOS_U_ORDINAL=7 SUBGRAPH=0 OP_INDEX=145 CUSTOM_CODE='ethos-u'
+  139:   INPUTS:
+  140:     0 tensor=237 name='ethos_u_command_stream' shape=[996] type=UINT8 bytes=996
+  141:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  142:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  143:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  144:     4 tensor=236 name='/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.2410353571176529] zero_point=[0]
+  145:   OUTPUTS:
+  146:     0 tensor=238 name='/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output_copy' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.2410353571176529] zero_point=[0]
+  147:     1 tensor=239 name='/tcn_blocks.1/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.11245092749595642] zero_point=[0]
+
+--- ETHOS_U_ORDINAL=7 ---
+  138: ETHOS_U_ORDINAL=7 SUBGRAPH=0 OP_INDEX=145 CUSTOM_CODE='ethos-u'
+  139:   INPUTS:
+  140:     0 tensor=237 name='ethos_u_command_stream' shape=[996] type=UINT8 bytes=996
+  141:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  142:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  143:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  144:     4 tensor=236 name='/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.2410353571176529] zero_point=[0]
+  145:   OUTPUTS:
+  146:     0 tensor=238 name='/tcn_blocks.0/Relu_output_0_QuantizeLinear_Output_copy' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.2410353571176529] zero_point=[0]
+  147:     1 tensor=239 name='/tcn_blocks.1/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.11245092749595642] zero_point=[0]
+  148:   NEIGHBOR_OPERATORS:
+  149:     index=144 name=QUANTIZE
+  150:     index=145 name=ethos-u
+  151:     index=146 name=DEQUANTIZE
+  152: 
+  153: ETHOS_U_ORDINAL=8 SUBGRAPH=0 OP_INDEX=151 CUSTOM_CODE='ethos-u'
+  154:   INPUTS:
+  155:     0 tensor=245 name='ethos_u_command_stream' shape=[980] type=UINT8 bytes=980
+  156:     1 tensor=52 name='read_only' shape=[9526608] type=UINT8 bytes=9526608
+  157:     2 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  158:     3 tensor=53 name='scratch' shape=[2372448] type=UINT8 bytes=2372448
+  159:     4 tensor=244 name='/tcn_blocks.1/Relu_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.26148852705955505] zero_point=[0]
+  160:   OUTPUTS:
+  161:     0 tensor=246 name='/tcn_blocks.1/Relu_output_0_QuantizeLinear_Output_copy' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.26148852705955505] zero_point=[0]
+  162:     1 tensor=247 name='/tcn_blocks.2/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape=[1, 900, 32] type=INT8 bytes=28800 scale=[0.11775314062833786] zero_point=[0]
+
+========== 10. STRIP-ERROR-STRINGS BUILD CONFIG ==========
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/prj.conf ---
+
+--- /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/.config ---
+262:CONFIG_ZEPHYR_TFLITE_MICRO_MODULE=y
+
+--- /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/build.ninja ---
+304:  COMMAND = cd /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/kconfig && /home/user/zephyrproject/.py3.12_venv/lib/python3.12/site-packages/cmake/data/bin/cmake -E env ZEPHYR_BASE=/home/user/sdk-alif/zephyr PYTHON_EXECUTABLE=/home/user/zephyrproject/.py3.12_venv/bin/python3.12 srctree=/home/user/sdk-alif/zephyr KERNELVERSION=0x4010000 APPVERSION= APP_VERSION_EXTENDED_STRING= APP_VERSION_TWEAK_STRING= CONFIG_=CONFIG_ KCONFIG_CONFIG=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/.config KCONFIG_BOARD_DIR=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig/boards BOARD=alif_e8_dk BOARD_REVISION= BOARD_QUALIFIERS=/ae822fa0e5597xx0/rtss_he HWM_SCHEME=v2 KCONFIG_BINARY_DIR=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig APPLICATION_SOURCE_DIR=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237 ZEPHYR_TOOLCHAIN_VARIANT=zephyr TOOLCHAIN_KCONFIG_DIR=/home/user/zephyr-sdk-0.17.0/cmake/zephyr TOOLCHAIN_HAS_NEWLIB=y TOOLCHAIN_HAS_PICOLIBC=y EDT_PICKLE=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/edt.pickle ZEPHYR_SDK_ALIF_MODULE_DIR=/home/user/sdk-alif/alif ZEPHYR_EXECUTORCH_MODULE_DIR=/home/user/sdk-alif/modules/lib/executorch ZEPHYR_MCUBOOT_MODULE_DIR=/home/user/sdk-alif/bootloader/mcuboot ZEPHYR_CMSIS_MODULE_DIR=/home/user/sdk-alif/modules/hal/cmsis ZEPHYR_CMSIS_KCONFIG=/home/user/sdk-alif/zephyr/modules/cmsis/Kconfig ZEPHYR_HAL_INFINEON_MODULE_DIR=/home/user/sdk-alif/modules/hal/infineon ZEPHYR_HAL_INFINEON_KCONFIG=/home/user/sdk-alif/zephyr/modules/hal_infineon/Kconfig ZEPHYR_DAVE2D_MODULE_DIR=/home/user/sdk-alif/modules/drivers/dave2d ZEPHYR_AIPL_MODULE_DIR=/home/user/sdk-alif/modules/lib/aipl ZEPHYR_CANOPENNODE_MODULE_DIR=/home/user/sdk-alif/modules/lib/canopennode ZEPHYR_CANOPENNODE_KCONFIG=/home/user/sdk-alif/zephyr/modules/canopennode/Kconfig ZEPHYR_CHRE_MODULE_DIR=/home/user/sdk-alif/modules/lib/chre ZEPHYR_LZ4_MODULE_DIR=/home/user/sdk-alif/modules/lib/lz4 ZEPHYR_LZ4_KCONFIG=/home/user/sdk-alif/zephyr/modules/lz4/Kconfig ZEPHYR_NANOPB_MODULE_DIR=/home/user/sdk-alif/modules/lib/nanopb ZEPHYR_NANOPB_KCONFIG=/home/user/sdk-alif/zephyr/modules/nanopb/Kconfig ZEPHYR_PSA_ARCH_TESTS_MODULE_DIR=/home/user/sdk-alif/modules/tee/tf-m/psa-arch-tests ZEPHYR_TF_M_TESTS_MODULE_DIR=/home/user/sdk-alif/modules/tee/tf-m/tf-m-tests ZEPHYR_TFLITE_MICRO_MODULE_DIR=/home/user/sdk-alif/optional/modules/lib/tflite-micro ZEPHYR_TFLITE_MICRO_KCONFIG=/home/user/sdk-alif/zephyr/modules/tflite-micro/Kconfig ZEPHYR_ZSCILIB_MODULE_DIR=/home/user/sdk-alif/modules/lib/zscilib ZEPHYR_CMSIS_DSP_MODULE_DIR=/home/user/sdk-alif/modules/lib/cmsis-dsp ZEPHYR_CMSIS_DSP_KCONFIG=/home/user/sdk-alif/zephyr/modules/cmsis-dsp/Kconfig ZEPHYR_FATFS_MODULE_DIR=/home/user/sdk-alif/modules/fs/fatfs ZEPHYR_FATFS_KCONFIG=/home/user/sdk-alif/zephyr/modules/fatfs/Kconfig ZEPHYR_ALIF_MODULE_DIR=/home/user/sdk-alif/modules/hal/alif ZEPHYR_HAL_ETHOS_U_MODULE_DIR=/home/user/sdk-alif/modules/hal/ethos_u ZEPHYR_HAL_ETHOS_U_KCONFIG=/home/user/sdk-alif/zephyr/modules/hal_ethos_u/Kconfig ZEPHYR_LIBLC3_MODULE_DIR=/home/user/sdk-alif/modules/lib/liblc3 ZEPHYR_LIBLC3_KCONFIG=/home/user/sdk-alif/zephyr/modules/liblc3/Kconfig ZEPHYR_LIBMETAL_MODULE_DIR=/home/user/sdk-alif/modules/hal/libmetal ZEPHYR_LITTLEFS_MODULE_DIR=/home/user/sdk-alif/modules/fs/littlefs ZEPHYR_LITTLEFS_KCONFIG=/home/user/sdk-alif/zephyr/modules/littlefs/Kconfig ZEPHYR_LVGL_MODULE_DIR=/home/user/sdk-alif/modules/lib/gui/lvgl ZEPHYR_LVGL_KCONFIG=/home/user/sdk-alif/zephyr/modules/lvgl/Kconfig ZEPHYR_MBEDTLS_MODULE_DIR=/home/user/sdk-alif/modules/crypto/mbedtls ZEPHYR_MBEDTLS_KCONFIG=/home/user/sdk-alif/zephyr/modules/mbedtls/Kconfig ZEPHYR_MIPI_SYS_T_MODULE_DIR=/home/user/sdk-alif/modules/debug/mipi-sys-t ZEPHYR_OPENTHREAD_MODULE_DIR=/home/user/sdk-alif/modules/lib/openthread ZEPHYR_OPENTHREAD_KCONFIG=/home/user/sdk-alif/zephyr/modules/openthread/Kconfig ZEPHYR_PICOLIBC_MODULE_DIR=/home/user/sdk-alif/modules/lib/picolibc ZEPHYR_SEGGER_MODULE_DIR=/home/user/sdk-alif/modules/debug/segger ZEPHYR_SEGGER_KCONFIG=/home/user/sdk-alif/zephyr/modules/segger/Kconfig ZEPHYR_TINYCRYPT_MODULE_DIR=/home/user/sdk-alif/modules/crypto/tinycrypt ZEPHYR_UOSCORE_UEDHOC_MODULE_DIR=/home/user/sdk-alif/modules/lib/uoscore-uedhoc ZEPHYR_UOSCORE_UEDHOC_KCONFIG=/home/user/sdk-alif/zephyr/modules/uoscore-uedhoc/Kconfig ZEPHYR_ZCBOR_MODULE_DIR=/home/user/sdk-alif/modules/lib/zcbor ZEPHYR_ZCBOR_KCONFIG=/home/user/sdk-alif/zephyr/modules/zcbor/Kconfig ZEPHYR_MLEK_MODULE_DIR=/home/user/sdk-alif/modules/alif-mlek/source/lib/ports/zephyr ZEPHYR_CONNECTEDHOMEIP_MODULE_DIR=/home/user/sdk-alif/modules/lib/matter ARCH=* ARCH_DIR=/home/user/sdk-alif/zephyr/arch SHIELD_AS_LIST= DTS_POST_CPP=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/zephyr.dts.pre DTS_ROOT_BINDINGS=/home/user/sdk-alif/alif/dts/bindings?/home/user/sdk-alif/modules/drivers/dave2d/zephyr/dts/bindings?/home/user/sdk-alif/zephyr/boards/alif/alif_e8_dk/dts/bindings?/home/user/sdk-alif/zephyr/dts/bindings /home/user/zephyrproject/.py3.12_venv/bin/python3.12 /home/user/sdk-alif/zephyr/scripts/kconfig/menuconfig.py /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig
+312:  COMMAND = cd /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/kconfig && /home/user/zephyrproject/.py3.12_venv/lib/python3.12/site-packages/cmake/data/bin/cmake -E env ZEPHYR_BASE=/home/user/sdk-alif/zephyr PYTHON_EXECUTABLE=/home/user/zephyrproject/.py3.12_venv/bin/python3.12 srctree=/home/user/sdk-alif/zephyr KERNELVERSION=0x4010000 APPVERSION= APP_VERSION_EXTENDED_STRING= APP_VERSION_TWEAK_STRING= CONFIG_=CONFIG_ KCONFIG_CONFIG=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/.config KCONFIG_BOARD_DIR=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig/boards BOARD=alif_e8_dk BOARD_REVISION= BOARD_QUALIFIERS=/ae822fa0e5597xx0/rtss_he HWM_SCHEME=v2 KCONFIG_BINARY_DIR=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig APPLICATION_SOURCE_DIR=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237 ZEPHYR_TOOLCHAIN_VARIANT=zephyr TOOLCHAIN_KCONFIG_DIR=/home/user/zephyr-sdk-0.17.0/cmake/zephyr TOOLCHAIN_HAS_NEWLIB=y TOOLCHAIN_HAS_PICOLIBC=y EDT_PICKLE=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/edt.pickle ZEPHYR_SDK_ALIF_MODULE_DIR=/home/user/sdk-alif/alif ZEPHYR_EXECUTORCH_MODULE_DIR=/home/user/sdk-alif/modules/lib/executorch ZEPHYR_MCUBOOT_MODULE_DIR=/home/user/sdk-alif/bootloader/mcuboot ZEPHYR_CMSIS_MODULE_DIR=/home/user/sdk-alif/modules/hal/cmsis ZEPHYR_CMSIS_KCONFIG=/home/user/sdk-alif/zephyr/modules/cmsis/Kconfig ZEPHYR_HAL_INFINEON_MODULE_DIR=/home/user/sdk-alif/modules/hal/infineon ZEPHYR_HAL_INFINEON_KCONFIG=/home/user/sdk-alif/zephyr/modules/hal_infineon/Kconfig ZEPHYR_DAVE2D_MODULE_DIR=/home/user/sdk-alif/modules/drivers/dave2d ZEPHYR_AIPL_MODULE_DIR=/home/user/sdk-alif/modules/lib/aipl ZEPHYR_CANOPENNODE_MODULE_DIR=/home/user/sdk-alif/modules/lib/canopennode ZEPHYR_CANOPENNODE_KCONFIG=/home/user/sdk-alif/zephyr/modules/canopennode/Kconfig ZEPHYR_CHRE_MODULE_DIR=/home/user/sdk-alif/modules/lib/chre ZEPHYR_LZ4_MODULE_DIR=/home/user/sdk-alif/modules/lib/lz4 ZEPHYR_LZ4_KCONFIG=/home/user/sdk-alif/zephyr/modules/lz4/Kconfig ZEPHYR_NANOPB_MODULE_DIR=/home/user/sdk-alif/modules/lib/nanopb ZEPHYR_NANOPB_KCONFIG=/home/user/sdk-alif/zephyr/modules/nanopb/Kconfig ZEPHYR_PSA_ARCH_TESTS_MODULE_DIR=/home/user/sdk-alif/modules/tee/tf-m/psa-arch-tests ZEPHYR_TF_M_TESTS_MODULE_DIR=/home/user/sdk-alif/modules/tee/tf-m/tf-m-tests ZEPHYR_TFLITE_MICRO_MODULE_DIR=/home/user/sdk-alif/optional/modules/lib/tflite-micro ZEPHYR_TFLITE_MICRO_KCONFIG=/home/user/sdk-alif/zephyr/modules/tflite-micro/Kconfig ZEPHYR_ZSCILIB_MODULE_DIR=/home/user/sdk-alif/modules/lib/zscilib ZEPHYR_CMSIS_DSP_MODULE_DIR=/home/user/sdk-alif/modules/lib/cmsis-dsp ZEPHYR_CMSIS_DSP_KCONFIG=/home/user/sdk-alif/zephyr/modules/cmsis-dsp/Kconfig ZEPHYR_FATFS_MODULE_DIR=/home/user/sdk-alif/modules/fs/fatfs ZEPHYR_FATFS_KCONFIG=/home/user/sdk-alif/zephyr/modules/fatfs/Kconfig ZEPHYR_ALIF_MODULE_DIR=/home/user/sdk-alif/modules/hal/alif ZEPHYR_HAL_ETHOS_U_MODULE_DIR=/home/user/sdk-alif/modules/hal/ethos_u ZEPHYR_HAL_ETHOS_U_KCONFIG=/home/user/sdk-alif/zephyr/modules/hal_ethos_u/Kconfig ZEPHYR_LIBLC3_MODULE_DIR=/home/user/sdk-alif/modules/lib/liblc3 ZEPHYR_LIBLC3_KCONFIG=/home/user/sdk-alif/zephyr/modules/liblc3/Kconfig ZEPHYR_LIBMETAL_MODULE_DIR=/home/user/sdk-alif/modules/hal/libmetal ZEPHYR_LITTLEFS_MODULE_DIR=/home/user/sdk-alif/modules/fs/littlefs ZEPHYR_LITTLEFS_KCONFIG=/home/user/sdk-alif/zephyr/modules/littlefs/Kconfig ZEPHYR_LVGL_MODULE_DIR=/home/user/sdk-alif/modules/lib/gui/lvgl ZEPHYR_LVGL_KCONFIG=/home/user/sdk-alif/zephyr/modules/lvgl/Kconfig ZEPHYR_MBEDTLS_MODULE_DIR=/home/user/sdk-alif/modules/crypto/mbedtls ZEPHYR_MBEDTLS_KCONFIG=/home/user/sdk-alif/zephyr/modules/mbedtls/Kconfig ZEPHYR_MIPI_SYS_T_MODULE_DIR=/home/user/sdk-alif/modules/debug/mipi-sys-t ZEPHYR_OPENTHREAD_MODULE_DIR=/home/user/sdk-alif/modules/lib/openthread ZEPHYR_OPENTHREAD_KCONFIG=/home/user/sdk-alif/zephyr/modules/openthread/Kconfig ZEPHYR_PICOLIBC_MODULE_DIR=/home/user/sdk-alif/modules/lib/picolibc ZEPHYR_SEGGER_MODULE_DIR=/home/user/sdk-alif/modules/debug/segger ZEPHYR_SEGGER_KCONFIG=/home/user/sdk-alif/zephyr/modules/segger/Kconfig ZEPHYR_TINYCRYPT_MODULE_DIR=/home/user/sdk-alif/modules/crypto/tinycrypt ZEPHYR_UOSCORE_UEDHOC_MODULE_DIR=/home/user/sdk-alif/modules/lib/uoscore-uedhoc ZEPHYR_UOSCORE_UEDHOC_KCONFIG=/home/user/sdk-alif/zephyr/modules/uoscore-uedhoc/Kconfig ZEPHYR_ZCBOR_MODULE_DIR=/home/user/sdk-alif/modules/lib/zcbor ZEPHYR_ZCBOR_KCONFIG=/home/user/sdk-alif/zephyr/modules/zcbor/Kconfig ZEPHYR_MLEK_MODULE_DIR=/home/user/sdk-alif/modules/alif-mlek/source/lib/ports/zephyr ZEPHYR_CONNECTEDHOMEIP_MODULE_DIR=/home/user/sdk-alif/modules/lib/matter ARCH=* ARCH_DIR=/home/user/sdk-alif/zephyr/arch SHIELD_AS_LIST= DTS_POST_CPP=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/zephyr.dts.pre DTS_ROOT_BINDINGS=/home/user/sdk-alif/alif/dts/bindings?/home/user/sdk-alif/modules/drivers/dave2d/zephyr/dts/bindings?/home/user/sdk-alif/zephyr/boards/alif/alif_e8_dk/dts/bindings?/home/user/sdk-alif/zephyr/dts/bindings /home/user/zephyrproject/.py3.12_venv/bin/python3.12 /home/user/sdk-alif/zephyr/scripts/kconfig/guiconfig.py /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig
+320:  COMMAND = cd /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/kconfig && /home/user/zephyrproject/.py3.12_venv/lib/python3.12/site-packages/cmake/data/bin/cmake -E env ZEPHYR_BASE=/home/user/sdk-alif/zephyr PYTHON_EXECUTABLE=/home/user/zephyrproject/.py3.12_venv/bin/python3.12 srctree=/home/user/sdk-alif/zephyr KERNELVERSION=0x4010000 APPVERSION= APP_VERSION_EXTENDED_STRING= APP_VERSION_TWEAK_STRING= CONFIG_=CONFIG_ KCONFIG_CONFIG=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/.config KCONFIG_BOARD_DIR=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig/boards BOARD=alif_e8_dk BOARD_REVISION= BOARD_QUALIFIERS=/ae822fa0e5597xx0/rtss_he HWM_SCHEME=v2 KCONFIG_BINARY_DIR=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig APPLICATION_SOURCE_DIR=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237 ZEPHYR_TOOLCHAIN_VARIANT=zephyr TOOLCHAIN_KCONFIG_DIR=/home/user/zephyr-sdk-0.17.0/cmake/zephyr TOOLCHAIN_HAS_NEWLIB=y TOOLCHAIN_HAS_PICOLIBC=y EDT_PICKLE=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/edt.pickle ZEPHYR_SDK_ALIF_MODULE_DIR=/home/user/sdk-alif/alif ZEPHYR_EXECUTORCH_MODULE_DIR=/home/user/sdk-alif/modules/lib/executorch ZEPHYR_MCUBOOT_MODULE_DIR=/home/user/sdk-alif/bootloader/mcuboot ZEPHYR_CMSIS_MODULE_DIR=/home/user/sdk-alif/modules/hal/cmsis ZEPHYR_CMSIS_KCONFIG=/home/user/sdk-alif/zephyr/modules/cmsis/Kconfig ZEPHYR_HAL_INFINEON_MODULE_DIR=/home/user/sdk-alif/modules/hal/infineon ZEPHYR_HAL_INFINEON_KCONFIG=/home/user/sdk-alif/zephyr/modules/hal_infineon/Kconfig ZEPHYR_DAVE2D_MODULE_DIR=/home/user/sdk-alif/modules/drivers/dave2d ZEPHYR_AIPL_MODULE_DIR=/home/user/sdk-alif/modules/lib/aipl ZEPHYR_CANOPENNODE_MODULE_DIR=/home/user/sdk-alif/modules/lib/canopennode ZEPHYR_CANOPENNODE_KCONFIG=/home/user/sdk-alif/zephyr/modules/canopennode/Kconfig ZEPHYR_CHRE_MODULE_DIR=/home/user/sdk-alif/modules/lib/chre ZEPHYR_LZ4_MODULE_DIR=/home/user/sdk-alif/modules/lib/lz4 ZEPHYR_LZ4_KCONFIG=/home/user/sdk-alif/zephyr/modules/lz4/Kconfig ZEPHYR_NANOPB_MODULE_DIR=/home/user/sdk-alif/modules/lib/nanopb ZEPHYR_NANOPB_KCONFIG=/home/user/sdk-alif/zephyr/modules/nanopb/Kconfig ZEPHYR_PSA_ARCH_TESTS_MODULE_DIR=/home/user/sdk-alif/modules/tee/tf-m/psa-arch-tests ZEPHYR_TF_M_TESTS_MODULE_DIR=/home/user/sdk-alif/modules/tee/tf-m/tf-m-tests ZEPHYR_TFLITE_MICRO_MODULE_DIR=/home/user/sdk-alif/optional/modules/lib/tflite-micro ZEPHYR_TFLITE_MICRO_KCONFIG=/home/user/sdk-alif/zephyr/modules/tflite-micro/Kconfig ZEPHYR_ZSCILIB_MODULE_DIR=/home/user/sdk-alif/modules/lib/zscilib ZEPHYR_CMSIS_DSP_MODULE_DIR=/home/user/sdk-alif/modules/lib/cmsis-dsp ZEPHYR_CMSIS_DSP_KCONFIG=/home/user/sdk-alif/zephyr/modules/cmsis-dsp/Kconfig ZEPHYR_FATFS_MODULE_DIR=/home/user/sdk-alif/modules/fs/fatfs ZEPHYR_FATFS_KCONFIG=/home/user/sdk-alif/zephyr/modules/fatfs/Kconfig ZEPHYR_ALIF_MODULE_DIR=/home/user/sdk-alif/modules/hal/alif ZEPHYR_HAL_ETHOS_U_MODULE_DIR=/home/user/sdk-alif/modules/hal/ethos_u ZEPHYR_HAL_ETHOS_U_KCONFIG=/home/user/sdk-alif/zephyr/modules/hal_ethos_u/Kconfig ZEPHYR_LIBLC3_MODULE_DIR=/home/user/sdk-alif/modules/lib/liblc3 ZEPHYR_LIBLC3_KCONFIG=/home/user/sdk-alif/zephyr/modules/liblc3/Kconfig ZEPHYR_LIBMETAL_MODULE_DIR=/home/user/sdk-alif/modules/hal/libmetal ZEPHYR_LITTLEFS_MODULE_DIR=/home/user/sdk-alif/modules/fs/littlefs ZEPHYR_LITTLEFS_KCONFIG=/home/user/sdk-alif/zephyr/modules/littlefs/Kconfig ZEPHYR_LVGL_MODULE_DIR=/home/user/sdk-alif/modules/lib/gui/lvgl ZEPHYR_LVGL_KCONFIG=/home/user/sdk-alif/zephyr/modules/lvgl/Kconfig ZEPHYR_MBEDTLS_MODULE_DIR=/home/user/sdk-alif/modules/crypto/mbedtls ZEPHYR_MBEDTLS_KCONFIG=/home/user/sdk-alif/zephyr/modules/mbedtls/Kconfig ZEPHYR_MIPI_SYS_T_MODULE_DIR=/home/user/sdk-alif/modules/debug/mipi-sys-t ZEPHYR_OPENTHREAD_MODULE_DIR=/home/user/sdk-alif/modules/lib/openthread ZEPHYR_OPENTHREAD_KCONFIG=/home/user/sdk-alif/zephyr/modules/openthread/Kconfig ZEPHYR_PICOLIBC_MODULE_DIR=/home/user/sdk-alif/modules/lib/picolibc ZEPHYR_SEGGER_MODULE_DIR=/home/user/sdk-alif/modules/debug/segger ZEPHYR_SEGGER_KCONFIG=/home/user/sdk-alif/zephyr/modules/segger/Kconfig ZEPHYR_TINYCRYPT_MODULE_DIR=/home/user/sdk-alif/modules/crypto/tinycrypt ZEPHYR_UOSCORE_UEDHOC_MODULE_DIR=/home/user/sdk-alif/modules/lib/uoscore-uedhoc ZEPHYR_UOSCORE_UEDHOC_KCONFIG=/home/user/sdk-alif/zephyr/modules/uoscore-uedhoc/Kconfig ZEPHYR_ZCBOR_MODULE_DIR=/home/user/sdk-alif/modules/lib/zcbor ZEPHYR_ZCBOR_KCONFIG=/home/user/sdk-alif/zephyr/modules/zcbor/Kconfig ZEPHYR_MLEK_MODULE_DIR=/home/user/sdk-alif/modules/alif-mlek/source/lib/ports/zephyr ZEPHYR_CONNECTEDHOMEIP_MODULE_DIR=/home/user/sdk-alif/modules/lib/matter ARCH=* ARCH_DIR=/home/user/sdk-alif/zephyr/arch SHIELD_AS_LIST= DTS_POST_CPP=/home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/zephyr.dts.pre DTS_ROOT_BINDINGS=/home/user/sdk-alif/alif/dts/bindings?/home/user/sdk-alif/modules/drivers/dave2d/zephyr/dts/bindings?/home/user/sdk-alif/zephyr/boards/alif/alif_e8_dk/dts/bindings?/home/user/sdk-alif/zephyr/dts/bindings /home/user/zephyrproject/.py3.12_venv/bin/python3.12 /home/user/sdk-alif/zephyr/scripts/kconfig/hardenconfig.py /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/Kconfig
+
+========== 11. FINAL SOURCE HASHES ==========
+79ef36745cf7515aa8bbfd94b30f22c3ece7970b824bd23603bbaf25a03c7b39  /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+270f74fd1dea99c067e4d2f18d6adbadb5b52c39b6d8dd40448304d90b08c08d  /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc
+fde754fd1c316a24be97a99c83bd3c968add97719ecabc6ce71c05fcb2c9603d  /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+
+========== 12. FINAL STATUS ==========
+READ_ONLY_AUDIT=YES
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_targeted_alias_cpu_audit_20261205_150504.log
+============================================================
+Audit finished. Terminal will remain open.
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
