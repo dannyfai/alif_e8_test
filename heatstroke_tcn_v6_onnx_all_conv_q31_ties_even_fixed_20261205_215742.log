@@ -1,0 +1,787 @@
+============================================================
+HEAT-STROKE TCN V6 - ONNX ALL CONV2D Q31 TIES-TO-EVEN AUDIT
+START: 2026-12-05 21:57:42 +0800
+HOST: user-Swift-SFL14-52M
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_onnx_all_conv_q31_ties_even_fixed_20261205_215742.log
+============================================================
+
+[1] Validate Python and model files
+PYTHON=/home/user/onnx2tflite_env/bin/python
+ONNX=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+TFLITE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+NPZ=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+Python 3.12.16
+02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/heatstroke_tcn_v6_cvf_svf_symmetric394.onnx
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/sample317_combined_firmware_validation_20261124_175211/sample317_inputs_and_reference.npz
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796479063.086951  228127 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796479063.818859  228127 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+============================================================
+VERSION / FILE IDENTITY
+============================================================
+Python=3.12.16
+TensorFlow=2.21.0
+ONNX=1.20.1
+ONNX Runtime=1.24.4
+NumPy=2.5.4
+ONNX SHA256=02130d03df4a9a2eff4ca8bedc06e42eec9fb3560fa886f41a46767dfab03584
+TFLite SHA256=086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416
+NPZ SHA256=2f8581e04c17b5aa6b78cb3b6d0e0f438721cd49c8eb63eadab6caaa51ac3488
+
+============================================================
+[1] LOAD SAMPLE317
+============================================================
+NPZ x_values: shape=(1, 900, 6), dtype=float32
+NPZ missing_mask: shape=(1, 900, 6), dtype=int8
+NPZ x_mark: shape=(1, 900, 3), dtype=float32
+NPZ worker_features_18: shape=(1, 18), dtype=float32
+NPZ compact_values: shape=(1, 1800, 6), dtype=float32
+NPZ reference_output: shape=(1, 900, 6), dtype=float32
+NPZ floatmask_reference_output: shape=(1, 900, 6), dtype=float32
+
+============================================================
+[2] TFLITE BUILTIN_REF BASELINE
+============================================================
+/home/user/onnx2tflite_env/lib/python3.12/site-packages/tensorflow/lite/python/interpreter.py:457: UserWarning:     Warning: tf.lite.Interpreter is deprecated and is scheduled for deletion in
+    TF 2.20. Please use the LiteRT interpreter from the ai_edge_litert package.
+    See the [migration guide](https://ai.google.dev/edge/litert/migration)
+    for details.
+    
+  warnings.warn(_INTERPRETER_DELETION_WARNING)
+
+Input mapping:
+  tensor=0 x_values <- x_values; shape=(1, 900, 6); dtype=float32; CRC=5ebd8a33
+  tensor=1 missing_mask <- missing_mask; shape=(1, 900, 6); dtype=int8; CRC=28d781d5
+  tensor=2 x_mark <- x_mark; shape=(1, 900, 3); dtype=float32; CRC=7f4d9ed4
+  tensor=3 worker_features_18 <- worker_features_18; shape=(1, 18); dtype=float32; CRC=ab77780d
+  tensor=4 compact_values <- compact_values; shape=(1, 1800, 6); dtype=float32; CRC=53f05e70
+
+Invoke BUILTIN_REF
+  Output reconstructed_values: shape=(1, 900, 6); CRC=57f506d3
+[PASS] BUILTIN_REF sample317 baseline reproduced.
+
+============================================================
+[3] PARSE TFLITE CONV2D OPERATORS
+============================================================
+TFLite Conv2D=27
+TFLite DepthwiseConv2D=20
+
+============================================================
+[4] LOAD ONNX GRAPH
+============================================================
+[PASS] ONNX shape inference completed.
+ONNX Conv nodes with group=1=27
+
+============================================================
+[5] MATCH TFLITE FILTERS TO ONNX CONV NODES
+============================================================
+[MATCH] TFLite op #51 -> ONNX Conv '/cvf/cvf.0/Conv'
+        ONNX quantized filter=model.cvf.0.weight_quantized
+        ONNX quantized input=/cvf/cvf.0/Pad_output_0_QuantizeLinear_Output
+        ONNX quantized output=/cvf/cvf.0/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #55 -> ONNX Conv '/cvf/cvf.1/Conv'
+        ONNX quantized filter=model.cvf.1.weight_quantized
+        ONNX quantized input=/cvf/cvf.1/Pad_output_0_QuantizeLinear_Output
+        ONNX quantized output=/cvf/cvf.1/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #99 -> ONNX Conv '/cvf/cvf.4/Conv'
+        ONNX quantized filter=model.cvf.4.weight_quantized
+        ONNX quantized input=/cvf/cvf.4/Pad_output_0_QuantizeLinear_Output
+        ONNX quantized output=/cvf/cvf.4/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #103 -> ONNX Conv '/cvf/cvf.5/Conv'
+        ONNX quantized filter=model.cvf.5.weight_quantized
+        ONNX quantized input=/cvf/cvf.5/Pad_output_0_QuantizeLinear_Output
+        ONNX quantized output=/cvf/cvf.5/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #147 -> ONNX Conv '/cvf/cvf.8/Conv'
+        ONNX quantized filter=model.cvf.8.weight_quantized
+        ONNX quantized input=/cvf/cvf.8/Pad_output_0_QuantizeLinear_Output
+        ONNX quantized output=/cvf/cvf.8/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #156 -> ONNX Conv '/tcn_in/Conv'
+        ONNX quantized filter=onnx::Conv_603_quantized
+        ONNX quantized input=/Transpose_2_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_in/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #162 -> ONNX Conv '/tcn_blocks.0/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_606_quantized
+        ONNX quantized input=/tcn_blocks.0/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.0/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #167 -> ONNX Conv '/tcn_blocks.0/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_609_quantized
+        ONNX quantized input=/tcn_blocks.0/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.0/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #176 -> ONNX Conv '/tcn_blocks.1/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_612_quantized
+        ONNX quantized input=/tcn_blocks.1/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.1/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #181 -> ONNX Conv '/tcn_blocks.1/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_615_quantized
+        ONNX quantized input=/tcn_blocks.1/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.1/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #190 -> ONNX Conv '/tcn_blocks.2/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_618_quantized
+        ONNX quantized input=/tcn_blocks.2/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.2/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #195 -> ONNX Conv '/tcn_blocks.2/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_621_quantized
+        ONNX quantized input=/tcn_blocks.2/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.2/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #204 -> ONNX Conv '/tcn_blocks.3/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_624_quantized
+        ONNX quantized input=/tcn_blocks.3/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.3/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #209 -> ONNX Conv '/tcn_blocks.3/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_627_quantized
+        ONNX quantized input=/tcn_blocks.3/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.3/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #218 -> ONNX Conv '/tcn_blocks.4/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_630_quantized
+        ONNX quantized input=/tcn_blocks.4/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.4/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #223 -> ONNX Conv '/tcn_blocks.4/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_633_quantized
+        ONNX quantized input=/tcn_blocks.4/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.4/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #232 -> ONNX Conv '/tcn_blocks.5/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_636_quantized
+        ONNX quantized input=/tcn_blocks.5/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.5/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #237 -> ONNX Conv '/tcn_blocks.5/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_639_quantized
+        ONNX quantized input=/tcn_blocks.5/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.5/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #246 -> ONNX Conv '/tcn_blocks.6/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_642_quantized
+        ONNX quantized input=/tcn_blocks.6/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.6/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #251 -> ONNX Conv '/tcn_blocks.6/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_645_quantized
+        ONNX quantized input=/tcn_blocks.6/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.6/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #260 -> ONNX Conv '/tcn_blocks.7/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_648_quantized
+        ONNX quantized input=/tcn_blocks.7/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.7/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #265 -> ONNX Conv '/tcn_blocks.7/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_651_quantized
+        ONNX quantized input=/tcn_blocks.7/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.7/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #274 -> ONNX Conv '/tcn_blocks.8/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_654_quantized
+        ONNX quantized input=/tcn_blocks.8/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.8/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #279 -> ONNX Conv '/tcn_blocks.8/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_657_quantized
+        ONNX quantized input=/tcn_blocks.8/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.8/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #288 -> ONNX Conv '/tcn_blocks.9/layer1/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_660_quantized
+        ONNX quantized input=/tcn_blocks.9/layer1/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.9/layer1/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #293 -> ONNX Conv '/tcn_blocks.9/layer2/pointwise/Conv'
+        ONNX quantized filter=onnx::Conv_663_quantized
+        ONNX quantized input=/tcn_blocks.9/layer2/depthwise/Conv_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_blocks.9/layer2/pointwise/Conv_output_0_QuantizeLinear_Output
+[MATCH] TFLite op #300 -> ONNX Conv '/tcn_out/Conv'
+        ONNX quantized filter=model.tcn_out.weight_quantized
+        ONNX quantized input=/tcn_blocks.9/Relu_output_0_QuantizeLinear_Output
+        ONNX quantized output=/tcn_out/Conv_output_0_QuantizeLinear_Output
+
+MATCH SUMMARY
+Matched=27
+Unmatched=0
+Unused ONNX Conv nodes=0
+
+============================================================
+[6] ADD ONNX QUANTIZED INTERMEDIATES AS GRAPH OUTPUTS
+============================================================
+Unique quantized Conv input/output tensors=54
+
+============================================================
+[7] CREATE ONNX RUNTIME SESSION
+============================================================
+
+ORT input mapping:
+  x_values <- x_values; shape=(1, 900, 6); dtype=float32; CRC=5ebd8a33
+  missing_mask <- missing_mask; shape=(1, 900, 6); dtype=bool; CRC=28d781d5
+  x_mark <- x_mark; shape=(1, 900, 3); dtype=float32; CRC=7f4d9ed4
+  worker_features_18 <- worker_features_18; shape=(1, 18); dtype=float32; CRC=ab77780d
+  compact_values <- compact_values; shape=(1, 1800, 6); dtype=float32; CRC=53f05e70
+
+Run ONNX Runtime
+[PASS] ONNX Runtime returned 54 quantized intermediates.
+
+============================================================
+[8] VERIFY CVF0 / CVF1 ANCHORS
+============================================================
+CVF0 input CRC=725a35a4; expected=725a35a4
+CVF0 output CRC=3150bb90; expected=3150bb90
+CVF1 input CRC=c2ef929f; expected=c2ef929f
+CVF1 output CRC=5373101f; expected=5373101f
+[PASS] CVF0 and CVF1 ONNX quantized anchors reproduced.
+
+============================================================
+[9] AUDIT ALL 27 CONV2D OPERATORS
+============================================================
+
+------------------------------------------------------------
+CONV 1/27 | TFLite op #51 | ONNX /cvf/cvf.0/Conv
+Tensor IDs: input=310, filter=57, bias=68, output=311
+Shapes: input=(1, 902, 1, 6), filter=(16, 3, 1, 6), output=(1, 900, 1, 16)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=3.46931e-12
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-8]; unique=[-8]
+ONNX quantized input CRC=725a35a4
+ONNX quantized output CRC=3150bb90
+Candidate accumulator range=[-8880,6616]
+TIES-EVEN vs ONNX: candidate CRC=3150bb90; ONNX CRC=3150bb90; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=dd790162; REF CRC=dd790162; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=0; max_abs=0
+
+------------------------------------------------------------
+CONV 2/27 | TFLite op #55 | ONNX /cvf/cvf.1/Conv
+Tensor IDs: input=313, filter=58, bias=69, output=314
+Shapes: input=(1, 904, 1, 16), filter=(32, 5, 1, 16), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=9.02651e-13
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-9,-9]; unique=[-9]
+ONNX quantized input CRC=c2ef929f
+ONNX quantized output CRC=5373101f
+Candidate accumulator range=[-23878,17371]
+TIES-EVEN vs ONNX: candidate CRC=5373101f; ONNX CRC=5373101f; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=44c775fe; REF CRC=44c775fe; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=25; max_abs=1
+
+------------------------------------------------------------
+CONV 3/27 | TFLite op #99 | ONNX /cvf/cvf.4/Conv
+Tensor IDs: input=340, filter=59, bias=70, output=341
+Shapes: input=(1, 906, 1, 32), filter=(64, 7, 1, 32), output=(1, 900, 1, 64)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=1.81012e-12
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-10,-9]; unique=[-10, -9]
+ONNX quantized input CRC=652df2f2
+ONNX quantized output CRC=200f4119
+Candidate accumulator range=[-52912,47327]
+TIES-EVEN vs ONNX: candidate CRC=200f4119; ONNX CRC=200f4119; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=3e530291; REF CRC=3e530291; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=648; max_abs=18
+
+------------------------------------------------------------
+CONV 4/27 | TFLite op #103 | ONNX /cvf/cvf.5/Conv
+Tensor IDs: input=343, filter=60, bias=71, output=344
+Shapes: input=(1, 908, 1, 64), filter=(128, 9, 1, 64), output=(1, 900, 1, 128)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=8.91682e-13
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-12,-11]; unique=[-12, -11]
+ONNX quantized input CRC=e138b132
+ONNX quantized output CRC=ddfb184f
+Candidate accumulator range=[-157320,177671]
+TIES-EVEN vs ONNX: candidate CRC=ddfb184f; ONNX CRC=ddfb184f; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=2358722e; REF CRC=2358722e; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=10955; max_abs=6
+
+------------------------------------------------------------
+CONV 5/27 | TFLite op #147 | ONNX /cvf/cvf.8/Conv
+Tensor IDs: input=370, filter=61, bias=72, output=371
+Shapes: input=(1, 910, 1, 128), filter=(6, 11, 1, 128), output=(1, 900, 1, 6)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=8.43583e-13
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-14,-13]; unique=[-14, -13]
+ONNX quantized input CRC=ce694e8b
+ONNX quantized output CRC=04297eef
+Candidate accumulator range=[-709749,527047]
+TIES-EVEN vs ONNX: candidate CRC=04297eef; ONNX CRC=04297eef; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=f3cde458; REF CRC=f3cde458; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=11051; max_abs=7
+
+------------------------------------------------------------
+CONV 6/27 | TFLite op #156 | ONNX /tcn_in/Conv
+Tensor IDs: input=372, filter=7, bias=29, output=373
+Shapes: input=(1, 900, 1, 16), filter=(32, 1, 1, 16), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=1.16073e-10
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-7,-5]; unique=[-7, -6, -5]
+ONNX quantized input CRC=69482e45
+ONNX quantized output CRC=5133e61b
+Candidate accumulator range=[-2425,2363]
+TIES-EVEN vs ONNX: candidate CRC=5133e61b; ONNX CRC=5133e61b; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=d440425b; REF CRC=d440425b; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=61; max_abs=1
+
+------------------------------------------------------------
+CONV 7/27 | TFLite op #162 | ONNX /tcn_blocks.0/layer1/pointwise/Conv
+Tensor IDs: input=375, filter=8, bias=30, output=378
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.70663e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=decb471c
+ONNX quantized output CRC=90e60aab
+Candidate accumulator range=[-10813,15973]
+TIES-EVEN vs ONNX: candidate CRC=90e60aab; ONNX CRC=90e60aab; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=b8a41b69; REF CRC=b8a41b69; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=1455; max_abs=2
+
+------------------------------------------------------------
+CONV 8/27 | TFLite op #167 | ONNX /tcn_blocks.0/layer2/pointwise/Conv
+Tensor IDs: input=380, filter=9, bias=31, output=383
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=2.84736e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=7523af18
+ONNX quantized output CRC=20d42c25
+Candidate accumulator range=[-20416,18169]
+TIES-EVEN vs ONNX: candidate CRC=20d42c25; ONNX CRC=20d42c25; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=69691a7e; REF CRC=69691a7e; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=1696; max_abs=2
+
+------------------------------------------------------------
+CONV 9/27 | TFLite op #176 | ONNX /tcn_blocks.1/layer1/pointwise/Conv
+Tensor IDs: input=385, filter=10, bias=32, output=388
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.60831e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=9723904c
+ONNX quantized output CRC=0d5c64df
+Candidate accumulator range=[-16171,14347]
+TIES-EVEN vs ONNX: candidate CRC=0d5c64df; ONNX CRC=0d5c64df; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=b9fb9d7c; REF CRC=b9fb9d7c; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=1883; max_abs=2
+
+------------------------------------------------------------
+CONV 10/27 | TFLite op #181 | ONNX /tcn_blocks.1/layer2/pointwise/Conv
+Tensor IDs: input=390, filter=11, bias=33, output=393
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=2.82132e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=8638098e
+ONNX quantized output CRC=c852b0d5
+Candidate accumulator range=[-22112,17802]
+TIES-EVEN vs ONNX: candidate CRC=c852b0d5; ONNX CRC=c852b0d5; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=18541304; REF CRC=18541304; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=2328; max_abs=2
+
+------------------------------------------------------------
+CONV 11/27 | TFLite op #190 | ONNX /tcn_blocks.2/layer1/pointwise/Conv
+Tensor IDs: input=395, filter=12, bias=34, output=398
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=4.90866e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=941c1274
+ONNX quantized output CRC=641ea178
+Candidate accumulator range=[-18794,24732]
+TIES-EVEN vs ONNX: candidate CRC=641ea178; ONNX CRC=641ea178; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=809d5866; REF CRC=809d5866; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=2763; max_abs=2
+
+------------------------------------------------------------
+CONV 12/27 | TFLite op #195 | ONNX /tcn_blocks.2/layer2/pointwise/Conv
+Tensor IDs: input=400, filter=13, bias=35, output=403
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.32903e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=500d638a
+ONNX quantized output CRC=ca4c5c75
+Candidate accumulator range=[-21694,23301]
+TIES-EVEN vs ONNX: candidate CRC=ca4c5c75; ONNX CRC=ca4c5c75; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=d81dece5; REF CRC=d81dece5; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=2694; max_abs=1
+
+------------------------------------------------------------
+CONV 13/27 | TFLite op #204 | ONNX /tcn_blocks.3/layer1/pointwise/Conv
+Tensor IDs: input=405, filter=14, bias=36, output=408
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=4.04922e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=64eb1615
+ONNX quantized output CRC=b7620169
+Candidate accumulator range=[-15449,16695]
+TIES-EVEN vs ONNX: candidate CRC=b7620169; ONNX CRC=b7620169; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=ae952a5b; REF CRC=ae952a5b; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=3273; max_abs=2
+
+------------------------------------------------------------
+CONV 14/27 | TFLite op #209 | ONNX /tcn_blocks.3/layer2/pointwise/Conv
+Tensor IDs: input=410, filter=15, bias=37, output=413
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.05755e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=3cf056fc
+ONNX quantized output CRC=e2ece0dd
+Candidate accumulator range=[-17196,16515]
+TIES-EVEN vs ONNX: candidate CRC=e2ece0dd; ONNX CRC=e2ece0dd; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=4d6e6516; REF CRC=4d6e6516; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=2317; max_abs=2
+
+------------------------------------------------------------
+CONV 15/27 | TFLite op #218 | ONNX /tcn_blocks.4/layer1/pointwise/Conv
+Tensor IDs: input=415, filter=16, bias=38, output=418
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=1.04017e-10
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-9,-6]; unique=[-9, -8, -7, -6]
+ONNX quantized input CRC=1e0e94c3
+ONNX quantized output CRC=fa01c29a
+Candidate accumulator range=[-21820,28264]
+TIES-EVEN vs ONNX: candidate CRC=fa01c29a; ONNX CRC=fa01c29a; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=ba06635c; REF CRC=ba06635c; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=4715; max_abs=3
+
+------------------------------------------------------------
+CONV 16/27 | TFLite op #223 | ONNX /tcn_blocks.4/layer2/pointwise/Conv
+Tensor IDs: input=420, filter=17, bias=39, output=423
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=4.70292e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=dab0a16b
+ONNX quantized output CRC=9f2f0450
+Candidate accumulator range=[-29331,29039]
+TIES-EVEN vs ONNX: candidate CRC=9f2f0450; ONNX CRC=9f2f0450; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=242a5905; REF CRC=242a5905; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=3207; max_abs=2
+
+------------------------------------------------------------
+CONV 17/27 | TFLite op #232 | ONNX /tcn_blocks.5/layer1/pointwise/Conv
+Tensor IDs: input=425, filter=18, bias=40, output=428
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.62188e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=dc99f8b7
+ONNX quantized output CRC=b3c26b15
+Candidate accumulator range=[-17956,18503]
+TIES-EVEN vs ONNX: candidate CRC=b3c26b15; ONNX CRC=b3c26b15; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=c6abcde6; REF CRC=c6abcde6; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=3166; max_abs=2
+
+------------------------------------------------------------
+CONV 18/27 | TFLite op #237 | ONNX /tcn_blocks.5/layer2/pointwise/Conv
+Tensor IDs: input=430, filter=19, bias=41, output=433
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.7338e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=d510d51d
+ONNX quantized output CRC=98198317
+Candidate accumulator range=[-17927,26990]
+TIES-EVEN vs ONNX: candidate CRC=98198317; ONNX CRC=98198317; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=51f56ee2; REF CRC=51f56ee2; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=2163; max_abs=2
+
+------------------------------------------------------------
+CONV 19/27 | TFLite op #246 | ONNX /tcn_blocks.6/layer1/pointwise/Conv
+Tensor IDs: input=435, filter=20, bias=42, output=438
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=1.15065e-10
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-7,-5]; unique=[-7, -6, -5]
+ONNX quantized input CRC=252eb208
+ONNX quantized output CRC=2979ca33
+Candidate accumulator range=[-13970,12890]
+TIES-EVEN vs ONNX: candidate CRC=2979ca33; ONNX CRC=2979ca33; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=ee5c4655; REF CRC=ee5c4655; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=2766; max_abs=1
+
+------------------------------------------------------------
+CONV 20/27 | TFLite op #251 | ONNX /tcn_blocks.6/layer2/pointwise/Conv
+Tensor IDs: input=440, filter=21, bias=43, output=443
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=3.68319e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-5]; unique=[-8, -7, -5]
+ONNX quantized input CRC=c4fdad80
+ONNX quantized output CRC=d4732399
+Candidate accumulator range=[-21151,23360]
+TIES-EVEN vs ONNX: candidate CRC=d4732399; ONNX CRC=d4732399; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=70c56010; REF CRC=70c56010; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=3588; max_abs=2
+
+------------------------------------------------------------
+CONV 21/27 | TFLite op #260 | ONNX /tcn_blocks.7/layer1/pointwise/Conv
+Tensor IDs: input=445, filter=22, bias=44, output=448
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=1.09428e-10
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=8a08efcc
+ONNX quantized output CRC=12127c06
+Candidate accumulator range=[-15651,16699]
+TIES-EVEN vs ONNX: candidate CRC=12127c06; ONNX CRC=12127c06; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=d7b5459b; REF CRC=d7b5459b; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=3800; max_abs=2
+
+------------------------------------------------------------
+CONV 22/27 | TFLite op #265 | ONNX /tcn_blocks.7/layer2/pointwise/Conv
+Tensor IDs: input=450, filter=23, bias=45, output=453
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.12348e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=b0420e5d
+ONNX quantized output CRC=6ab74525
+Candidate accumulator range=[-15891,26878]
+TIES-EVEN vs ONNX: candidate CRC=6ab74525; ONNX CRC=6ab74525; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=503ca26d; REF CRC=503ca26d; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=2436; max_abs=2
+
+------------------------------------------------------------
+CONV 23/27 | TFLite op #274 | ONNX /tcn_blocks.8/layer1/pointwise/Conv
+Tensor IDs: input=455, filter=24, bias=46, output=458
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.14976e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-6]; unique=[-8, -7, -6]
+ONNX quantized input CRC=dd766fd5
+ONNX quantized output CRC=f5f9d820
+Candidate accumulator range=[-25701,25606]
+TIES-EVEN vs ONNX: candidate CRC=f5f9d820; ONNX CRC=f5f9d820; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=4a8e0075; REF CRC=4a8e0075; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=5127; max_abs=2
+
+------------------------------------------------------------
+CONV 24/27 | TFLite op #279 | ONNX /tcn_blocks.8/layer2/pointwise/Conv
+Tensor IDs: input=460, filter=25, bias=47, output=463
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=5.61016e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-7]; unique=[-8, -7]
+ONNX quantized input CRC=6cdb97d1
+ONNX quantized output CRC=82e6c934
+Candidate accumulator range=[-27529,18174]
+TIES-EVEN vs ONNX: candidate CRC=82e6c934; ONNX CRC=82e6c934; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=d5518e69; REF CRC=d5518e69; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=3279; max_abs=2
+
+------------------------------------------------------------
+CONV 25/27 | TFLite op #288 | ONNX /tcn_blocks.9/layer1/pointwise/Conv
+Tensor IDs: input=465, filter=26, bias=48, output=468
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=6.52542e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-5]; unique=[-8, -7, -6, -5]
+ONNX quantized input CRC=779e1a9e
+ONNX quantized output CRC=0f8d5f5f
+Candidate accumulator range=[-16715,17496]
+TIES-EVEN vs ONNX: candidate CRC=0f8d5f5f; ONNX CRC=0f8d5f5f; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=19387da2; REF CRC=19387da2; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=3548; max_abs=1
+
+------------------------------------------------------------
+CONV 26/27 | TFLite op #293 | ONNX /tcn_blocks.9/layer2/pointwise/Conv
+Tensor IDs: input=470, filter=27, bias=49, output=473
+Shapes: input=(1, 900, 1, 32), filter=(32, 1, 1, 32), output=(1, 900, 1, 32)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=3.38193e-11
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-8,-7]; unique=[-8, -7]
+ONNX quantized input CRC=0e4142e0
+ONNX quantized output CRC=23cf98e6
+Candidate accumulator range=[-22699,22885]
+TIES-EVEN vs ONNX: candidate CRC=23cf98e6; ONNX CRC=23cf98e6; mismatches=0; max_abs=0
+[PASS] Ties-to-even exactly matches ONNX quantized output.
+Legacy double-round vs BUILTIN_REF: legacy CRC=a509afb7; REF CRC=a509afb7; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=5172; max_abs=4
+
+------------------------------------------------------------
+CONV 27/27 | TFLite op #300 | ONNX /tcn_out/Conv
+Tensor IDs: input=474, filter=28, bias=50, output=475
+Shapes: input=(1, 900, 1, 32), filter=(6, 1, 1, 32), output=(1, 900, 1, 6)
+Input scale match=True; input zero-point match=True
+Filter scale match=True; filter zero-point match=True; filter integer match=True
+Output scale match=True; output zero-point match=True
+Bias zero-point match=True; bias scale-product error=1.13688e-10
+ONNX bias identity=PASS_INT32_EXACT; error=0
+Conv options: padding=VALID, stride=1x1, dilation=1x1, activation=NONE
+Q31 shift range=[-6,-5]; unique=[-6, -5]
+ONNX quantized input CRC=aea76f18
+ONNX quantized output CRC=b0422ef6
+Candidate accumulator range=[-1992,1790]
+TIES-EVEN vs ONNX: candidate CRC=31baec69; ONNX CRC=b0422ef6; mismatches=1; max_abs=1
+[FAIL] Ties-to-even differs from ONNX or its quantization parameters.
+  index=(0, 76, 0, 2): candidate=-2; ONNX=-3; diff=1
+Legacy double-round vs BUILTIN_REF: legacy CRC=d3d1f450; REF CRC=d3d1f450; mismatches=0; max_abs=0
+[PASS] Legacy double-round exactly reproduces BUILTIN_REF.
+BUILTIN_REF input vs ONNX input: mismatches=7208; max_abs=3
+
+============================================================
+ONNX ALL CONV2D Q31 TIES-TO-EVEN FINAL SUMMARY
+============================================================
+TFLite Conv2D total=27
+ONNX Conv matched=27
+Unmatched TFLite Conv2D=0
+Ties-even exact ONNX matches=26
+Ties-even ONNX mismatches=1
+Parameter mismatches=0
+Skipped operators=0
+Legacy exact BUILTIN_REF matches=27
+Legacy BUILTIN_REF mismatches=0
+DepthwiseConv2D not included in this audit=20
+
+[INCOMPLETE/FAIL] The complete 27-operator validation criteria were not satisfied.
+
+============================================================
+AUDIT EXIT CODE: 2
+LOG FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_onnx_all_conv_q31_ties_even_fixed_20261205_215742.log
+END: 2026-12-05 21:57:45 +0800
+============================================================
