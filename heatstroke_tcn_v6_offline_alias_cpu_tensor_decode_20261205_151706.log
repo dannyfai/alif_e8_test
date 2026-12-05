@@ -1,0 +1,304 @@
+============================================================
+TCN V6 OFFLINE OFFSET AND CPU TENSOR DECODE
+============================================================
+Sat Dec  5 03:17:06 PM HKT 2026
+MODEL=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/vela_v5_2_0_u55_128_regor_ignore_mirrorpad_20261204/symmetric394_int8mask_cast_cvf1_gather_vela.tflite
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_offline_alias_cpu_tensor_decode_20261205_151706.log
+
+========== 1. EXACT OFFLINE OFFSET DECODING SOURCE ==========
+--- micro_allocation_info.cc:338-375 ---
+TfLiteStatus AllocationInfoBuilder::GetOfflinePlannedOffsets(
+    const int32_t** offline_planner_offsets) {
+  if (model_->metadata()) {
+    for (size_t i = 0; i < model_->metadata()->size(); ++i) {
+      auto metadata = model_->metadata()->Get(i);
+
+      if (metadata->name()) {
+        const size_t metadata_name_size = metadata->name()->size();
+
+        if ((strncmp(metadata->name()->c_str(), kOfflineMemAllocMetadata,
+                     std::min(metadata_name_size,
+                              strlen(kOfflineMemAllocMetadata))) == 0) &&
+            metadata_name_size == strlen(kOfflineMemAllocMetadata)) {
+          const flatbuffers::Vector<flatbuffers::Offset<Buffer>>* buffers =
+              model_->buffers();
+          auto* buffer = (*buffers)[metadata->buffer()];
+          auto* array = buffer->data();
+          const uint32_t* metadata_buffer =
+              reinterpret_cast<const uint32_t*>(array->data());
+          const size_t nbr_tensors = static_cast<size_t>(metadata_buffer[2]);
+          *offline_planner_offsets =
+              reinterpret_cast<const int32_t*>(&metadata_buffer[3]);
+
+          if (info_.tensor_count != nbr_tensors) {
+            MicroPrintf(
+                "Nbr of offline buffer offsets (%d) in metadata "
+                "not equal nbr tensors (%d)\n",
+                nbr_tensors, info_.tensor_count);
+            return kTfLiteError;
+          }
+        }
+      }
+    }
+  }
+  return kTfLiteOk;
+}
+
+}  // namespace tflite
+
+--- micro_allocation_info.cc:178-230 ---
+TfLiteStatus AllocationInfoBuilder::InitializeAllocationInfo(
+    const int32_t* offline_offsets, SubgraphAllocations* allocations) {
+  AllocationInfo* allocation_info = info_.allocation_info;
+  // Initialize allocation info for every tensor in every subgraph.
+  int offline_index = 0;
+  for (size_t subgraph_idx = 0; subgraph_idx < model_->subgraphs()->size();
+       subgraph_idx++) {
+    const SubGraph* subgraph = model_->subgraphs()->Get(subgraph_idx);
+    TfLiteEvalTensor* eval_tensors = allocations[subgraph_idx].tensors;
+    AllocationInfo* subgraph_allocation_info =
+        &allocation_info[info_.subgraph_offsets[subgraph_idx]];
+
+    // Ensure constraints are met.
+    TF_LITE_ENSURE_STATUS(ValidateSubgraph(subgraph, eval_tensors));
+
+    for (size_t i = 0; i < subgraph->tensors()->size(); ++i) {
+      AllocationInfo* current = &subgraph_allocation_info[i];
+      current->output_ptr = &(eval_tensors[i].data.data);
+
+      TF_LITE_ENSURE_STATUS(
+          TfLiteEvalTensorByteLength(&eval_tensors[i], &current->bytes));
+
+      current->first_created = kUninitializedLifetime;
+      current->last_used = kUninitializedLifetime;
+      current->needs_allocating =
+          (eval_tensors[i].data.data == nullptr) &&
+          (!subgraph->tensors()->Get(i)->is_variable()) &&
+          (current->bytes != 0);
+      if (offline_offsets) {
+        current->offline_offset = offline_offsets[offline_index++];
+
+        // Mark offline planned variable tensors so they can get an offline
+        // offset and be handled offline.
+        if (subgraph->tensors()->Get(i)->is_variable() &&
+            current->offline_offset != kOnlinePlannedBuffer) {
+          current->needs_allocating = true;
+        }
+      } else {
+        current->offline_offset = kOnlinePlannedBuffer;
+      }
+    }
+  }
+  // Initialize allocation info for every scratch buffer.
+  AllocationInfo* scratch_allocation_info =
+      &allocation_info[info_.scratch_offset];
+  for (size_t i = 0; i < info_.scratch_buffer_count; i++) {
+    AllocationInfo* current = &scratch_allocation_info[i];
+    current->first_created = kUninitializedLifetime;
+    current->last_used = kUninitializedLifetime;
+    current->needs_allocating = true;
+    current->offline_offset = kOnlinePlannedBuffer;
+  }
+  return kTfLiteOk;
+
+--- micro_allocator.cc:105-145 ---
+
+TfLiteStatus CreatePlan(MicroMemoryPlanner* planner,
+                        const AllocationInfo* allocation_info,
+                        size_t allocation_info_size) {
+  // Add the tensors to our allocation plan.
+  for (size_t i = 0; i < allocation_info_size; ++i) {
+    const AllocationInfo* current = &allocation_info[i];
+    if (current->needs_allocating) {
+      size_t aligned_bytes_required =
+          AlignSizeUp(current->bytes, MicroArenaBufferAlignment());
+      if (current->offline_offset == kOnlinePlannedBuffer) {
+        TF_LITE_ENSURE_STATUS(planner->AddBuffer(aligned_bytes_required,
+                                                 current->first_created,
+                                                 current->last_used));
+      } else {
+        TF_LITE_ENSURE_STATUS(
+            planner->AddBuffer(aligned_bytes_required, current->first_created,
+                               current->last_used, current->offline_offset));
+      }
+    }
+  }
+  return kTfLiteOk;
+}
+
+TfLiteStatus CommitPlan(MicroMemoryPlanner* planner, uint8_t* starting_point,
+                        const AllocationInfo* allocation_info,
+                        size_t allocation_info_size) {
+  // Figure out the actual memory addresses for each buffer, based on the plan.
+  int planner_index = 0;
+  for (size_t i = 0; i < allocation_info_size; ++i) {
+    const AllocationInfo* current = &allocation_info[i];
+    if (current->needs_allocating) {
+      int offset = -1;
+      TF_LITE_ENSURE_STATUS(
+          planner->GetOffsetForBuffer(planner_index, &offset));
+      *current->output_ptr = reinterpret_cast<void*>(starting_point + offset);
+      ++planner_index;
+    }
+  }
+  return kTfLiteOk;
+}
+
+--- micro_allocator.cc:1112-1188 ---
+TfLiteStatus MicroAllocator::CommitStaticMemoryPlan(
+    const Model* model, SubgraphAllocations* allocations,
+    ScratchBufferHandle* scratch_buffer_handles) {
+  size_t head_usage = 0;
+  // Create static memory plan
+  // 1. Calculate AllocationInfo to know the lifetime of each tensor/buffer.
+  // 2. Add them into the planner (such as the GreedyMemoryPlanner).
+  // 3. Static memory planning using the planner.
+  // 4. Set tensor/buffer pointers based on the offsets from the previous step.
+  //
+  // Note that AllocationInfo is only needed for creating the plan. It will be
+  // allocated from the temp section and cleaned up at the bottom of this
+  // function.
+
+  // Use the AllocationInfoBuilder class to help determine where buffers are
+  // used in the subgraph.
+  AllocationInfoBuilder builder(model, non_persistent_buffer_allocator_);
+  TF_LITE_ENSURE_STATUS(
+      builder.CreateAllocationInfo(scratch_buffer_request_count_));
+
+  const int32_t* offline_planner_offsets = nullptr;
+  TF_LITE_ENSURE_STATUS(
+      builder.GetOfflinePlannedOffsets(&offline_planner_offsets));
+
+  // We allocate buffers for variable tensors here since the offline planner
+  // offsets are conviently available here.
+  for (size_t subgraph_idx = 0; subgraph_idx < model->subgraphs()->size();
+       subgraph_idx++) {
+    const SubGraph* subgraph = model->subgraphs()->Get(subgraph_idx);
+    TFLITE_DCHECK(subgraph != nullptr);
+    TF_LITE_ENSURE_STATUS(AllocateVariables(
+        subgraph, allocations[subgraph_idx].tensors, offline_planner_offsets));
+  }
+
+  TF_LITE_ENSURE_STATUS(
+      builder.InitializeAllocationInfo(offline_planner_offsets, allocations));
+
+  internal::ScratchBufferRequest* scratch_buffer_requests =
+      GetScratchBufferRequests();
+  TF_LITE_ENSURE_STATUS(builder.MarkAllocationLifetimes(
+      0, scratch_buffer_requests, scratch_buffer_handles, allocations));
+  int allocation_info_count = builder.AllocationCount();
+  AllocationInfo* allocation_info = builder.Finish();
+
+  // Remaining arena size that memory planner can use for calculating offsets.
+  size_t remaining_arena_size =
+      non_persistent_buffer_allocator_->GetAvailableMemory(
+          MicroArenaBufferAlignment());
+  uint8_t* planner_arena = non_persistent_buffer_allocator_->AllocateTemp(
+      remaining_arena_size, MicroArenaBufferAlignment());
+
+  if (planner_arena == nullptr) {
+    return kTfLiteError;
+  }
+
+  memory_planner_->Init(planner_arena, remaining_arena_size);
+  TF_LITE_ENSURE_STATUS(
+      CreatePlan(memory_planner_, allocation_info, allocation_info_count));
+
+  // Commit the plan.
+  TF_LITE_ENSURE_STATUS(
+      CommitPlan(memory_planner_,
+                 non_persistent_buffer_allocator_->GetOverlayMemoryAddress(),
+                 allocation_info, allocation_info_count));
+
+  // Reset all temp allocations used above:
+  builder.FreeAllocationInfo();
+  non_persistent_buffer_allocator_->DeallocateTemp(planner_arena);
+  TF_LITE_ENSURE_STATUS(
+      non_persistent_buffer_allocator_->ResetTempAllocations());
+  TF_LITE_ENSURE_STATUS(
+      non_persistent_buffer_allocator_->DeallocateResizableBuffer(
+          scratch_buffer_head_));
+
+#ifdef TF_LITE_SHOW_MEMORY_USE
+  memory_planner_->PrintMemoryPlan();
+#endif
+
+========== 2. CORRECTED FLATBUFFER PARSE ==========
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796455026.713271  215345 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796455026.713470  215345 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796455027.476121  215345 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796455027.476403  215345 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+MODEL_BYTES = 9690576
+MODEL_SHA256 = 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+MODEL_METADATA_COUNT = 1
+METADATA 0 name=OfflineMemoryAllocation buffer=90
+OFFLINE_METADATA_BYTES = 1260
+OFFLINE_OFFSET_COUNT = 315
+OFFLINE_OFFSET_MIN = -1
+OFFLINE_OFFSET_MAX = 1911648
+OFFLINE_NEGATIVE_OFFSET_COUNT = 89
+SUBGRAPH_COUNT = 1
+SUBGRAPH 0 TENSORS = 312 OPERATORS = 201 GLOBAL_TENSOR_BASE = 0
+TOTAL_MODEL_TENSORS = 312
+OFFLINE_OFFSET_COUNT_MATCHES_TENSORS = False
+
+========== SUBGRAPH 0 ==========
+
+OPERATOR 79 BUILTIN = 40 BUILTIN_CODE = 40 CUSTOM_CODE =  OPCODE_INDEX = 17
+  INPUT_INDICES = [131, 132]
+  OUTPUT_INDICES = [133]
+  INPUT tensor= 131 global_index= 131 name= '/cvf/cvf.5/Conv_output_0_DequantizeLinear_Output_transposed_' shape= [1, 128, 900] dtype= 0 offline_offset= 68448 scales= [] zero_points= []
+  INPUT tensor= 132 global_index= 132 name= 'axes8' shape= [1] dtype= 2 offline_offset= 529248 scales= [] zero_points= []
+  OUTPUT tensor= 133 global_index= 133 name= '/cvf/cvf.6/ReduceMean_output_00' shape= [1, 128, 1] dtype= 0 offline_offset= -1 scales= [] zero_points= []
+
+OPERATOR 84 BUILTIN = 40 BUILTIN_CODE = 40 CUSTOM_CODE =  OPCODE_INDEX = 17
+  INPUT_INDICES = [139, 140]
+  OUTPUT_INDICES = [141]
+  INPUT tensor= 139 global_index= 139 name= '/cvf/cvf.6/Mul_output_0_transposed_' shape= [1, 128, 900] dtype= 0 offline_offset= 68448 scales= [] zero_points= []
+  INPUT tensor= 140 global_index= 140 name= 'axes10' shape= [1] dtype= 2 offline_offset= 529248 scales= [] zero_points= []
+  OUTPUT tensor= 141 global_index= 141 name= '/cvf/cvf.6/ReduceMean_1_output_00' shape= [1, 128, 1] dtype= 0 offline_offset= -1 scales= [] zero_points= []
+
+OPERATOR 116 BUILTIN = 100 BUILTIN_CODE = 100 CUSTOM_CODE =  OPCODE_INDEX = 11
+  INPUT_INDICES = [189, 190]
+  OUTPUT_INDICES = [191]
+  INPUT tensor= 189 global_index= 189 name= '/cvf/cvf.7/Mul_11_output_0' shape= [1, 900, 128] dtype= 0 offline_offset= 529248 scales= [] zero_points= []
+  INPUT tensor= 190 global_index= 190 name= 'paddings_3' shape= [3, 2] dtype= 2 offline_offset= -1 scales= [] zero_points= []
+  OUTPUT tensor= 191 global_index= 191 name= '/cvf/cvf.8/Pad_output_0' shape= [1, 910, 128] dtype= 0 offline_offset= 990048 scales= [] zero_points= []
+
+OPERATOR 139 BUILTIN = 32 BUILTIN_CODE = 32 CUSTOM_CODE = ethos-u OPCODE_INDEX = 14
+  INPUT_INDICES = [229, 52, 53, 53, 228]
+  OUTPUT_INDICES = [230, 231]
+  INPUT tensor= 229 global_index= 229 name= 'ethos_u_command_stream' shape= [1332] dtype= 3 offline_offset= 0 scales= [] zero_points= []
+  INPUT tensor= 52 global_index= 52 name= 'read_only' shape= [9526608] dtype= 3 offline_offset= 115264 scales= [] zero_points= []
+  INPUT tensor= 53 global_index= 53 name= 'scratch' shape= [2372448] dtype= 3 offline_offset= 66640 scales= [] zero_points= []
+  INPUT tensor= 53 global_index= 53 name= 'scratch' shape= [2372448] dtype= 3 offline_offset= 66640 scales= [] zero_points= []
+  INPUT tensor= 228 global_index= 228 name= '/Transpose_2_output_0_DequantizeLinear_Output' shape= [1, 900, 16] dtype= 9 offline_offset= 36000 scales= [0.5809819102287292] zero_points= [0]
+  OUTPUT tensor= 230 global_index= 230 name= '/Relu_output_0_DequantizeLinear_Output_exclusive_for_tcn_dw_block_0_copy' shape= [1, 900, 32] dtype= 9 offline_offset= 57600 scales= [0.23490256071090698] zero_points= [0]
+  OUTPUT tensor= 231 global_index= 231 name= '/tcn_blocks.0/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape= [1, 900, 32] dtype= 9 offline_offset= 0 scales= [0.1111641526222229] zero_points= [0]
+
+========== 3. TENSOR 228 / 231 OFFLINE OFFSET CHECK ==========
+TENSOR 228 name= '/Transpose_2_output_0_DequantizeLinear_Output' shape= [1, 900, 16] dtype= 9 global_index= 228 offline_offset= 36000
+TENSOR 231 name= '/tcn_blocks.0/layer2/pointwise/Conv_output_0_QuantizeLinear_Output' shape= [1, 900, 32] dtype= 9 global_index= 231 offline_offset= 0
+OFFSET_228 = 36000
+OFFSET_231 = 0
+OFFSETS_EQUAL = False
+
+FLATBUFFER_PARSE_COMPLETE=YES
+FLATBUFFER_PARSE_RC=0
+
+========== 3. SOURCE HASHES ==========
+b00da906247d2c8ac60db274eb26eb9100db45668eac0b88e05a97634f51b1f9  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc
+e655ef3dd9afcd40461476e2d4cef042dab7adc1cc0d8c18cd732e952d5e7a74  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc
+2b571f66279eccbba8152e4e1a3b771cbaf58703e149aaf1728ccdecd82abf5e  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+51b1debd452026ae12baadba3a219db3106bd14429c4bf223080a47260e9f6d1  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+
+========== 4. COMPLETION ==========
+READ_ONLY=YES
+SOURCE_FILES_MODIFIED=NO
+BUILD_PERFORMED=NO
+FLASH_PERFORMED=NO
+LOG=/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_offline_alias_cpu_tensor_decode_20261205_151706.log
+Terminal will remain open.
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
