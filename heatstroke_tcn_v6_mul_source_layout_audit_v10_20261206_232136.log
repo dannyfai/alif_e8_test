@@ -1,0 +1,727 @@
+============================================================
+TCN V6 MUL SOURCE LAYOUT AUDIT — READ ONLY
+START: Sun Dec  6 11:21:36 PM HKT 2026
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_mul_source_layout_audit_v10_20261206_232136.log
+============================================================
+
+========== 1. SOURCE HASHES ==========
+db4422f231914adcb96984154d62c3b39964bad6d26b4ad4deb53e20c7175a55  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc
+5694f6bb766231846391aeb9ad81f8dfb112ca8bd18283ef208b6dfa6ed31b59  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc
+
+Expected clean mul_common.cc:
+db4422f231914adcb96984154d62c3b39964bad6d26b4ad4deb53e20c7175a55
+
+========== 2. V9B FIRMWARE IDENTITY ==========
+1ffc853fbafb20df96aeb4a5afcdc5058c5ea135fff45ab7a6669d5ac246aa7c  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/zephyr.bin
+Expected V9B:
+1ffc853fbafb20df96aeb4a5afcdc5058c5ea135fff45ab7a6669d5ac246aa7c
+
+========== 3. FP32 MUL REFERENCE SOURCE ==========
+     1	/* Copyright 2023 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#include "tensorflow/lite/c/common.h"
+    17	#include "tensorflow/lite/kernels/internal/quantization_util.h"
+    18	#include "tensorflow/lite/kernels/internal/reference/integer_ops/mul.h"
+    19	#include "tensorflow/lite/kernels/internal/reference/mul.h"
+    20	#include "tensorflow/lite/kernels/internal/reference/process_broadcast_shapes.h"
+    21	#include "tensorflow/lite/kernels/internal/tensor_ctypes.h"
+    22	#include "tensorflow/lite/kernels/kernel_util.h"
+    23	#include "tensorflow/lite/micro/kernels/kernel_util.h"
+    24	#include "tensorflow/lite/micro/kernels/mul.h"
+    25	#include "tensorflow/lite/micro/memory_helpers.h"
+    26	
+    27	namespace tflite {
+    28	
+    29	const int kMulInput1Tensor = 0;
+    30	const int kMulInput2Tensor = 1;
+    31	const int kMulOutputTensor = 0;
+    32	
+    33	void* MulInit(TfLiteContext* context, const char* buffer, size_t length) {
+    34	  TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+    35	  return context->AllocatePersistentBuffer(context, sizeof(OpDataMul));
+    36	}
+    37	
+    38	TfLiteStatus CalculateOpDataMul(TfLiteContext* context, TfLiteNode* node,
+    39	                                TfLiteMulParams* params, OpDataMul* data) {
+    40	  MicroContext* micro_context = GetMicroContext(context);
+    41	
+    42	  TfLiteTensor* input1 =
+    43	      micro_context->AllocateTempInputTensor(node, kMulInput1Tensor);
+    44	  TF_LITE_ENSURE(context, input1 != nullptr);
+    45	  TfLiteTensor* input2 =
+    46	      micro_context->AllocateTempInputTensor(node, kMulInput2Tensor);
+    47	  TF_LITE_ENSURE(context, input2 != nullptr);
+    48	  TfLiteTensor* output =
+    49	      micro_context->AllocateTempOutputTensor(node, kMulOutputTensor);
+    50	  TF_LITE_ENSURE(context, output != nullptr);
+    51	
+    52	  TF_LITE_ENSURE_EQ(context, NumInputs(node), 2);
+    53	  TF_LITE_ENSURE_EQ(context, NumOutputs(node), 1);
+    54	
+    55	  TF_LITE_ENSURE_TYPES_EQ(context, input1->type, input2->type);
+    56	
+    57	  if (output->type == kTfLiteInt8 || output->type == kTfLiteInt16) {
+    58	    TF_LITE_ENSURE_STATUS(CalculateActivationRangeQuantized(
+    59	        context, params->activation, output, &data->output_activation_min,
+    60	        &data->output_activation_max));
+    61	
+    62	    double real_multiplier = static_cast<double>(input1->params.scale) *
+    63	                             static_cast<double>(input2->params.scale) /
+    64	                             static_cast<double>(output->params.scale);
+    65	    QuantizeMultiplier(real_multiplier, &data->output_multiplier,
+    66	                       &data->output_shift);
+    67	
+    68	    data->input1_zero_point = input1->params.zero_point;
+    69	    data->input2_zero_point = input2->params.zero_point;
+    70	    data->output_zero_point = output->params.zero_point;
+    71	
+    72	    if (input1->type == kTfLiteInt16) {
+    73	      TF_LITE_ENSURE_EQ(context, data->input1_zero_point, 0);
+    74	      TF_LITE_ENSURE_EQ(context, data->input2_zero_point, 0);
+    75	      TF_LITE_ENSURE_EQ(context, data->output_zero_point, 0);
+    76	    }
+    77	  } else if (output->type == kTfLiteInt32) {
+    78	    CalculateActivationRange(params->activation, &data->output_activation_min,
+    79	                             &data->output_activation_max);
+    80	  } else {
+    81	    CalculateActivationRange(params->activation,
+    82	                             &data->output_activation_min_f32,
+    83	                             &data->output_activation_max_f32);
+    84	  }
+    85	
+    86	  micro_context->DeallocateTempTfLiteTensor(input1);
+    87	  micro_context->DeallocateTempTfLiteTensor(input2);
+    88	  micro_context->DeallocateTempTfLiteTensor(output);
+    89	  return kTfLiteOk;
+    90	}
+    91	
+    92	TfLiteStatus MulPrepare(TfLiteContext* context, TfLiteNode* node) {
+    93	  TFLITE_DCHECK(node->builtin_data != nullptr);
+    94	  auto* params = reinterpret_cast<TfLiteMulParams*>(node->builtin_data);
+    95	
+    96	  TFLITE_DCHECK(node->user_data != nullptr);
+    97	  OpDataMul* data = static_cast<OpDataMul*>(node->user_data);
+    98	
+    99	  return CalculateOpDataMul(context, node, params, data);
+   100	}
+   101	
+   102	TfLiteStatus EvalMulQuantizedReference(TfLiteContext* context, TfLiteNode* node,
+   103	                                       const OpDataMul* data,
+   104	                                       const TfLiteEvalTensor* input1,
+   105	                                       const TfLiteEvalTensor* input2,
+   106	                                       TfLiteEvalTensor* output) {
+   107	  tflite::ArithmeticParams op_params = {};
+   108	  op_params.quantized_activation_min = data->output_activation_min;
+   109	  op_params.quantized_activation_max = data->output_activation_max;
+   110	  op_params.float_activation_max = data->output_activation_max_f32;
+   111	  op_params.input1_offset = -data->input1_zero_point;
+   112	  op_params.input2_offset = -data->input2_zero_point;
+   113	  op_params.output_offset = data->output_zero_point;
+   114	  op_params.output_multiplier = data->output_multiplier;
+   115	  op_params.output_shift = data->output_shift;
+   116	
+   117	  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+   118	      tflite::micro::GetTensorShape(input1),
+   119	      tflite::micro::GetTensorShape(input2), &op_params);
+   120	
+   121	  if (input1->type == kTfLiteInt8) {
+   122	    if (need_broadcast) {
+   123	      reference_integer_ops::BroadcastMul4DSlow(
+   124	          op_params, tflite::micro::GetTensorShape(input1),
+   125	          tflite::micro::GetTensorData<int8_t>(input1),
+   126	          tflite::micro::GetTensorShape(input2),
+   127	          tflite::micro::GetTensorData<int8_t>(input2),
+   128	          tflite::micro::GetTensorShape(output),
+   129	          tflite::micro::GetTensorData<int8_t>(output));
+   130	    } else {
+   131	      reference_integer_ops::Mul(op_params,
+   132	                                 tflite::micro::GetTensorShape(input1),
+   133	                                 tflite::micro::GetTensorData<int8_t>(input1),
+   134	                                 tflite::micro::GetTensorShape(input2),
+   135	                                 tflite::micro::GetTensorData<int8_t>(input2),
+   136	                                 tflite::micro::GetTensorShape(output),
+   137	                                 tflite::micro::GetTensorData<int8_t>(output));
+   138	    }
+   139	  } else if (input1->type == kTfLiteInt32) {
+   140	    if (need_broadcast) {
+   141	      reference_ops::BroadcastMul4DSlow(
+   142	          op_params, tflite::micro::GetTensorShape(input1),
+   143	          tflite::micro::GetTensorData<int32_t>(input1),
+   144	          tflite::micro::GetTensorShape(input2),
+   145	          tflite::micro::GetTensorData<int32_t>(input2),
+   146	          tflite::micro::GetTensorShape(output),
+   147	          tflite::micro::GetTensorData<int32_t>(output));
+   148	    } else {
+   149	      reference_ops::Mul(op_params, tflite::micro::GetTensorShape(input1),
+   150	                         tflite::micro::GetTensorData<int32_t>(input1),
+   151	                         tflite::micro::GetTensorShape(input2),
+   152	                         tflite::micro::GetTensorData<int32_t>(input2),
+   153	                         tflite::micro::GetTensorShape(output),
+   154	                         tflite::micro::GetTensorData<int32_t>(output));
+   155	    }
+   156	  } else if (input1->type == kTfLiteInt16) {
+   157	    TF_LITE_ENSURE_EQ(context, op_params.input1_offset, 0);
+   158	    TF_LITE_ENSURE_EQ(context, op_params.input2_offset, 0);
+   159	    TF_LITE_ENSURE_EQ(context, op_params.output_offset, 0);
+   160	
+   161	    if (need_broadcast) {
+   162	      reference_integer_ops::BroadcastMul4DSlow(
+   163	          op_params, tflite::micro::GetTensorShape(input1),
+   164	          tflite::micro::GetTensorData<int16_t>(input1),
+   165	          tflite::micro::GetTensorShape(input2),
+   166	          tflite::micro::GetTensorData<int16_t>(input2),
+   167	          tflite::micro::GetTensorShape(output),
+   168	          tflite::micro::GetTensorData<int16_t>(output));
+   169	    } else {
+   170	      reference_integer_ops::Mul(op_params,
+   171	                                 tflite::micro::GetTensorShape(input1),
+   172	                                 tflite::micro::GetTensorData<int16_t>(input1),
+   173	                                 tflite::micro::GetTensorShape(input2),
+   174	                                 tflite::micro::GetTensorData<int16_t>(input2),
+   175	                                 tflite::micro::GetTensorShape(output),
+   176	                                 tflite::micro::GetTensorData<int16_t>(output));
+   177	    }
+   178	  }
+   179	  return kTfLiteOk;
+   180	}
+   181	
+   182	void EvalMulFloatReference(TfLiteContext* context, TfLiteNode* node,
+   183	                           TfLiteMulParams* params, const OpDataMul* data,
+   184	                           const TfLiteEvalTensor* input1,
+   185	                           const TfLiteEvalTensor* input2,
+   186	                           TfLiteEvalTensor* output) {
+   187	  tflite::ArithmeticParams op_params = {};
+   188	  op_params.float_activation_min = data->output_activation_min_f32;
+   189	  op_params.float_activation_max = data->output_activation_max_f32;
+   190	
+   191	  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+   192	      tflite::micro::GetTensorShape(input1),
+   193	      tflite::micro::GetTensorShape(input2), &op_params);
+   194	
+   195	  if (need_broadcast) {
+   196	    reference_ops::BroadcastMul4DSlow(
+   197	        op_params, tflite::micro::GetTensorShape(input1),
+   198	        tflite::micro::GetTensorData<float>(input1),
+   199	        tflite::micro::GetTensorShape(input2),
+   200	        tflite::micro::GetTensorData<float>(input2),
+   201	        tflite::micro::GetTensorShape(output),
+   202	        tflite::micro::GetTensorData<float>(output));
+   203	  } else {
+   204	    reference_ops::Mul(op_params, tflite::micro::GetTensorShape(input1),
+   205	                       tflite::micro::GetTensorData<float>(input1),
+   206	                       tflite::micro::GetTensorShape(input2),
+   207	                       tflite::micro::GetTensorData<float>(input2),
+   208	                       tflite::micro::GetTensorShape(output),
+   209	                       tflite::micro::GetTensorData<float>(output));
+   210	  }
+   211	}
+   212	
+   213	}  // namespace tflite
+
+========== 4. MUL MICRO DISPATCHER ==========
+     1	/* Copyright 2022 The TensorFlow Authors. All Rights Reserved.
+     2	
+     3	Licensed under the Apache License, Version 2.0 (the "License");
+     4	you may not use this file except in compliance with the License.
+     5	You may obtain a copy of the License at
+     6	
+     7	    http://www.apache.org/licenses/LICENSE-2.0
+     8	
+     9	Unless required by applicable law or agreed to in writing, software
+    10	distributed under the License is distributed on an "AS IS" BASIS,
+    11	WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    12	See the License for the specific language governing permissions and
+    13	limitations under the License.
+    14	==============================================================================*/
+    15	
+    16	#include "tensorflow/lite/micro/kernels/mul.h"
+    17	
+    18	#include "tensorflow/lite/c/common.h"
+    19	#include "tensorflow/lite/kernels/internal/quantization_util.h"
+    20	#include "tensorflow/lite/kernels/internal/reference/integer_ops/mul.h"
+    21	#include "tensorflow/lite/kernels/internal/reference/mul.h"
+    22	#include "tensorflow/lite/kernels/internal/reference/process_broadcast_shapes.h"
+    23	#include "tensorflow/lite/kernels/internal/tensor_ctypes.h"
+    24	#include "tensorflow/lite/kernels/kernel_util.h"
+    25	#include "tensorflow/lite/micro/kernels/kernel_util.h"
+    26	#include "tensorflow/lite/micro/memory_helpers.h"
+    27	#include "tensorflow/lite/micro/micro_log.h"
+    28	
+    29	namespace tflite {
+    30	
+    31	TfLiteStatus MulEval(TfLiteContext* context, TfLiteNode* node) {
+    32	  TFLITE_DCHECK(node->builtin_data != nullptr);
+    33	  auto* params = reinterpret_cast<TfLiteMulParams*>(node->builtin_data);
+    34	
+    35	  TFLITE_DCHECK(node->user_data != nullptr);
+    36	  const OpDataMul* data = static_cast<const OpDataMul*>(node->user_data);
+    37	
+    38	  const TfLiteEvalTensor* input1 =
+    39	      tflite::micro::GetEvalInput(context, node, kMulInput1Tensor);
+    40	  const TfLiteEvalTensor* input2 =
+    41	      tflite::micro::GetEvalInput(context, node, kMulInput2Tensor);
+    42	  TfLiteEvalTensor* output =
+    43	      tflite::micro::GetEvalOutput(context, node, kMulOutputTensor);
+    44	
+    45	  switch (input1->type) {
+    46	    case kTfLiteInt8:
+    47	    case kTfLiteInt16:
+    48	    case kTfLiteInt32:
+    49	      EvalMulQuantizedReference(context, node, data, input1, input2, output);
+    50	      break;
+    51	    case kTfLiteFloat32:
+    52	      EvalMulFloatReference(context, node, params, data, input1, input2,
+    53	                            output);
+    54	      break;
+    55	    default:
+    56	      MicroPrintf("Type %s (%d) not supported.",
+    57	                  TfLiteTypeGetName(input1->type), input1->type);
+    58	      return kTfLiteError;
+    59	  }
+    60	
+    61	  return kTfLiteOk;
+    62	}
+    63	
+    64	TFLMRegistration Register_MUL() {
+    65	  return tflite::micro::RegisterOp(MulInit, MulPrepare, MulEval);
+    66	}
+    67	
+    68	}  // namespace tflite
+
+========== 5. SEARCH MUL BROADCAST FUNCTIONS ==========
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:278:// Will be phased out with Dims<4>, replaced by RuntimeShape::FlatSize().
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:280:inline int FlatSize(const Dims<N>& dims) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:288:TFLITE_DEPRECATED("Prefer FlatSize.")
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:290:  return FlatSize(dims);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:295:  const int size_1 = shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:296:  const int size_2 = check_shape_0.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:304:  const int size_1 = shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:305:  const int size_2 = check_shape_0.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:306:  const int size_3 = check_shape_1.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:314:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:321:  return shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:324:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:332:  return MatchingFlatSize(shape, check_shape_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:335:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:344:  return MatchingFlatSize(shape, check_shape_1, check_shape_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:347:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:357:  return MatchingFlatSize(shape, check_shape_1, check_shape_2, check_shape_3);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:363:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:367:  return FlatSize(dims);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:371:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:376:  return MatchingFlatSize(dims, check_dims_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:380:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:386:  return MatchingFlatSize(dims, check_dims_1, check_dims_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:390:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:397:  return MatchingFlatSize(dims, check_dims_1, check_dims_2, check_dims_3);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:401:inline int MatchingExtendedShapeFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:417:  return shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:420:inline int MatchingExtendedShapeFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:423:  const int flat_size = MatchingExtendedShapeFlatSize(shape, check_shape_0);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:424:  TFLITE_DCHECK_EQ(MatchingExtendedShapeFlatSize(shape, check_shape_1),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:429:inline int MatchingExtendedShapeFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:433:  const int flat_size = MatchingExtendedShapeFlatSize(shape, check_shape_0);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:435:      MatchingExtendedShapeFlatSize(shape, check_shape_1, check_shape_2),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:440:inline int MatchingExtendedShapeFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:445:  const int flat_size = MatchingExtendedShapeFlatSize(shape, check_shape_0);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:446:  TFLITE_DCHECK_EQ(MatchingExtendedShapeFlatSize(shape, check_shape_1,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:456:inline int FlatSizeSkipDim(const Dims<N>& dims, int skip_dim) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:465:// A combination of MatchingFlatSize() and FlatSizeSkipDim().
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:467:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:474:  return FlatSizeSkipDim(dims, skip_dim);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:478:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:486:  return MatchingFlatSizeSkipDim(dims, skip_dim, check_dims_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:490:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:499:  return MatchingFlatSizeSkipDim(dims, skip_dim, check_dims_1, check_dims_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:503:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:513:  return MatchingFlatSizeSkipDim(dims, skip_dim, check_dims_1, check_dims_2,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:520:inline int FlatSizeSkipDim(const RuntimeShape& shape, int skip_dim) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:531:// A combination of MatchingFlatSize() and FlatSizeSkipDim().
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:532:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:540:  return FlatSizeSkipDim(shape, skip_dim);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:543:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:552:  return MatchingFlatSizeSkipDim(shape, skip_dim, check_shape_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:555:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:565:  return MatchingFlatSizeSkipDim(shape, skip_dim, check_shape_1, check_shape_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:568:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/types.h:579:  return MatchingFlatSizeSkipDim(shape, skip_dim, check_shape_1, check_shape_2,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:42:    output_data[i] = ActivationFunctionWithMinMax(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:205:    output_data[c] = ActivationFunctionWithMinMax<T>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:230:    output_data[c] = ActivationFunctionWithMinMax<int32_t>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:239:    output_data[c] = ActivationFunctionWithMinMax<T>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:264:    output_data[c] = ActivationFunctionWithMinMax<int32_t>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:502:  // input1.shape.FlatSize = y0 * y1 * y2 * y4,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:503:  // input2.shape.FlatSize = y0 * y2 * y3 * y4.
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/leaky_relu.h:29:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/leaky_relu.h:43:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/log_softmax.h:33:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/log_softmax.h:85:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/elu.h:27:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add_n.h:32:  const size_t size = input_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add_n.h:56:  const size_t size = input_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/process_broadcast_shapes.h:40:inline bool ProcessBroadcastShapes(const RuntimeShape& shape0,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/tanh.h:31:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/tanh.h:58:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/tanh.h:91:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/resize_nearest_neighbor.h:70:  TFLITE_DCHECK_EQ(output_size_shape.FlatSize(), 2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/quantize.h:39:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/quantize.h:60:  MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/softmax.h:36:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/softmax.h:89:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/softmax.h:175:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:55:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:65:  const int num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:114:              ActivationFunctionWithMinMax(acc, output_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:157:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:160:  const int num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:249:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:259:  const int num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/transpose_conv.h:311:              ActivationFunctionWithMinMax(acc, output_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/dequantize.h:37:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/dequantize.h:53:  MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/hard_swish.h:50:  auto matching_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/hard_swish.h:66:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/neg.h:27:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/conv.h:51:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/conv.h:103:              ActivationFunctionWithMinMax(total + bias_value,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/conv.h:143:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/conv.h:230:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/conv.h:278:              ActivationFunctionWithMinMax(acc_float, output_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/fully_connected.h:44:  const int batches = FlatSizeSkipDim(output_shape, output_dims_count - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/fully_connected.h:59:      output_data[out_c + output_depth * b] = ActivationFunctionWithMinMax(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/fully_connected.h:89:  const int batches = FlatSizeSkipDim(output_shape, output_dim_count - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/fully_connected.h:136:  const int batches = FlatSizeSkipDim(output_shape, output_dim_count - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/fully_connected.h:189:  const int batches = FlatSizeSkipDim(output_shape, output_dim_count - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/portable_tensor_utils.cc:264:          static_cast<int8_t>(ActivationFunctionWithMinMax(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/concatenation.h:56:  // FlatSize() = outer_size * Dims(axis) * base_inner_size;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/concatenation.h:107:  // FlatSize() = outer_size * Dims(axis) * base_inner_size;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/broadcast_to.h:86:           unextended_input_shape.FlatSize() * TfLiteTypeGetSize(data_type));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/pooling.h:74:              ActivationFunctionWithMinMax(average, params.float_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/pooling.h:187:              ActivationFunctionWithMinMax(l2pool_result,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/pooling.h:238:              ActivationFunctionWithMinMax(max, params.float_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/round.h:39:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/ceil.h:28:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/lstm_cell.h:82:  TFLITE_DCHECK_EQ(FlatSizeSkipDim(bias_shape, 3), 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/lstm_cell.h:85:  TFLITE_DCHECK_EQ(weights_shape.FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/lstm_cell.h:279:  const int outer_size = MatchingFlatSizeSkipDim(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/lstm_cell.h:289:  TFLITE_DCHECK_EQ(weights_shape.FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/lstm_cell.h:291:  TFLITE_DCHECK_EQ(FlatSizeSkipDim(bias_shape, 3), 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/lstm_cell.h:297:  const int fc_batches = FlatSizeSkipDim(activ_temp_shape, 3);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/sub.h:267:        return ActivationFunctionWithMinMax(input1_val - input2_val,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/sub.h:457:    output_data[i] = ActivationFunctionWithMinMax(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/select.h:37:  if (input_condition_shape.FlatSize() == 1 && input_x_shape.FlatSize() == 1 &&
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/select.h:38:      input_y_shape.FlatSize() == 1 && output_shape.FlatSize() == 1) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/select.h:41:    flatsize = MatchingFlatSize(input_condition_shape, input_x_shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/select.h:57:  const int64_t outer_size = input_condition_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/select.h:60:    inner_size = MatchingFlatSize(input_x_shape, input_y_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/select.h:66:        MatchingFlatSizeSkipDim(input_x_shape, 0, input_y_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.h:66:      MatchingFlatSize(input1_shape, input2_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.h:97:      MatchingFlatSize(input1_shape, input2_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/depthwiseconv_uint8.h:149:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/depthwiseconv_uint8.h:236:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/reduce.h:475:  for (int i = 0; i < output_shape.FlatSize(); i++) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/floor.h:28:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/tanh.h:38:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/tanh.h:81:  int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/transpose_conv.h:48:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/transpose_conv.h:62:  const int num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/transpose_conv.h:148:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/transpose_conv.h:160:  const int num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/conv.h:56:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/conv.h:170:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/fully_connected.h:51:  const int batches = FlatSizeSkipDim(output_shape, output_dim_count - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/fully_connected.h:99:  const int batches = FlatSizeSkipDim(output_shape, output_dim_count - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/depthwise_conv.h:61:  TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/depthwise_conv.h:158:  TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/depthwise_conv.h:240:  const int bias_depth = bias_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/depthwise_conv.h:279:                ActivationFunctionWithMinMax(acc_float, output_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/mul.h:94:inline void BroadcastMul6DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/mul.h:98:  ruy::profiler::ScopeLabel label("BroadcastMul6DSlow");
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/mul.h:184:inline void BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/integer_ops/mul.h:188:  BroadcastMul6DSlow(params, input1_shape, input1_data, input2_shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/depthwiseconv_float.h:54:  TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/depthwiseconv_float.h:87:                ActivationFunctionWithMinMax(total + bias_value,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:60:      MatchingExtendedShapeFlatSize(input1_shape, input2_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:62:    output_data[i] = ActivationFunctionWithMinMax<T>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:76:      MatchingExtendedShapeFlatSize(input1_shape, input2_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:89:      MatchingExtendedShapeFlatSize(input1_shape, input2_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:95:void BroadcastMulRecursiveDimensions(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:116:      BroadcastMulRecursiveDimensions(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:126:inline void BroadcastMul6DSlow(const ArithmeticParams& params,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:147:  BroadcastMulRecursiveDimensions(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:171:BroadcastMul6DSlow(const ArithmeticParams& params,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:206:  BroadcastMulRecursiveDimensions(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:215:        return ActivationFunctionWithMinMax<T>(input1_val * input2_val,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:221:inline void BroadcastMul6DSlow(const ArithmeticParams& params,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:246:  BroadcastMulRecursiveDimensions(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:256:inline void BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:260:  return BroadcastMul6DSlow(params, input1_shape, input1_data, input2_shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/l2normalization.h:36:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/l2normalization.h:62:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/div.h:218:        ActivationFunctionWithMinMax(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/div.h:238:    output_data[i] = ActivationFunctionWithMinMax(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/logistic.h:35:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/logistic.h:71:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/logistic.h:100:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/fill.h:29:  const int flat_size = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/binary_function.h:82:      MatchingFlatSize(input1_shape, input2_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/broadcast_args.h:32:    int forward_idx = shape.FlatSize() - 1 - backward_idx;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/broadcast_args.h:37:  int output_num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/common.h:178:inline T ActivationFunctionWithMinMax(T x, T output_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/common.h:190:  return ActivationFunctionWithMinMax(x, output_activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/common.h:246:      array_ptr[i] = ActivationFunctionWithMinMax(array_ptr[i] + bias_data[i],
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/common.h:254:      array_data[array_offset + i] = ActivationFunctionWithMinMax(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/runtime_shape.h:96:  int FlatSize() const {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.cc:135:      data_shape.FlatSize() /*NumElements(input->dims)*/,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.cc:171:      shape.FlatSize(), params, input1_data, input2_data, output_data);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.cc:179:      shape.FlatSize(), params, input1_data, input2_data, output_data);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select.cc:102:      GetTensorShape(input_condition).FlatSize() == 1 &&
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select.cc:103:      GetTensorShape(input_x).FlatSize() == 1 &&
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select.cc:104:      GetTensorShape(input_y).FlatSize() == 1 &&
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select.cc:105:      GetTensorShape(output).FlatSize() == 1;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:143:      data_shape.FlatSize() /*NumElements(input->dims)*/,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:179:      shape.FlatSize(), params, input1_data, input2_data, output_data);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:187:      shape.FlatSize(), params, input1_data, input2_data, output_data);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:368:  TFLITE_DCHECK_LE(step_info.CellStateOffset() + cell_state_shape.FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:369:                   tflite::micro::GetTensorShape(cell_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:378:      cell_state_shape.FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:392:      step_info.CellStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:393:      tflite::micro::GetTensorShape(cell_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:402:      cell_state_shape.FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:405:      cell_state_shape.FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.cc:417:    Clipping(cell_state_shape.FlatSize(), cell_state_info,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/dequantize.cc:55:          MatchingFlatSize(tflite::micro::GetTensorShape(input),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/dequantize.cc:80:      const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/fully_connected_int8.cc:72:        tflite::micro::GetTensorShape(filter).FlatSize(), unpacked_filter_data);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/fully_connected_int8.cc:89:      FlatSizeSkipDim(output_shape, output_shape.DimensionsCount() - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:318:  TFLITE_DCHECK_LE(step_info.InputOffset() + step_info.InputShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:319:                   tflite::micro::GetTensorShape(input).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:321:      step_info.HiddenStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:322:      tflite::micro::GetTensorShape(recurrent).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:380:      step_info.CellStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:381:      tflite::micro::GetTensorShape(cell_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:404:    Clipping(cell_state_shape.FlatSize(), cell_state_info,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:433:  // TFLITE_DCHECK_LE(step_info.InputOffset() + step_input_shape.FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:434:  // input_shape.FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:436:  // step_info.HiddenStateOffset() + step_state_shape.FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:437:  // recurrent_shape.FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:513:      step_info.CellStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:514:      tflite::micro::GetTensorShape(cell_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:516:      step_info.HiddenStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:517:      tflite::micro::GetTensorShape(hidden_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:532:  int32_t cell_state_size = cell_state_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:643:      step_info.OutputOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:644:      tflite::micro::GetTensorShape(kernel_content.output_tensor).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:652:              step_info.StateShape().FlatSize() * sizeof(ActivationType));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:671:                   tflite::micro::GetTensorShape(input).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:674:      tflite::micro::GetTensorShape(recurrent).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:774:      step_info.OutputOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:775:      tflite::micro::GetTensorShape(kernel_content.output_tensor).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/lstm_eval.h:783:              step_info.StateShape().FlatSize() * sizeof(ActivationType));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/logistic.cc:60:      const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/logistic.cc:80:      const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/conv_int8_reference.cc:65:        tflite::micro::GetTensorShape(filter).FlatSize(), unpacked_filter_data);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/conv_vision.cc:105:        GetTensorData<int8_t>(filter), GetTensorShape(filter).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/add.cc:117:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/transpose_conv.cc:137:                context, GetTensorShape(bias).FlatSize() * sizeof(std::int64_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/transpose_conv.cc:214:                      GetTensorShape(output).FlatSize() * sizeof(int32_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/transpose_conv.cc:242:                      GetTensorShape(output).FlatSize() * sizeof(std::int64_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/transpose_conv.cc:396:        const int num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/transpose_conv.cc:474:          for (int i = 0; i < tflite::micro::GetTensorShape(bias).FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/transpose_conv.cc:531:        const int num_elements = output_shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/pad.cc:88:  TF_LITE_ENSURE_EQ(context, GetTensorShape(paddings).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/pad.cc:105:  const int paddings_total = GetTensorShape(paddings).FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/depthwise_conv_vision.cc:131:        GetTensorData<int8_t>(filter), GetTensorShape(filter).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/softmax_int8_int16.cc:73:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/softmax.cc:44:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/leaky_relu.cc:82:      const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/depthwise_conv_hifi.cc:145:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/conv_hifi.cc:327:        tflite::micro::GetTensorShape(filter).FlatSize(), unpacked_filter_data);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/sub.cc:87:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/fully_connected_vision.cc:104:        GetTensorData<int8_t>(filter), GetTensorShape(filter).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/fully_connected_common_xtensa.cc:112:            .FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations.h:57:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:269:  TFLITE_DCHECK_LE(step_info.InputOffset() + step_info.InputShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:270:                   tflite::micro::GetTensorShape(input).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:272:      step_info.HiddenStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:273:      tflite::micro::GetTensorShape(recurrent).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:331:      step_info.CellStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:332:      tflite::micro::GetTensorShape(cell_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:355:    Clipping(cell_state_shape.FlatSize(), cell_state_info,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:373:      step_info.CellStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:374:      tflite::micro::GetTensorShape(cell_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:376:      step_info.HiddenStateOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:377:      tflite::micro::GetTensorShape(hidden_state).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:492:      step_info.OutputOffset() + step_info.StateShape().FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:493:      tflite::micro::GetTensorShape(kernel_content.output_tensor).FlatSize());
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.h:501:              step_info.StateShape().FlatSize() * sizeof(ActivationType));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:117:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:123:      reference_integer_ops::BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:141:      reference_ops::BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:162:      reference_integer_ops::BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:182:void EvalMulFloatReference(TfLiteContext* context, TfLiteNode* node,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:191:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:196:    reference_ops::BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:452:  inline int FlatSize() const {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:632:// Will be phased out with Dims<4>, replaced by RuntimeShape::FlatSize().
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:634:inline int FlatSize(const Dims<N>& dims) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:642:TFLITE_DEPRECATED("Prefer FlatSize.")
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:644:  return FlatSize(dims);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:649:  const int size_1 = shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:650:  const int size_2 = check_shape_0.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:658:  const int size_1 = shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:659:  const int size_2 = check_shape_0.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:660:  const int size_3 = check_shape_1.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:668:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:675:  return shape.FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:678:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:686:  return MatchingFlatSize(shape, check_shape_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:689:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:698:  return MatchingFlatSize(shape, check_shape_1, check_shape_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:701:inline int MatchingFlatSize(const RuntimeShape& shape,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:711:  return MatchingFlatSize(shape, check_shape_1, check_shape_2, check_shape_3);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:717:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:721:  return FlatSize(dims);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:725:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:730:  return MatchingFlatSize(dims, check_dims_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:734:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:740:  return MatchingFlatSize(dims, check_dims_1, check_dims_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:744:inline int MatchingFlatSize(const Dims<N>& dims, const Dims<N>& check_dims_0,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:751:  return MatchingFlatSize(dims, check_dims_1, check_dims_2, check_dims_3);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:758:inline int FlatSizeSkipDim(const Dims<N>& dims, int skip_dim) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:767:// A combination of MatchingFlatSize() and FlatSizeSkipDim().
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:769:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:776:  return FlatSizeSkipDim(dims, skip_dim);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:780:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:788:  return MatchingFlatSizeSkipDim(dims, skip_dim, check_dims_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:792:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:801:  return MatchingFlatSizeSkipDim(dims, skip_dim, check_dims_1, check_dims_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:805:inline int MatchingFlatSizeSkipDim(const Dims<N>& dims, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:815:  return MatchingFlatSizeSkipDim(dims, skip_dim, check_dims_1, check_dims_2,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:822:inline int FlatSizeSkipDim(const RuntimeShape& shape, int skip_dim) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:833:// A combination of MatchingFlatSize() and FlatSizeSkipDim().
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:834:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:842:  return FlatSizeSkipDim(shape, skip_dim);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:845:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:854:  return MatchingFlatSizeSkipDim(shape, skip_dim, check_shape_1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:857:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:867:  return MatchingFlatSizeSkipDim(shape, skip_dim, check_shape_1, check_shape_2);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:870:inline int MatchingFlatSizeSkipDim(const RuntimeShape& shape, int skip_dim,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/types.h:881:  return MatchingFlatSizeSkipDim(shape, skip_dim, check_shape_1, check_shape_2,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/logistic.cc:61:            MatchingFlatSize(tflite::micro::GetTensorShape(input),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/ceva_tflm_lib.h:441:void CEVA_TFLM_BroadcastMul4DSlow_Float32(const void* params_inp,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/ceva_tflm_lib.h:481:void CEVA_TFLM_BroadcastMul4DSlow_Int8(const void* params_inp,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/quantize.cc:51:        MatchingFlatSize(tflite::micro::GetTensorShape(input),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/softmax.cc:49:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/softmax.cc:93:          MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/conv_common.cc:208:            .FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/log_softmax.cc:92:        static_cast<size_t>(FlatSizeSkipDim(input_shape, trailing_dim));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv.cc:97:              tflite::micro::GetTensorShape(filter).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc:52:      EvalMulFloatReference(context, node, params, data, input1, input2,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc:127:  bool requires_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc:164:    bool requires_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cast.cc:85:  int num_elements = MatchingFlatSize(tflite::micro::GetTensorShape(input),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/conv.cc:139:              tflite::micro::GetTensorShape(filter).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select_test.cc:212:TF_LITE_MICRO_TEST(MixedFlatSizeOneInputsWithScalarInputConditionTensor) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select_test.cc:229:TF_LITE_MICRO_TEST(MixedFlatSizeOneInputsWithScalarInputXTensor) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select_test.cc:246:TF_LITE_MICRO_TEST(MixedFlatSizeOneInputsWithScalarInputYTensor) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations_common.cc:39:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations_common.cc:84:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations_common.cc:95:  const int flat_size = MatchingFlatSize(input_shape, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc:109:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose_conv.cc:131:                context, GetTensorShape(bias).FlatSize() * sizeof(std::int64_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose_conv.cc:198:                      GetTensorShape(output).FlatSize() * sizeof(int32_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose_conv.cc:207:                      GetTensorShape(output).FlatSize() * sizeof(std::int64_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose_conv.cc:356:        for (int i = 0; i < tflite::micro::GetTensorShape(bias).FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/arc_mli/add.cc:221:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/kernel_util.cc:283:      tflite::micro::GetTensorShape(tensor).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/l2norm.cc:118:        MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pad.cc:159:  TF_LITE_ENSURE_EQ(context, GetTensorShape(paddings).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pad.cc:176:  const int paddings_total = GetTensorShape(paddings).FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/elu.cc:72:  const int size = MatchingFlatSize(tflite::micro::GetTensorShape(input),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fully_connected.cc:73:            .FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fully_connected.cc:170:              tflite::micro::GetTensorShape(filter).FlatSize(),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv_common.cc:206:            .FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/exp.cc:59:  int flat_size = MatchingFlatSize(tflite::micro::GetTensorShape(input),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/zeros_like.cc:58:  int flat_size = MatchingFlatSize(tflite::micro::GetTensorShape(input),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.h:57:void EvalMulFloatReference(TfLiteContext* context, TfLiteNode* node,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc:84:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/squared_difference.cc:199:    const int flat_size = tflite::micro::GetTensorShape(input1).FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/depthwise_conv.cc:243:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/mul.cc:46:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/mul.cc:52:      reference_integer_ops::BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/mul.cc:60:      reference_integer_ops::BroadcastMul4DSlow(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/mul.cc:124:      EvalMulFloatReference(context, node, params, data, input1, input2,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/add.cc:132:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/add.cc:171:  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/transpose_conv.cc:137:                context, GetTensorShape(bias).FlatSize() * sizeof(std::int64_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/transpose_conv.cc:260:                      GetTensorShape(output).FlatSize() * sizeof(std::int64_t),
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/transpose_conv.cc:345:    TFLITE_DCHECK_EQ(bias_shape.FlatSize(), output_depth);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/transpose_conv.cc:446:        for (int i = 0; i < tflite::micro::GetTensorShape(bias).FlatSize();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/fully_connected.cc:104:  data->batches = FlatSizeSkipDim(output_shape, output_dim_count - 1);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cmsis_nn/softmax.cc:78:      MatchingFlatSizeSkipDim(input_shape, trailing_dim, output_shape);
+
+========== 6. COMPILED MUL OBJECT ==========
+/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+SIZE=139772 MTIME=2026-12-06 18:11:25.340709783 +0800
+
+========== 7. NINJA COMPILE EDGE ==========
+10342-  OBJECT_FILE_DIR = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels
+10343-  TARGET_COMPILE_PDB = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/modules__tflite-micro.pdb
+10344-  TARGET_PDB = modules/tflite-micro/libmodules__tflite-micro.pdb
+10345-
+10346:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc || cmake_object_order_depends_target_modules__tflite-micro
+10347-  DEFINES = -DAXI_LIMIT0_MAX_BEATS_BYTES=1 -DAXI_LIMIT0_MEM_TYPE=2 -DAXI_LIMIT1_MAX_BEATS_BYTES=1 -DAXI_LIMIT1_MEM_TYPE=2 -DAXI_LIMIT2_MAX_BEATS_BYTES=1 -DAXI_LIMIT2_MEM_TYPE=2 -DAXI_LIMIT3_MAX_BEATS_BYTES=1 -DAXI_LIMIT3_MEM_TYPE=2 -DETHOSU -DETHOSU55 -DETHOSU_ARCH=u55 -DETHOSU_MACS=128 -DKERNEL -DK_HEAP_MEM_POOL_SIZE=65536 -DPICOLIBC_DOUBLE_PRINTF_SCANF -D__LINUX_ERRNO_EXTENSIONS__ -D__PROGRAM_START -D__ZEPHYR__=1
+10348:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj.d
+10349-  FLAGS = -O3 -DNDEBUG -fno-strict-aliasing -Os -fcheck-new -std=c++17 -Wno-register -fno-exceptions -fno-rtti -imacros /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr/autoconf.h -fno-common -g -gdwarf-4 -fdiagnostics-color=always -mcpu=cortex-m55 -mthumb -mabi=aapcs -mfpu=auto -mfloat-abi=hard -mfp16-format=ieee -mtp=soft --sysroot=/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/arm-zephyr-eabi -imacros /home/user/sdk-alif/zephyr/include/zephyr/toolchain/zephyr_stdint.h -Wall -Wformat -Wformat-security -Wno-format-zero-length -Wdouble-promotion -Wpointer-arith -Wexpansion-to-defined -Wno-unused-but-set-variable -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ftls-model=local-exec -fno-reorder-functions --param=min-pagesize=0 -fno-defer-pop -fmacro-prefix-map=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237=CMAKE_SOURCE_DIR -fmacro-prefix-map=/home/user/sdk-alif/zephyr=ZEPHYR_BASE -fmacro-prefix-map=/home/user/sdk-alif=WEST_TOPDIR -ffunction-sections -fdata-sections -specs=picolibc.specs
+10350-  INCLUDES = -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr -I/home/user/sdk-alif/zephyr/include -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated -I/home/user/sdk-alif/zephyr/soc/alif/ensemble -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/e8/. -I/home/user/sdk-alif/zephyr/soc/alif/common/. -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/common -I/home/user/sdk-alif/alif/subsys/. -I/home/user/sdk-alif/alif/subsys/modules/ethosu/. -I/home/user/sdk-alif/alif/subsys/modules/testcommands/. -I/home/user/sdk-alif/alif/include -I/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include -I/home/user/sdk-alif/zephyr/modules/cmsis/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/gemmlowp -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/flatbuffers/include -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/ruy -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/kissfft -I/home/user/sdk-alif/modules/lib/cmsis-dsp/Include -I/home/user/sdk-alif/modules/hal/alif/common/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ospi/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/include -I/home/user/sdk-alif/modules/hal/alif/se_services/include -I/home/user/sdk-alif/modules/hal/alif/se_services/zephyr/include -I/home/user/sdk-alif/modules/hal/ethos_u/include -isystem /home/user/sdk-alif/zephyr/lib/libc/common/include
+10351-  OBJECT_DIR = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir
+10352-  OBJECT_FILE_DIR = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels
+10353-  TARGET_COMPILE_PDB = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/modules__tflite-micro.pdb
+10354-  TARGET_PDB = modules/tflite-micro/libmodules__tflite-micro.pdb
+10355-
+10356-build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/neg.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/neg.cc || cmake_object_order_depends_target_modules__tflite-micro
+10357-  DEFINES = -DAXI_LIMIT0_MAX_BEATS_BYTES=1 -DAXI_LIMIT0_MEM_TYPE=2 -DAXI_LIMIT1_MAX_BEATS_BYTES=1 -DAXI_LIMIT1_MEM_TYPE=2 -DAXI_LIMIT2_MAX_BEATS_BYTES=1 -DAXI_LIMIT2_MEM_TYPE=2 -DAXI_LIMIT3_MAX_BEATS_BYTES=1 -DAXI_LIMIT3_MEM_TYPE=2 -DETHOSU -DETHOSU55 -DETHOSU_ARCH=u55 -DETHOSU_MACS=128 -DKERNEL -DK_HEAP_MEM_POOL_SIZE=65536 -DPICOLIBC_DOUBLE_PRINTF_SCANF -D__LINUX_ERRNO_EXTENSIONS__ -D__PROGRAM_START -D__ZEPHYR__=1
+10358-  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/neg.cc.obj.d
+--
+10780-
+10781-#############################################
+10782-# Link the static library modules/tflite-micro/libmodules__tflite-micro.a
+10783-
+10784:build modules/tflite-micro/libmodules__tflite-micro.a: CXX_STATIC_LIBRARY_LINKER__modules__tflite-micro_Release modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/python/tflite_micro/python_ops_resolver.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/fft_flexbuffers_generated_data.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/rfft.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/window.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/window_flexbuffers_generated_data.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/rfft_float.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/rfft_int16.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/rfft_int32.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/window.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/kiss_fft_wrappers/kiss_fft_float.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/kiss_fft_wrappers/kiss_fft_int16.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/kiss_fft_wrappers/kiss_fft_int32.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/compiler/mlir/lite/core/api/error_reporter.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/compiler/mlir/lite/schema/schema_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/array.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/core/c/common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/debug_log.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/hexdump.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/fake_micro_context.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_helpers.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/test_helpers.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/test_helper_custom_ops.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/recording_micro_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_time.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/flatbuffer_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/mock_micro_graph.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_context.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_context.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_log.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_op_resolver.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_resource_variable.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/system_setup.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/persistent_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/recording_single_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/tflite_bridge/flatbuffer_conversions_bridge.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/tflite_bridge/micro_error_reporter.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/linear_memory_planner.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/quantization_util.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/portable_tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/tensor_ctypes.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/portable_tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/kernel_util.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/core/api/flatbuffer_conversions.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/core/api/tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add_n.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/arg_min_max.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/assign_variable.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/batch_matmul.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/batch_to_space_nd.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/broadcast_args.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/broadcast_to.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/call_once.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cast.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceil.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/circular_buffer.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/circular_buffer_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/comparisons.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/concatenation.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/conv.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/conv_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cumsum.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/topk_int8.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/decompress.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/decompress_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depth_to_space.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/dequantize.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/dequantize_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/detection_postprocess.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/elementwise.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/elu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/embedding_lookup.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/exp.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/expand_dims.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fill.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor_div.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor_mod.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fully_connected.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fully_connected_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/gather.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/gather_nd.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/hard_swish.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/hard_swish_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/if.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/kernel_runner.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/kernel_util.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/l2norm.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/l2_pool_2d.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/leaky_relu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/leaky_relu_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logical.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logical_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logistic.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logistic_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/log_softmax.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/maximum_minimum.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/micro_tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/neg.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pack.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pad.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pooling.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pooling_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/prelu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/prelu_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/read_variable.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reshape.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reshape_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/resize_bilinear.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/resize_nearest_neighbor.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/round.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/shape.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/slice.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/softmax.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/softmax_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/space_to_batch_nd.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/space_to_depth.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/split.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/split_v.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/squared_difference.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/squeeze.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/strided_slice.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/strided_slice_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/svdf.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/svdf_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/tanh.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose_conv.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/unidirectional_sequence_lstm.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/unpack.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/var_handle.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/while.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/zeros_like.cc.obj || modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a zephyr/device_api_ld_target zephyr/driver_validation_h_target zephyr/kobj_types_h_target zephyr/syscall_list_h_target zephyr/zephyr_generated_headers
+10785-  LANGUAGE_COMPILE_FLAGS = -O3 -DNDEBUG
+10786-  OBJECT_DIR = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir
+10787-  POST_BUILD = :
+10788-  PRE_LINK = :
+10789-  TARGET_COMPILE_PDB = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/modules__tflite-micro.pdb
+10790-  TARGET_FILE = modules/tflite-micro/libmodules__tflite-micro.a
+10791-  TARGET_PDB = modules/tflite-micro/libmodules__tflite-micro.pdb
+10792-
+10793-
+10794-#############################################
+
+========== 8. SOURCE RESTORATION CHECK ==========
+[PASS] mul_common.cc remains clean.
+
+========== 9. FINAL STATUS ==========
+AUDIT: COMPLETE
+SOURCE MODIFIED: NO
+BUILD EXECUTED: NO
+FIRMWARE FLASHED: NO
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_mul_source_layout_audit_v10_20261206_232136.log
+END: Sun Dec  6 11:21:36 PM HKT 2026
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
