@@ -1,0 +1,1809 @@
+============================================================
+TCN V6 ELEMENTWISE DIV / MUL / COMPARISON SOURCE AUDIT
+START: 2026-12-06 16:26:36 +0800
+BUILD: /home/user/sdk-alif/build_heatstroke_tcn_v6_mean_lastaxis_fastpath_quiet_uart_v6_20261206_161154
+LOG:   /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_elementwise_source_audit_20261206_162636.log
+============================================================
+
+========== 1. SOURCE FILES ==========
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc
+SIZE: 8851 bytes
+SHA256: b80039c51ba22d1c2e476a263eadc08cfdb17856f0d7bc37b9766e840b13a582
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc:36-219 ---
+   36:   int32_t input2_zero_point;
+   37:   int32_t output_zero_point;
+   38:   int32_t output_activation_min;
+   39:   int32_t output_activation_max;
+   40: 
+   41:   // Parameters used in all quantized paths
+   42:   int32_t output_multiplier;
+   43:   int output_shift;
+   44: };
+   45: 
+   46: TfLiteStatus CalculateOpDataDiv(TfLiteContext* context, TfLiteTensor* input1,
+   47:                                 TfLiteTensor* input2, TfLiteTensor* output,
+   48:                                 TfLiteDivParams* params, OpDataDiv* data) {
+   49:   TF_LITE_ENSURE_TYPES_EQ(context, input1->type, input2->type);
+   50:   TF_LITE_ENSURE_TYPES_EQ(context, input1->type, output->type);
+   51: 
+   52:   if (output->type == kTfLiteInt8) {
+   53:     TF_LITE_ENSURE_STATUS(CalculateActivationRangeQuantized(
+   54:         context, params->activation, output, &data->output_activation_min,
+   55:         &data->output_activation_max));
+   56:     const double real_multiplier = static_cast<double>(
+   57:         input1->params.scale / (input2->params.scale * output->params.scale));
+   58:     QuantizeMultiplier(real_multiplier, &data->output_multiplier,
+   59:                        &data->output_shift);
+   60:     data->input1_zero_point = input1->params.zero_point;
+   61:     data->input2_zero_point = input2->params.zero_point;
+   62:     data->output_zero_point = output->params.zero_point;
+   63:   }
+   64: 
+   65:   return kTfLiteOk;
+   66: }
+   67: 
+   68: void* DivInit(TfLiteContext* context, const char* buffer, size_t length) {
+   69:   TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+   70:   return context->AllocatePersistentBuffer(context, sizeof(OpDataDiv));
+   71: }
+   72: 
+   73: TfLiteStatus DivPrepare(TfLiteContext* context, TfLiteNode* node) {
+   74:   TFLITE_DCHECK(node->user_data != nullptr);
+   75:   TFLITE_DCHECK(node->builtin_data != nullptr);
+   76: 
+   77:   MicroContext* micro_context = GetMicroContext(context);
+   78:   TfLiteTensor* input1 =
+   79:       micro_context->AllocateTempInputTensor(node, kInputTensor1);
+   80:   TF_LITE_ENSURE(context, input1 != nullptr);
+   81:   TfLiteTensor* input2 =
+   82:       micro_context->AllocateTempInputTensor(node, kInputTensor2);
+   83:   TF_LITE_ENSURE(context, input2 != nullptr);
+   84:   TfLiteTensor* output =
+   85:       micro_context->AllocateTempOutputTensor(node, kOutputTensor);
+   86:   TF_LITE_ENSURE(context, output != nullptr);
+   87: 
+   88:   OpDataDiv* data = static_cast<OpDataDiv*>(node->user_data);
+   89:   auto* params = reinterpret_cast<TfLiteDivParams*>(node->builtin_data);
+   90: 
+   91:   TF_LITE_ENSURE_STATUS(
+   92:       CalculateOpDataDiv(context, input1, input2, output, params, data));
+   93: 
+   94:   if (output->type == kTfLiteInt32) {
+   95:     // Only support int32 unquantized DIV for now.
+   96:     TF_LITE_ENSURE_EQ(context, input1->quantization.type,
+   97:                       kTfLiteNoQuantization);
+   98:     TF_LITE_ENSURE_EQ(context, input2->quantization.type,
+   99:                       kTfLiteNoQuantization);
+  100:   }
+  101: 
+  102:   micro_context->DeallocateTempTfLiteTensor(input1);
+  103:   micro_context->DeallocateTempTfLiteTensor(input2);
+  104:   micro_context->DeallocateTempTfLiteTensor(output);
+  105:   return kTfLiteOk;
+  106: }
+  107: 
+  108: template <typename T>
+  109: void EvalDiv(TfLiteContext* context, TfLiteNode* node, TfLiteDivParams* params,
+  110:              const OpDataDiv* data, const TfLiteEvalTensor* input1,
+  111:              const TfLiteEvalTensor* input2, TfLiteEvalTensor* output) {
+  112:   tflite::ArithmeticParams op_params = {};
+  113: 
+  114: #define TF_LITE_DIV(type, opname, data_type)                           \
+  115:   data_type output_activation_min, output_activation_max;              \
+  116:   CalculateActivationRange(params->activation, &output_activation_min, \
+  117:                            &output_activation_max);                    \
+  118:   SetActivationParams(output_activation_min, output_activation_max,    \
+  119:                       &op_params);                                     \
+  120:   type::opname(op_params, tflite::micro::GetTensorShape(input1),       \
+  121:                tflite::micro::GetTensorData<data_type>(input1),        \
+  122:                tflite::micro::GetTensorShape(input2),                  \
+  123:                tflite::micro::GetTensorData<data_type>(input2),        \
+  124:                tflite::micro::GetTensorShape(output),                  \
+  125:                tflite::micro::GetTensorData<data_type>(output))
+  126: 
+  127:   bool requires_broadcast = reference_ops::ProcessBroadcastShapes(
+  128:       tflite::micro::GetTensorShape(input1),
+  129:       tflite::micro::GetTensorShape(input2), &op_params);
+  130: 
+  131:   if (requires_broadcast) {
+  132:     TF_LITE_DIV(reference_ops, BroadcastDivSlow, T);
+  133:   } else {
+  134:     TF_LITE_DIV(reference_ops, Div, T);
+  135:   }
+  136: #undef TF_LITE_DIV
+  137: }
+  138: 
+  139: TfLiteStatus EvalQuantized(TfLiteContext* context, TfLiteNode* node,
+  140:                            TfLiteDivParams* params, const OpDataDiv* data,
+  141:                            const TfLiteEvalTensor* input1,
+  142:                            const TfLiteEvalTensor* input2,
+  143:                            TfLiteEvalTensor* output) {
+  144:   tflite::ArithmeticParams op_params = {};
+  145: 
+  146: #define TF_LITE_DIV(type, opname, dtype)                         \
+  147:   type::opname(op_params, tflite::micro::GetTensorShape(input1), \
+  148:                tflite::micro::GetTensorData<dtype>(input1),      \
+  149:                tflite::micro::GetTensorShape(input2),            \
+  150:                tflite::micro::GetTensorData<dtype>(input2),      \
+  151:                tflite::micro::GetTensorShape(output),            \
+  152:                tflite::micro::GetTensorData<dtype>(output))
+  153: 
+  154:   if (input1->type == kTfLiteInt8 && input2->type == kTfLiteInt8 &&
+  155:       output->type == kTfLiteInt8) {
+  156:     SetActivationParams(data->output_activation_min,
+  157:                         data->output_activation_max, &op_params);
+  158:     op_params.input1_offset = -data->input1_zero_point;
+  159:     op_params.input2_offset = -data->input2_zero_point;
+  160:     op_params.output_offset = data->output_zero_point;
+  161:     op_params.output_multiplier = data->output_multiplier;
+  162:     op_params.output_shift = data->output_shift;
+  163: 
+  164:     bool requires_broadcast = reference_ops::ProcessBroadcastShapes(
+  165:         tflite::micro::GetTensorShape(input1),
+  166:         tflite::micro::GetTensorShape(input2), &op_params);
+  167: 
+  168:     if (requires_broadcast) {
+  169:       TF_LITE_DIV(reference_ops, BroadcastDivSlow, int8_t);
+  170:     } else {
+  171:       TF_LITE_DIV(reference_ops, Div, int8_t);
+  172:     }
+  173: #undef TF_LITE_DIV
+  174:   } else {
+  175:     MicroPrintf("Unsupported combination of input and output types in DIV.");
+  176:     return kTfLiteError;
+  177:   }
+  178: 
+  179:   return kTfLiteOk;
+  180: }
+  181: 
+  182: TfLiteStatus DivEval(TfLiteContext* context, TfLiteNode* node) {
+  183:   TFLITE_DCHECK(node->builtin_data != nullptr);
+  184:   auto* params = static_cast<TfLiteDivParams*>(node->builtin_data);
+  185:   TFLITE_DCHECK(node->user_data != nullptr);
+  186:   auto* data = static_cast<OpDataDiv*>(node->user_data);
+  187: 
+  188:   const TfLiteEvalTensor* input1 =
+  189:       tflite::micro::GetEvalInput(context, node, kInputTensor1);
+  190:   const TfLiteEvalTensor* input2 =
+  191:       tflite::micro::GetEvalInput(context, node, kInputTensor2);
+  192:   TfLiteEvalTensor* output =
+  193:       tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+  194: 
+  195:   if (output->type == kTfLiteFloat32) {
+  196:     EvalDiv<float>(context, node, params, data, input1, input2, output);
+  197:   } else if (output->type == kTfLiteInt32) {
+  198:     EvalDiv<int32_t>(context, node, params, data, input1, input2, output);
+  199:   } else if (output->type == kTfLiteInt8) {
+  200:     TF_LITE_ENSURE_OK(context, EvalQuantized(context, node, params, data,
+  201:                                              input1, input2, output));
+  202:   } else {
+  203:     MicroPrintf(
+  204:         "DIV only supports FLOAT32, INT32, quantized INT8 "
+  205:         "now, got type %s (%d).",
+  206:         TfLiteTypeGetName(output->type), output->type);
+  207:     return kTfLiteError;
+  208:   }
+  209: 
+  210:   return kTfLiteOk;
+  211: }
+  212: 
+  213: }  // namespace
+  214: 
+  215: TFLMRegistration Register_DIV() {
+  216:   return tflite::micro::RegisterOp(DivInit, DivPrepare, DivEval);
+  217: }
+  218: 
+  219: }  // namespace tflite
+[NOT FOUND] /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div_common.cc
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc
+SIZE: 2567 bytes
+SHA256: 5694f6bb766231846391aeb9ad81f8dfb112ca8bd18283ef208b6dfa6ed31b59
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc:21-68 ---
+   21: #include "tensorflow/lite/kernels/internal/reference/mul.h"
+   22: #include "tensorflow/lite/kernels/internal/reference/process_broadcast_shapes.h"
+   23: #include "tensorflow/lite/kernels/internal/tensor_ctypes.h"
+   24: #include "tensorflow/lite/kernels/kernel_util.h"
+   25: #include "tensorflow/lite/micro/kernels/kernel_util.h"
+   26: #include "tensorflow/lite/micro/memory_helpers.h"
+   27: #include "tensorflow/lite/micro/micro_log.h"
+   28: 
+   29: namespace tflite {
+   30: 
+   31: TfLiteStatus MulEval(TfLiteContext* context, TfLiteNode* node) {
+   32:   TFLITE_DCHECK(node->builtin_data != nullptr);
+   33:   auto* params = reinterpret_cast<TfLiteMulParams*>(node->builtin_data);
+   34: 
+   35:   TFLITE_DCHECK(node->user_data != nullptr);
+   36:   const OpDataMul* data = static_cast<const OpDataMul*>(node->user_data);
+   37: 
+   38:   const TfLiteEvalTensor* input1 =
+   39:       tflite::micro::GetEvalInput(context, node, kMulInput1Tensor);
+   40:   const TfLiteEvalTensor* input2 =
+   41:       tflite::micro::GetEvalInput(context, node, kMulInput2Tensor);
+   42:   TfLiteEvalTensor* output =
+   43:       tflite::micro::GetEvalOutput(context, node, kMulOutputTensor);
+   44: 
+   45:   switch (input1->type) {
+   46:     case kTfLiteInt8:
+   47:     case kTfLiteInt16:
+   48:     case kTfLiteInt32:
+   49:       EvalMulQuantizedReference(context, node, data, input1, input2, output);
+   50:       break;
+   51:     case kTfLiteFloat32:
+   52:       EvalMulFloatReference(context, node, params, data, input1, input2,
+   53:                             output);
+   54:       break;
+   55:     default:
+   56:       MicroPrintf("Type %s (%d) not supported.",
+   57:                   TfLiteTypeGetName(input1->type), input1->type);
+   58:       return kTfLiteError;
+   59:   }
+   60: 
+   61:   return kTfLiteOk;
+   62: }
+   63: 
+   64: TFLMRegistration Register_MUL() {
+   65:   return tflite::micro::RegisterOp(MulInit, MulPrepare, MulEval);
+   66: }
+   67: 
+   68: }  // namespace tflite
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc
+SIZE: 9804 bytes
+SHA256: db4422f231914adcb96984154d62c3b39964bad6d26b4ad4deb53e20c7175a55
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:28-80 ---
+   28: 
+   29: const int kMulInput1Tensor = 0;
+   30: const int kMulInput2Tensor = 1;
+   31: const int kMulOutputTensor = 0;
+   32: 
+   33: void* MulInit(TfLiteContext* context, const char* buffer, size_t length) {
+   34:   TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+   35:   return context->AllocatePersistentBuffer(context, sizeof(OpDataMul));
+   36: }
+   37: 
+   38: TfLiteStatus CalculateOpDataMul(TfLiteContext* context, TfLiteNode* node,
+   39:                                 TfLiteMulParams* params, OpDataMul* data) {
+   40:   MicroContext* micro_context = GetMicroContext(context);
+   41: 
+   42:   TfLiteTensor* input1 =
+   43:       micro_context->AllocateTempInputTensor(node, kMulInput1Tensor);
+   44:   TF_LITE_ENSURE(context, input1 != nullptr);
+   45:   TfLiteTensor* input2 =
+   46:       micro_context->AllocateTempInputTensor(node, kMulInput2Tensor);
+   47:   TF_LITE_ENSURE(context, input2 != nullptr);
+   48:   TfLiteTensor* output =
+   49:       micro_context->AllocateTempOutputTensor(node, kMulOutputTensor);
+   50:   TF_LITE_ENSURE(context, output != nullptr);
+   51: 
+   52:   TF_LITE_ENSURE_EQ(context, NumInputs(node), 2);
+   53:   TF_LITE_ENSURE_EQ(context, NumOutputs(node), 1);
+   54: 
+   55:   TF_LITE_ENSURE_TYPES_EQ(context, input1->type, input2->type);
+   56: 
+   57:   if (output->type == kTfLiteInt8 || output->type == kTfLiteInt16) {
+   58:     TF_LITE_ENSURE_STATUS(CalculateActivationRangeQuantized(
+   59:         context, params->activation, output, &data->output_activation_min,
+   60:         &data->output_activation_max));
+   61: 
+   62:     double real_multiplier = static_cast<double>(input1->params.scale) *
+   63:                              static_cast<double>(input2->params.scale) /
+   64:                              static_cast<double>(output->params.scale);
+   65:     QuantizeMultiplier(real_multiplier, &data->output_multiplier,
+   66:                        &data->output_shift);
+   67: 
+   68:     data->input1_zero_point = input1->params.zero_point;
+   69:     data->input2_zero_point = input2->params.zero_point;
+   70:     data->output_zero_point = output->params.zero_point;
+   71: 
+   72:     if (input1->type == kTfLiteInt16) {
+   73:       TF_LITE_ENSURE_EQ(context, data->input1_zero_point, 0);
+   74:       TF_LITE_ENSURE_EQ(context, data->input2_zero_point, 0);
+   75:       TF_LITE_ENSURE_EQ(context, data->output_zero_point, 0);
+   76:     }
+   77:   } else if (output->type == kTfLiteInt32) {
+   78:     CalculateActivationRange(params->activation, &data->output_activation_min,
+   79:                              &data->output_activation_max);
+   80:   } else {
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc:89-213 ---
+   89:   return kTfLiteOk;
+   90: }
+   91: 
+   92: TfLiteStatus MulPrepare(TfLiteContext* context, TfLiteNode* node) {
+   93:   TFLITE_DCHECK(node->builtin_data != nullptr);
+   94:   auto* params = reinterpret_cast<TfLiteMulParams*>(node->builtin_data);
+   95: 
+   96:   TFLITE_DCHECK(node->user_data != nullptr);
+   97:   OpDataMul* data = static_cast<OpDataMul*>(node->user_data);
+   98: 
+   99:   return CalculateOpDataMul(context, node, params, data);
+  100: }
+  101: 
+  102: TfLiteStatus EvalMulQuantizedReference(TfLiteContext* context, TfLiteNode* node,
+  103:                                        const OpDataMul* data,
+  104:                                        const TfLiteEvalTensor* input1,
+  105:                                        const TfLiteEvalTensor* input2,
+  106:                                        TfLiteEvalTensor* output) {
+  107:   tflite::ArithmeticParams op_params = {};
+  108:   op_params.quantized_activation_min = data->output_activation_min;
+  109:   op_params.quantized_activation_max = data->output_activation_max;
+  110:   op_params.float_activation_max = data->output_activation_max_f32;
+  111:   op_params.input1_offset = -data->input1_zero_point;
+  112:   op_params.input2_offset = -data->input2_zero_point;
+  113:   op_params.output_offset = data->output_zero_point;
+  114:   op_params.output_multiplier = data->output_multiplier;
+  115:   op_params.output_shift = data->output_shift;
+  116: 
+  117:   bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+  118:       tflite::micro::GetTensorShape(input1),
+  119:       tflite::micro::GetTensorShape(input2), &op_params);
+  120: 
+  121:   if (input1->type == kTfLiteInt8) {
+  122:     if (need_broadcast) {
+  123:       reference_integer_ops::BroadcastMul4DSlow(
+  124:           op_params, tflite::micro::GetTensorShape(input1),
+  125:           tflite::micro::GetTensorData<int8_t>(input1),
+  126:           tflite::micro::GetTensorShape(input2),
+  127:           tflite::micro::GetTensorData<int8_t>(input2),
+  128:           tflite::micro::GetTensorShape(output),
+  129:           tflite::micro::GetTensorData<int8_t>(output));
+  130:     } else {
+  131:       reference_integer_ops::Mul(op_params,
+  132:                                  tflite::micro::GetTensorShape(input1),
+  133:                                  tflite::micro::GetTensorData<int8_t>(input1),
+  134:                                  tflite::micro::GetTensorShape(input2),
+  135:                                  tflite::micro::GetTensorData<int8_t>(input2),
+  136:                                  tflite::micro::GetTensorShape(output),
+  137:                                  tflite::micro::GetTensorData<int8_t>(output));
+  138:     }
+  139:   } else if (input1->type == kTfLiteInt32) {
+  140:     if (need_broadcast) {
+  141:       reference_ops::BroadcastMul4DSlow(
+  142:           op_params, tflite::micro::GetTensorShape(input1),
+  143:           tflite::micro::GetTensorData<int32_t>(input1),
+  144:           tflite::micro::GetTensorShape(input2),
+  145:           tflite::micro::GetTensorData<int32_t>(input2),
+  146:           tflite::micro::GetTensorShape(output),
+  147:           tflite::micro::GetTensorData<int32_t>(output));
+  148:     } else {
+  149:       reference_ops::Mul(op_params, tflite::micro::GetTensorShape(input1),
+  150:                          tflite::micro::GetTensorData<int32_t>(input1),
+  151:                          tflite::micro::GetTensorShape(input2),
+  152:                          tflite::micro::GetTensorData<int32_t>(input2),
+  153:                          tflite::micro::GetTensorShape(output),
+  154:                          tflite::micro::GetTensorData<int32_t>(output));
+  155:     }
+  156:   } else if (input1->type == kTfLiteInt16) {
+  157:     TF_LITE_ENSURE_EQ(context, op_params.input1_offset, 0);
+  158:     TF_LITE_ENSURE_EQ(context, op_params.input2_offset, 0);
+  159:     TF_LITE_ENSURE_EQ(context, op_params.output_offset, 0);
+  160: 
+  161:     if (need_broadcast) {
+  162:       reference_integer_ops::BroadcastMul4DSlow(
+  163:           op_params, tflite::micro::GetTensorShape(input1),
+  164:           tflite::micro::GetTensorData<int16_t>(input1),
+  165:           tflite::micro::GetTensorShape(input2),
+  166:           tflite::micro::GetTensorData<int16_t>(input2),
+  167:           tflite::micro::GetTensorShape(output),
+  168:           tflite::micro::GetTensorData<int16_t>(output));
+  169:     } else {
+  170:       reference_integer_ops::Mul(op_params,
+  171:                                  tflite::micro::GetTensorShape(input1),
+  172:                                  tflite::micro::GetTensorData<int16_t>(input1),
+  173:                                  tflite::micro::GetTensorShape(input2),
+  174:                                  tflite::micro::GetTensorData<int16_t>(input2),
+  175:                                  tflite::micro::GetTensorShape(output),
+  176:                                  tflite::micro::GetTensorData<int16_t>(output));
+  177:     }
+  178:   }
+  179:   return kTfLiteOk;
+  180: }
+  181: 
+  182: void EvalMulFloatReference(TfLiteContext* context, TfLiteNode* node,
+  183:                            TfLiteMulParams* params, const OpDataMul* data,
+  184:                            const TfLiteEvalTensor* input1,
+  185:                            const TfLiteEvalTensor* input2,
+  186:                            TfLiteEvalTensor* output) {
+  187:   tflite::ArithmeticParams op_params = {};
+  188:   op_params.float_activation_min = data->output_activation_min_f32;
+  189:   op_params.float_activation_max = data->output_activation_max_f32;
+  190: 
+  191:   bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+  192:       tflite::micro::GetTensorShape(input1),
+  193:       tflite::micro::GetTensorShape(input2), &op_params);
+  194: 
+  195:   if (need_broadcast) {
+  196:     reference_ops::BroadcastMul4DSlow(
+  197:         op_params, tflite::micro::GetTensorShape(input1),
+  198:         tflite::micro::GetTensorData<float>(input1),
+  199:         tflite::micro::GetTensorShape(input2),
+  200:         tflite::micro::GetTensorData<float>(input2),
+  201:         tflite::micro::GetTensorShape(output),
+  202:         tflite::micro::GetTensorData<float>(output));
+  203:   } else {
+  204:     reference_ops::Mul(op_params, tflite::micro::GetTensorShape(input1),
+  205:                        tflite::micro::GetTensorData<float>(input1),
+  206:                        tflite::micro::GetTensorShape(input2),
+  207:                        tflite::micro::GetTensorData<float>(input2),
+  208:                        tflite::micro::GetTensorShape(output),
+  209:                        tflite::micro::GetTensorData<float>(output));
+  210:   }
+  211: }
+  212: 
+  213: }  // namespace tflite
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/comparisons.cc
+SIZE: 26113 bytes
+SHA256: d451476250b618f51525deadeb2fce8c5b5f531c82b9f4117f6f37bd824f8a9b
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/comparisons.cc:26-562 ---
+   26: namespace {
+   27: 
+   28: struct OpData {
+   29:   ComparisonParams params;
+   30: };
+   31: 
+   32: constexpr int kInputTensor1 = 0;
+   33: constexpr int kInputTensor2 = 1;
+   34: constexpr int kOutputTensor = 0;
+   35: 
+   36: TfLiteStatus EqualEval(TfLiteContext* context, TfLiteNode* node) {
+   37:   TFLITE_DCHECK(node->user_data != nullptr);
+   38:   const OpData* data = static_cast<const OpData*>(node->user_data);
+   39: 
+   40:   const TfLiteEvalTensor* input1 =
+   41:       tflite::micro::GetEvalInput(context, node, kInputTensor1);
+   42:   const TfLiteEvalTensor* input2 =
+   43:       tflite::micro::GetEvalInput(context, node, kInputTensor2);
+   44:   TfLiteEvalTensor* output =
+   45:       tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+   46: 
+   47:   RuntimeShape input1_shape = tflite::micro::GetTensorShape(input1);
+   48:   RuntimeShape input2_shape = tflite::micro::GetTensorShape(input2);
+   49:   RuntimeShape output_shape = tflite::micro::GetTensorShape(output);
+   50:   bool* output_data = tflite::micro::GetTensorData<bool>(output);
+   51: 
+   52:   bool requires_broadcast = !tflite::micro::HaveSameShapes(input1, input2);
+   53:   switch (input1->type) {
+   54:     case kTfLiteBool:
+   55:       requires_broadcast
+   56:           ? reference_ops::Broadcast4DSlowEqualNoScaling(
+   57:                 data->params, input1_shape,
+   58:                 tflite::micro::GetTensorData<bool>(input1), input2_shape,
+   59:                 tflite::micro::GetTensorData<bool>(input2), output_shape,
+   60:                 output_data)
+   61:           : reference_ops::EqualNoScaling(
+   62:                 data->params, input1_shape,
+   63:                 tflite::micro::GetTensorData<bool>(input1), input2_shape,
+   64:                 tflite::micro::GetTensorData<bool>(input2), output_shape,
+   65:                 output_data);
+   66:       break;
+   67:     case kTfLiteFloat32:
+   68:       requires_broadcast
+   69:           ? reference_ops::Broadcast4DSlowEqualNoScaling(
+   70:                 data->params, input1_shape,
+   71:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+   72:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+   73:                 output_data)
+   74:           : reference_ops::EqualNoScaling(
+   75:                 data->params, input1_shape,
+   76:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+   77:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+   78:                 output_data);
+   79:       break;
+   80:     case kTfLiteInt32:
+   81:       requires_broadcast
+   82:           ? reference_ops::Broadcast4DSlowEqualNoScaling(
+   83:                 data->params, input1_shape,
+   84:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+   85:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+   86:                 output_data)
+   87:           : reference_ops::EqualNoScaling(
+   88:                 data->params, input1_shape,
+   89:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+   90:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+   91:                 output_data);
+   92:       break;
+   93:     case kTfLiteInt64:
+   94:       requires_broadcast
+   95:           ? reference_ops::Broadcast4DSlowEqualNoScaling(
+   96:                 data->params, input1_shape,
+   97:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+   98:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+   99:                 output_data)
+  100:           : reference_ops::EqualNoScaling(
+  101:                 data->params, input1_shape,
+  102:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  103:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  104:                 output_data);
+  105:       break;
+  106:     case kTfLiteInt8:
+  107:       requires_broadcast
+  108:           ? reference_ops::Broadcast4DSlowEqualWithScaling(
+  109:                 data->params, input1_shape,
+  110:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  111:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  112:                 output_data)
+  113:           : reference_ops::EqualWithScaling(
+  114:                 data->params, input1_shape,
+  115:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  116:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  117:                 output_data);
+  118:       break;
+  119:     default:
+  120:       MicroPrintf("Type %s (%d) not supported.",
+  121:                   TfLiteTypeGetName(input1->type), input1->type);
+  122:       return kTfLiteError;
+  123:   }
+  124:   return kTfLiteOk;
+  125: }
+  126: 
+  127: // TODO(renjieliu): Refactor the logic to avoid duplications.
+  128: TfLiteStatus NotEqualEval(TfLiteContext* context, TfLiteNode* node) {
+  129:   TFLITE_DCHECK(node->user_data != nullptr);
+  130:   const OpData* data = static_cast<const OpData*>(node->user_data);
+  131: 
+  132:   const TfLiteEvalTensor* input1 =
+  133:       tflite::micro::GetEvalInput(context, node, kInputTensor1);
+  134:   const TfLiteEvalTensor* input2 =
+  135:       tflite::micro::GetEvalInput(context, node, kInputTensor2);
+  136:   TfLiteEvalTensor* output =
+  137:       tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+  138: 
+  139:   RuntimeShape input1_shape = tflite::micro::GetTensorShape(input1);
+  140:   RuntimeShape input2_shape = tflite::micro::GetTensorShape(input2);
+  141:   RuntimeShape output_shape = tflite::micro::GetTensorShape(output);
+  142:   bool* output_data = tflite::micro::GetTensorData<bool>(output);
+  143: 
+  144:   bool requires_broadcast = !tflite::micro::HaveSameShapes(input1, input2);
+  145:   switch (input1->type) {
+  146:     case kTfLiteBool:
+  147:       requires_broadcast
+  148:           ? reference_ops::Broadcast4DSlowNotEqualNoScaling(
+  149:                 data->params, input1_shape,
+  150:                 tflite::micro::GetTensorData<bool>(input1), input2_shape,
+  151:                 tflite::micro::GetTensorData<bool>(input2), output_shape,
+  152:                 output_data)
+  153:           : reference_ops::NotEqualNoScaling(
+  154:                 data->params, input1_shape,
+  155:                 tflite::micro::GetTensorData<bool>(input1), input2_shape,
+  156:                 tflite::micro::GetTensorData<bool>(input2), output_shape,
+  157:                 output_data);
+  158:       break;
+  159:     case kTfLiteFloat32:
+  160:       requires_broadcast
+  161:           ? reference_ops::Broadcast4DSlowNotEqualNoScaling(
+  162:                 data->params, input1_shape,
+  163:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  164:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  165:                 output_data)
+  166:           : reference_ops::NotEqualNoScaling(
+  167:                 data->params, input1_shape,
+  168:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  169:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  170:                 output_data);
+  171:       break;
+  172:     case kTfLiteInt32:
+  173:       requires_broadcast
+  174:           ? reference_ops::Broadcast4DSlowNotEqualNoScaling(
+  175:                 data->params, input1_shape,
+  176:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  177:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  178:                 output_data)
+  179:           : reference_ops::NotEqualNoScaling(
+  180:                 data->params, input1_shape,
+  181:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  182:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  183:                 output_data);
+  184:       break;
+  185:     case kTfLiteInt64:
+  186:       requires_broadcast
+  187:           ? reference_ops::Broadcast4DSlowNotEqualNoScaling(
+  188:                 data->params, input1_shape,
+  189:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  190:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  191:                 output_data)
+  192:           : reference_ops::NotEqualNoScaling(
+  193:                 data->params, input1_shape,
+  194:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  195:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  196:                 output_data);
+  197:       break;
+  198:     case kTfLiteInt8:
+  199:       requires_broadcast
+  200:           ? reference_ops::Broadcast4DSlowNotEqualWithScaling(
+  201:                 data->params, input1_shape,
+  202:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  203:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  204:                 output_data)
+  205:           : reference_ops::NotEqualWithScaling(
+  206:                 data->params, input1_shape,
+  207:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  208:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  209:                 output_data);
+  210:       break;
+  211:     default:
+  212:       MicroPrintf("Type %s (%d) not supported.",
+  213:                   TfLiteTypeGetName(input1->type), input1->type);
+  214:       return kTfLiteError;
+  215:   }
+  216:   return kTfLiteOk;
+  217: }
+  218: 
+  219: TfLiteStatus GreaterEval(TfLiteContext* context, TfLiteNode* node) {
+  220:   TFLITE_DCHECK(node->user_data != nullptr);
+  221:   const OpData* data = static_cast<const OpData*>(node->user_data);
+  222: 
+  223:   const TfLiteEvalTensor* input1 =
+  224:       tflite::micro::GetEvalInput(context, node, kInputTensor1);
+  225:   const TfLiteEvalTensor* input2 =
+  226:       tflite::micro::GetEvalInput(context, node, kInputTensor2);
+  227:   TfLiteEvalTensor* output =
+  228:       tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+  229: 
+  230:   RuntimeShape input1_shape = tflite::micro::GetTensorShape(input1);
+  231:   RuntimeShape input2_shape = tflite::micro::GetTensorShape(input2);
+  232:   RuntimeShape output_shape = tflite::micro::GetTensorShape(output);
+  233:   bool* output_data = tflite::micro::GetTensorData<bool>(output);
+  234: 
+  235:   bool requires_broadcast = !tflite::micro::HaveSameShapes(input1, input2);
+  236:   switch (input1->type) {
+  237:     case kTfLiteFloat32:
+  238:       requires_broadcast
+  239:           ? reference_ops::Broadcast4DSlowGreaterNoScaling(
+  240:                 data->params, input1_shape,
+  241:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  242:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  243:                 output_data)
+  244:           : reference_ops::GreaterNoScaling(
+  245:                 data->params, input1_shape,
+  246:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  247:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  248:                 output_data);
+  249:       break;
+  250:     case kTfLiteInt32:
+  251:       requires_broadcast
+  252:           ? reference_ops::Broadcast4DSlowGreaterNoScaling(
+  253:                 data->params, input1_shape,
+  254:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  255:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  256:                 output_data)
+  257:           : reference_ops::GreaterNoScaling(
+  258:                 data->params, input1_shape,
+  259:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  260:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  261:                 output_data);
+  262:       break;
+  263:     case kTfLiteInt64:
+  264:       requires_broadcast
+  265:           ? reference_ops::Broadcast4DSlowGreaterNoScaling(
+  266:                 data->params, input1_shape,
+  267:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  268:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  269:                 output_data)
+  270:           : reference_ops::GreaterNoScaling(
+  271:                 data->params, input1_shape,
+  272:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  273:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  274:                 output_data);
+  275:       break;
+  276:     case kTfLiteInt8:
+  277:       requires_broadcast
+  278:           ? reference_ops::Broadcast4DSlowGreaterWithScaling(
+  279:                 data->params, input1_shape,
+  280:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  281:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  282:                 output_data)
+  283:           : reference_ops::GreaterWithScaling(
+  284:                 data->params, input1_shape,
+  285:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  286:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  287:                 output_data);
+  288:       break;
+  289:     default:
+  290:       MicroPrintf("Type %s (%d) not supported.",
+  291:                   TfLiteTypeGetName(input1->type), input1->type);
+  292:       return kTfLiteError;
+  293:   }
+  294:   return kTfLiteOk;
+  295: }
+  296: 
+  297: TfLiteStatus GreaterEqualEval(TfLiteContext* context, TfLiteNode* node) {
+  298:   TFLITE_DCHECK(node->user_data != nullptr);
+  299:   const OpData* data = static_cast<const OpData*>(node->user_data);
+  300: 
+  301:   const TfLiteEvalTensor* input1 =
+  302:       tflite::micro::GetEvalInput(context, node, kInputTensor1);
+  303:   const TfLiteEvalTensor* input2 =
+  304:       tflite::micro::GetEvalInput(context, node, kInputTensor2);
+  305:   TfLiteEvalTensor* output =
+  306:       tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+  307: 
+  308:   RuntimeShape input1_shape = tflite::micro::GetTensorShape(input1);
+  309:   RuntimeShape input2_shape = tflite::micro::GetTensorShape(input2);
+  310:   RuntimeShape output_shape = tflite::micro::GetTensorShape(output);
+  311:   bool* output_data = tflite::micro::GetTensorData<bool>(output);
+  312: 
+  313:   bool requires_broadcast = !tflite::micro::HaveSameShapes(input1, input2);
+  314:   switch (input1->type) {
+  315:     case kTfLiteFloat32:
+  316:       requires_broadcast
+  317:           ? reference_ops::Broadcast4DSlowGreaterEqualNoScaling(
+  318:                 data->params, input1_shape,
+  319:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  320:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  321:                 output_data)
+  322:           : reference_ops::GreaterEqualNoScaling(
+  323:                 data->params, input1_shape,
+  324:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  325:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  326:                 output_data);
+  327:       break;
+  328:     case kTfLiteInt32:
+  329:       requires_broadcast
+  330:           ? reference_ops::Broadcast4DSlowGreaterEqualNoScaling(
+  331:                 data->params, input1_shape,
+  332:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  333:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  334:                 output_data)
+  335:           : reference_ops::GreaterEqualNoScaling(
+  336:                 data->params, input1_shape,
+  337:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  338:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  339:                 output_data);
+  340:       break;
+  341:     case kTfLiteInt64:
+  342:       requires_broadcast
+  343:           ? reference_ops::Broadcast4DSlowGreaterEqualNoScaling(
+  344:                 data->params, input1_shape,
+  345:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  346:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  347:                 output_data)
+  348:           : reference_ops::GreaterEqualNoScaling(
+  349:                 data->params, input1_shape,
+  350:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  351:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  352:                 output_data);
+  353:       break;
+  354:     case kTfLiteInt8:
+  355:       requires_broadcast
+  356:           ? reference_ops::Broadcast4DSlowGreaterEqualWithScaling(
+  357:                 data->params, input1_shape,
+  358:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  359:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  360:                 output_data)
+  361:           : reference_ops::GreaterEqualWithScaling(
+  362:                 data->params, input1_shape,
+  363:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  364:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  365:                 output_data);
+  366:       break;
+  367:     default:
+  368:       MicroPrintf("Type %s (%d) not supported.",
+  369:                   TfLiteTypeGetName(input1->type), input1->type);
+  370:       return kTfLiteError;
+  371:   }
+  372:   return kTfLiteOk;
+  373: }
+  374: 
+  375: TfLiteStatus LessEval(TfLiteContext* context, TfLiteNode* node) {
+  376:   TFLITE_DCHECK(node->user_data != nullptr);
+  377:   const OpData* data = static_cast<const OpData*>(node->user_data);
+  378: 
+  379:   const TfLiteEvalTensor* input1 =
+  380:       tflite::micro::GetEvalInput(context, node, kInputTensor1);
+  381:   const TfLiteEvalTensor* input2 =
+  382:       tflite::micro::GetEvalInput(context, node, kInputTensor2);
+  383:   TfLiteEvalTensor* output =
+  384:       tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+  385: 
+  386:   RuntimeShape input1_shape = tflite::micro::GetTensorShape(input1);
+  387:   RuntimeShape input2_shape = tflite::micro::GetTensorShape(input2);
+  388:   RuntimeShape output_shape = tflite::micro::GetTensorShape(output);
+  389:   bool* output_data = tflite::micro::GetTensorData<bool>(output);
+  390: 
+  391:   bool requires_broadcast = !tflite::micro::HaveSameShapes(input1, input2);
+  392:   switch (input1->type) {
+  393:     case kTfLiteFloat32:
+  394:       requires_broadcast
+  395:           ? reference_ops::Broadcast4DSlowLessNoScaling(
+  396:                 data->params, input1_shape,
+  397:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  398:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  399:                 output_data)
+  400:           : reference_ops::LessNoScaling(
+  401:                 data->params, input1_shape,
+  402:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  403:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  404:                 output_data);
+  405:       break;
+  406:     case kTfLiteInt32:
+  407:       requires_broadcast
+  408:           ? reference_ops::Broadcast4DSlowLessNoScaling(
+  409:                 data->params, input1_shape,
+  410:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  411:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  412:                 output_data)
+  413:           : reference_ops::LessNoScaling(
+  414:                 data->params, input1_shape,
+  415:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  416:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  417:                 output_data);
+  418:       break;
+  419:     case kTfLiteInt64:
+  420:       requires_broadcast
+  421:           ? reference_ops::Broadcast4DSlowLessNoScaling(
+  422:                 data->params, input1_shape,
+  423:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  424:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  425:                 output_data)
+  426:           : reference_ops::LessNoScaling(
+  427:                 data->params, input1_shape,
+  428:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  429:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  430:                 output_data);
+  431:       break;
+  432:     case kTfLiteInt8:
+  433:       requires_broadcast
+  434:           ? reference_ops::Broadcast4DSlowLessWithScaling(
+  435:                 data->params, input1_shape,
+  436:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  437:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  438:                 output_data)
+  439:           : reference_ops::LessWithScaling(
+  440:                 data->params, input1_shape,
+  441:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  442:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  443:                 output_data);
+  444:       break;
+  445:     default:
+  446:       MicroPrintf("Type %s (%d) not supported.",
+  447:                   TfLiteTypeGetName(input1->type), input1->type);
+  448:       return kTfLiteError;
+  449:   }
+  450:   return kTfLiteOk;
+  451: }
+  452: 
+  453: TfLiteStatus LessEqualEval(TfLiteContext* context, TfLiteNode* node) {
+  454:   TFLITE_DCHECK(node->user_data != nullptr);
+  455:   const OpData* data = static_cast<const OpData*>(node->user_data);
+  456: 
+  457:   const TfLiteEvalTensor* input1 =
+  458:       tflite::micro::GetEvalInput(context, node, kInputTensor1);
+  459:   const TfLiteEvalTensor* input2 =
+  460:       tflite::micro::GetEvalInput(context, node, kInputTensor2);
+  461:   TfLiteEvalTensor* output =
+  462:       tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+  463: 
+  464:   RuntimeShape input1_shape = tflite::micro::GetTensorShape(input1);
+  465:   RuntimeShape input2_shape = tflite::micro::GetTensorShape(input2);
+  466:   RuntimeShape output_shape = tflite::micro::GetTensorShape(output);
+  467:   bool* output_data = tflite::micro::GetTensorData<bool>(output);
+  468: 
+  469:   bool requires_broadcast = !tflite::micro::HaveSameShapes(input1, input2);
+  470:   switch (input1->type) {
+  471:     case kTfLiteFloat32:
+  472:       requires_broadcast
+  473:           ? reference_ops::Broadcast4DSlowLessEqualNoScaling(
+  474:                 data->params, input1_shape,
+  475:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  476:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  477:                 output_data)
+  478:           : reference_ops::LessEqualNoScaling(
+  479:                 data->params, input1_shape,
+  480:                 tflite::micro::GetTensorData<float>(input1), input2_shape,
+  481:                 tflite::micro::GetTensorData<float>(input2), output_shape,
+  482:                 output_data);
+  483:       break;
+  484:     case kTfLiteInt32:
+  485:       requires_broadcast
+  486:           ? reference_ops::Broadcast4DSlowLessEqualNoScaling(
+  487:                 data->params, input1_shape,
+  488:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  489:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  490:                 output_data)
+  491:           : reference_ops::LessEqualNoScaling(
+  492:                 data->params, input1_shape,
+  493:                 tflite::micro::GetTensorData<int32_t>(input1), input2_shape,
+  494:                 tflite::micro::GetTensorData<int32_t>(input2), output_shape,
+  495:                 output_data);
+  496:       break;
+  497:     case kTfLiteInt64:
+  498:       requires_broadcast
+  499:           ? reference_ops::Broadcast4DSlowLessEqualNoScaling(
+  500:                 data->params, input1_shape,
+  501:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  502:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  503:                 output_data)
+  504:           : reference_ops::LessEqualNoScaling(
+  505:                 data->params, input1_shape,
+  506:                 tflite::micro::GetTensorData<int64_t>(input1), input2_shape,
+  507:                 tflite::micro::GetTensorData<int64_t>(input2), output_shape,
+  508:                 output_data);
+  509:       break;
+  510:     case kTfLiteInt8:
+  511:       requires_broadcast
+  512:           ? reference_ops::Broadcast4DSlowLessEqualWithScaling(
+  513:                 data->params, input1_shape,
+  514:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  515:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  516:                 output_data)
+  517:           : reference_ops::LessEqualWithScaling(
+  518:                 data->params, input1_shape,
+  519:                 tflite::micro::GetTensorData<int8_t>(input1), input2_shape,
+  520:                 tflite::micro::GetTensorData<int8_t>(input2), output_shape,
+  521:                 output_data);
+  522:       break;
+  523:     default:
+  524:       MicroPrintf("Type %s (%d) not supported.",
+  525:                   TfLiteTypeGetName(input1->type), input1->type);
+  526:       return kTfLiteError;
+  527:   }
+  528:   return kTfLiteOk;
+  529: }
+  530: 
+  531: void* Init(TfLiteContext* context, const char* buffer, size_t length) {
+  532:   TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+  533:   return context->AllocatePersistentBuffer(context, sizeof(OpData));
+  534: }
+  535: 
+  536: TfLiteStatus ComparisonsPrepare(TfLiteContext* context, TfLiteNode* node) {
+  537:   TFLITE_DCHECK(node->user_data != nullptr);
+  538:   OpData* data = static_cast<OpData*>(node->user_data);
+  539: 
+  540:   MicroContext* micro_context = GetMicroContext(context);
+  541: 
+  542:   TfLiteTensor* input1 =
+  543:       micro_context->AllocateTempInputTensor(node, kInputTensor1);
+  544:   TF_LITE_ENSURE(context, input1 != nullptr);
+  545:   TfLiteTensor* input2 =
+  546:       micro_context->AllocateTempInputTensor(node, kInputTensor2);
+  547:   TF_LITE_ENSURE(context, input2 != nullptr);
+  548: 
+  549:   if (input1->type == kTfLiteInt8) {
+  550:     auto input1_offset = -input1->params.zero_point;
+  551:     auto input2_offset = -input2->params.zero_point;
+  552:     const int kLeftShift = 8;
+  553: 
+  554:     int32_t input1_multiplier;
+  555:     int input1_shift;
+  556:     QuantizeMultiplierSmallerThanOneExp(
+  557:         static_cast<double>(input1->params.scale), &input1_multiplier,
+  558:         &input1_shift);
+  559:     int32_t input2_multiplier;
+  560:     int input2_shift;
+  561:     QuantizeMultiplierSmallerThanOneExp(
+  562:         static_cast<double>(input2->params.scale), &input2_multiplier,
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/comparisons.cc:573-606 ---
+  573: 
+  574:   micro_context->DeallocateTempTfLiteTensor(input1);
+  575:   micro_context->DeallocateTempTfLiteTensor(input2);
+  576: 
+  577:   return kTfLiteOk;
+  578: }
+  579: 
+  580: }  // namespace
+  581: 
+  582: TFLMRegistration Register_EQUAL() {
+  583:   return tflite::micro::RegisterOp(Init, ComparisonsPrepare, EqualEval);
+  584: }
+  585: 
+  586: TFLMRegistration Register_NOT_EQUAL() {
+  587:   return tflite::micro::RegisterOp(Init, ComparisonsPrepare, NotEqualEval);
+  588: }
+  589: 
+  590: TFLMRegistration Register_GREATER() {
+  591:   return tflite::micro::RegisterOp(Init, ComparisonsPrepare, GreaterEval);
+  592: }
+  593: 
+  594: TFLMRegistration Register_GREATER_EQUAL() {
+  595:   return tflite::micro::RegisterOp(Init, ComparisonsPrepare, GreaterEqualEval);
+  596: }
+  597: 
+  598: TFLMRegistration Register_LESS() {
+  599:   return tflite::micro::RegisterOp(Init, ComparisonsPrepare, LessEval);
+  600: }
+  601: 
+  602: TFLMRegistration Register_LESS_EQUAL() {
+  603:   return tflite::micro::RegisterOp(Init, ComparisonsPrepare, LessEqualEval);
+  604: }
+  605: 
+  606: }  // namespace tflite
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/div.h
+SIZE: 10942 bytes
+SHA256: 66d9af231a783c49c52504f1e08c27baaed44ede100a636aaeb63e256d7e3dd4
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/div.h:68-247 ---
+   68:         params.output_offset +
+   69:         MultiplyByQuantizedMultiplierSmallerThanOneExp(
+   70:             unscaled_quotient, params.output_multiplier, total_shift);
+   71:     const int32_t clamped_output =
+   72:         std::min(params.quantized_activation_max,
+   73:                  std::max(params.quantized_activation_min, unclamped_result));
+   74:     output_data[i] = static_cast<T>(clamped_output);
+   75:   }
+   76: }
+   77: 
+   78: inline void Div(const ArithmeticParams& params,
+   79:                 const RuntimeShape& input1_shape, const uint8_t* input1_data,
+   80:                 const RuntimeShape& input2_shape, const uint8_t* input2_data,
+   81:                 const RuntimeShape& output_shape, uint8_t* output_data) {
+   82:   TFLITE_DCHECK_LE(params.quantized_activation_min,
+   83:                    params.quantized_activation_max);
+   84:   const int flat_size =
+   85:       MatchingElementsSize(input1_shape, input2_shape, output_shape);
+   86: 
+   87:   DivElementwise(flat_size, params, input1_data, input2_data, output_data);
+   88: }
+   89: 
+   90: inline void Div(const ArithmeticParams& params,
+   91:                 const RuntimeShape& input1_shape, const int8_t* input1_data,
+   92:                 const RuntimeShape& input2_shape, const int8_t* input2_data,
+   93:                 const RuntimeShape& output_shape, int8_t* output_data) {
+   94:   TFLITE_DCHECK_LE(params.quantized_activation_min,
+   95:                    params.quantized_activation_max);
+   96:   const int flat_size =
+   97:       MatchingElementsSize(input1_shape, input2_shape, output_shape);
+   98: 
+   99:   DivElementwise(flat_size, params, input1_data, input2_data, output_data);
+  100: }
+  101: 
+  102: template <typename T, int N = 5>
+  103: inline void BroadcastDivSlowQuantized(
+  104:     const ArithmeticParams& params, const RuntimeShape& unextended_input1_shape,
+  105:     const T* input1_data, const RuntimeShape& unextended_input2_shape,
+  106:     const T* input2_data, const RuntimeShape& unextended_output_shape,
+  107:     T* output_data) {
+  108:   TFLITE_DCHECK_LE(unextended_input1_shape.DimensionsCount(), N);
+  109:   TFLITE_DCHECK_LE(unextended_input2_shape.DimensionsCount(), N);
+  110:   TFLITE_DCHECK_LE(unextended_output_shape.DimensionsCount(), N);
+  111: 
+  112:   NdArrayDesc<N> desc1;
+  113:   NdArrayDesc<N> desc2;
+  114:   NdArrayDesc<N> output_desc;
+  115:   NdArrayDescsForElementwiseBroadcast(unextended_input1_shape,
+  116:                                       unextended_input2_shape, &desc1, &desc2);
+  117:   CopyDimsToDesc(RuntimeShape::ExtendedShape(N, unextended_output_shape),
+  118:                  &output_desc);
+  119: 
+  120:   DivCheckArithmeticParams<T>(params);
+  121: 
+  122:   auto div_func = [&](int indexes[N]) {
+  123:     int32_t input1_val =
+  124:         params.input1_offset + input1_data[SubscriptToIndex(desc1, indexes)];
+  125:     int32_t input2_val =
+  126:         params.input2_offset + input2_data[SubscriptToIndex(desc2, indexes)];
+  127:     TFLITE_DCHECK_NE(input2_val, 0);
+  128:     if (input2_val < 0) {
+  129:       // Invert signs to avoid a negative input2_val as input2_inv needs to be
+  130:       // positive to be used as multiplier of MultiplyByQuantizedMultiplier.
+  131:       input1_val = -input1_val;
+  132:       input2_val = -input2_val;
+  133:     }
+  134:     int recip_shift;
+  135:     const int32_t input2_inv = GetReciprocal(input2_val, 31, &recip_shift);
+  136:     const int headroom = CountLeadingSignBits(input1_val);
+  137:     const int32_t unscaled_quotient =
+  138:         MultiplyByQuantizedMultiplierGreaterThanOne(input1_val, input2_inv,
+  139:                                                     headroom);
+  140:     const int total_shift = params.output_shift - recip_shift - headroom;
+  141:     const int32_t unclamped_result =
+  142:         params.output_offset +
+  143:         MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  144:             unscaled_quotient, params.output_multiplier, total_shift);
+  145:     const int32_t clamped_output =
+  146:         std::min(params.quantized_activation_max,
+  147:                  std::max(params.quantized_activation_min, unclamped_result));
+  148:     output_data[SubscriptToIndex(output_desc, indexes)] =
+  149:         static_cast<T>(clamped_output);
+  150:   };
+  151:   NDOpsHelper<N>(output_desc, div_func);
+  152: }
+  153: 
+  154: template <int N = 5>
+  155: inline void BroadcastDivSlow(const ArithmeticParams& params,
+  156:                              const RuntimeShape& unextended_input1_shape,
+  157:                              const uint8_t* input1_data,
+  158:                              const RuntimeShape& unextended_input2_shape,
+  159:                              const uint8_t* input2_data,
+  160:                              const RuntimeShape& unextended_output_shape,
+  161:                              uint8_t* output_data) {
+  162:   BroadcastDivSlowQuantized<uint8_t, N>(
+  163:       params, unextended_input1_shape, input1_data, unextended_input2_shape,
+  164:       input2_data, unextended_output_shape, output_data);
+  165: }
+  166: 
+  167: template <int N = 5>
+  168: inline void BroadcastDivSlow(const ArithmeticParams& params,
+  169:                              const RuntimeShape& unextended_input1_shape,
+  170:                              const int8_t* input1_data,
+  171:                              const RuntimeShape& unextended_input2_shape,
+  172:                              const int8_t* input2_data,
+  173:                              const RuntimeShape& unextended_output_shape,
+  174:                              int8_t* output_data) {
+  175:   BroadcastDivSlowQuantized<int8_t, N>(
+  176:       params, unextended_input1_shape, input1_data, unextended_input2_shape,
+  177:       input2_data, unextended_output_shape, output_data);
+  178: }
+  179: 
+  180: // TODO(jiawen): We can implement BroadcastDiv on buffers of arbitrary
+  181: // dimensionality if the runtime code does a single loop over one dimension
+  182: // that handles broadcasting as the base case. The code generator would then
+  183: // generate max(D1, D2) nested for loops.
+  184: template <typename T, int N = 5>
+  185: void BroadcastDivSlow(const ArithmeticParams& params,
+  186:                       const RuntimeShape& unextended_input1_shape,
+  187:                       const T* input1_data,
+  188:                       const RuntimeShape& unextended_input2_shape,
+  189:                       const T* input2_data,
+  190:                       const RuntimeShape& unextended_output_shape,
+  191:                       T* output_data) {
+  192:   T output_activation_min;
+  193:   T output_activation_max;
+  194:   GetActivationParams(params, &output_activation_min, &output_activation_max);
+  195: 
+  196:   TFLITE_DCHECK_LE(unextended_input1_shape.DimensionsCount(), N);
+  197:   TFLITE_DCHECK_LE(unextended_input2_shape.DimensionsCount(), N);
+  198:   TFLITE_DCHECK_LE(unextended_output_shape.DimensionsCount(), N);
+  199: 
+  200:   NdArrayDesc<N> desc1;
+  201:   NdArrayDesc<N> desc2;
+  202:   NdArrayDesc<N> output_desc;
+  203:   NdArrayDescsForElementwiseBroadcast(unextended_input1_shape,
+  204:                                       unextended_input2_shape, &desc1, &desc2);
+  205:   CopyDimsToDesc(RuntimeShape::ExtendedShape(N, unextended_output_shape),
+  206:                  &output_desc);
+  207: 
+  208:   // In Tensorflow, the dimensions are canonically named (batch_number, row,
+  209:   // col, channel), with extents (batches, height, width, depth), with the
+  210:   // trailing dimension changing most rapidly (channels has the smallest
+  211:   // stride, typically 1 element).
+  212:   //
+  213:   // In generated C code, we store arrays with the dimensions reversed. The
+  214:   // first dimension has smallest stride.
+  215: 
+  216:   auto div_func = [&](int indexes[N]) {
+  217:     output_data[SubscriptToIndex(output_desc, indexes)] =
+  218:         ActivationFunctionWithMinMax(
+  219:             input1_data[SubscriptToIndex(desc1, indexes)] /
+  220:                 input2_data[SubscriptToIndex(desc2, indexes)],
+  221:             output_activation_min, output_activation_max);
+  222:   };
+  223:   NDOpsHelper<N>(output_desc, div_func);
+  224: }
+  225: 
+  226: template <typename T>
+  227: inline void Div(const ArithmeticParams& params,
+  228:                 const RuntimeShape& input1_shape, const T* input1_data,
+  229:                 const RuntimeShape& input2_shape, const T* input2_data,
+  230:                 const RuntimeShape& output_shape, T* output_data) {
+  231:   T output_activation_min;
+  232:   T output_activation_max;
+  233:   GetActivationParams(params, &output_activation_min, &output_activation_max);
+  234: 
+  235:   const int flat_size =
+  236:       MatchingElementsSize(input1_shape, input2_shape, output_shape);
+  237:   for (int i = 0; i < flat_size; ++i) {
+  238:     output_data[i] = ActivationFunctionWithMinMax(
+  239:         input1_data[i] / input2_data[i], output_activation_min,
+  240:         output_activation_max);
+  241:   }
+  242: }
+  243: 
+  244: }  // namespace reference_ops
+  245: }  // namespace tflite
+  246: 
+  247: #endif  // TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_DIV_H_
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h
+SIZE: 12262 bytes
+SHA256: 526b639368759dd5eab5594f75408fa6d03ac07236319cd1b27ca54f1c3c0e3f
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/mul.h:18-267 ---
+   18: #include <algorithm>
+   19: #include <complex>
+   20: 
+   21: #include "tensorflow/lite/kernels/internal/common.h"
+   22: 
+   23: namespace tflite {
+   24: 
+   25: namespace reference_ops {
+   26: 
+   27: // Maximum dimension supported by the broadcast mul operation.
+   28: constexpr int kMaxMulBroadcastDim = 6;
+   29: 
+   30: // Element-wise mul that can often be used for inner loop of broadcast Mul as
+   31: // well as the non-broadcast Mul.
+   32: inline void MulElementwise(int size, const ArithmeticParams& params,
+   33:                            const uint8_t* input1_data,
+   34:                            const uint8_t* input2_data, uint8_t* output_data) {
+   35:   for (int i = 0; i < size; ++i) {
+   36:     const int32_t input1_val = params.input1_offset + input1_data[i];
+   37:     const int32_t input2_val = params.input2_offset + input2_data[i];
+   38:     const int32_t unclamped_result =
+   39:         params.output_offset +
+   40:         MultiplyByQuantizedMultiplier(input1_val * input2_val,
+   41:                                       params.output_multiplier,
+   42:                                       params.output_shift);
+   43:     const int32_t clamped_output =
+   44:         std::min(params.quantized_activation_max,
+   45:                  std::max(params.quantized_activation_min, unclamped_result));
+   46:     output_data[i] = static_cast<uint8_t>(clamped_output);
+   47:   }
+   48: }
+   49: 
+   50: template <typename T>
+   51: inline void Mul(const ArithmeticParams& params,
+   52:                 const RuntimeShape& input1_shape, const T* input1_data,
+   53:                 const RuntimeShape& input2_shape, const T* input2_data,
+   54:                 const RuntimeShape& output_shape, T* output_data) {
+   55:   T output_activation_min;
+   56:   T output_activation_max;
+   57:   GetActivationParams(params, &output_activation_min, &output_activation_max);
+   58: 
+   59:   const int flat_size =
+   60:       MatchingExtendedShapeFlatSize(input1_shape, input2_shape, output_shape);
+   61:   for (int i = 0; i < flat_size; ++i) {
+   62:     output_data[i] = ActivationFunctionWithMinMax<T>(
+   63:         input1_data[i] * input2_data[i], output_activation_min,
+   64:         output_activation_max);
+   65:   }
+   66: }
+   67: 
+   68: inline void Mul(const ArithmeticParams& params,
+   69:                 const RuntimeShape& input1_shape,
+   70:                 const std::complex<float>* input1_data,
+   71:                 const RuntimeShape& input2_shape,
+   72:                 const std::complex<float>* input2_data,
+   73:                 const RuntimeShape& output_shape,
+   74:                 std::complex<float>* output_data) {
+   75:   const int flat_size =
+   76:       MatchingExtendedShapeFlatSize(input1_shape, input2_shape, output_shape);
+   77:   for (int i = 0; i < flat_size; ++i) {
+   78:     output_data[i] = input1_data[i] * input2_data[i];
+   79:   }
+   80: }
+   81: 
+   82: inline void Mul(const ArithmeticParams& params,
+   83:                 const RuntimeShape& input1_shape, const uint8_t* input1_data,
+   84:                 const RuntimeShape& input2_shape, const uint8_t* input2_data,
+   85:                 const RuntimeShape& output_shape, uint8_t* output_data) {
+   86:   TFLITE_DCHECK_LE(params.quantized_activation_min,
+   87:                    params.quantized_activation_max);
+   88:   const int flat_size =
+   89:       MatchingExtendedShapeFlatSize(input1_shape, input2_shape, output_shape);
+   90: 
+   91:   MulElementwise(flat_size, params, input1_data, input2_data, output_data);
+   92: }
+   93: 
+   94: template <typename T, typename F>
+   95: void BroadcastMulRecursiveDimensions(
+   96:     const ArithmeticParams& params, int dimension, const T* input1_data,
+   97:     const T* input2_data, T* output_data, size_t* input1_offset_p,
+   98:     size_t* input2_offset_p, size_t* output_offset,
+   99:     const NdArrayDesc<kMaxMulBroadcastDim>& desc1,
+  100:     const NdArrayDesc<kMaxMulBroadcastDim>& desc2,
+  101:     const int32_t extended_output_shape_dims[kMaxMulBroadcastDim],
+  102:     F binary_func) {
+  103:   if (dimension == kMaxMulBroadcastDim - 1) {
+  104:     for (int c = 0; c < extended_output_shape_dims[dimension]; ++c) {
+  105:       const T input1_val = input1_data[*input1_offset_p];
+  106:       const T input2_val = input2_data[*input2_offset_p];
+  107:       output_data[*output_offset] = binary_func(params, input1_val, input2_val);
+  108:       *input1_offset_p += desc1.strides[dimension];
+  109:       *input2_offset_p += desc2.strides[dimension];
+  110:       ++(*output_offset);
+  111:     }
+  112:   } else {
+  113:     for (int a = 0; a < extended_output_shape_dims[dimension]; ++a) {
+  114:       size_t input1_offset_c = *input1_offset_p;
+  115:       size_t input2_offset_c = *input2_offset_p;
+  116:       BroadcastMulRecursiveDimensions(
+  117:           params, dimension + 1, input1_data, input2_data, output_data,
+  118:           &input1_offset_c, &input2_offset_c, output_offset, desc1, desc2,
+  119:           extended_output_shape_dims, binary_func);
+  120:       *input1_offset_p += desc1.strides[dimension];
+  121:       *input2_offset_p += desc2.strides[dimension];
+  122:     }
+  123:   }
+  124: }
+  125: 
+  126: inline void BroadcastMul6DSlow(const ArithmeticParams& params,
+  127:                                const RuntimeShape& input1_shape,
+  128:                                const uint8_t* input1_data,
+  129:                                const RuntimeShape& input2_shape,
+  130:                                const uint8_t* input2_data,
+  131:                                const RuntimeShape& output_shape,
+  132:                                uint8_t* output_data) {
+  133:   NdArrayDesc<kMaxMulBroadcastDim> desc1;
+  134:   NdArrayDesc<kMaxMulBroadcastDim> desc2;
+  135:   NdArrayDescsForElementwiseBroadcast(input1_shape, input2_shape, &desc1,
+  136:                                       &desc2);
+  137:   const RuntimeShape extended_output_shape =
+  138:       RuntimeShape::ExtendedShape(kMaxMulBroadcastDim, output_shape);
+  139:   // Cache output shape dimensions.
+  140:   int32_t extended_output_shape_dims[kMaxMulBroadcastDim];
+  141:   std::memcpy(extended_output_shape_dims, extended_output_shape.DimsData(),
+  142:               sizeof(extended_output_shape_dims));
+  143: 
+  144:   size_t input1_offset = 0;
+  145:   size_t input2_offset = 0;
+  146:   size_t output_offset = 0;
+  147:   BroadcastMulRecursiveDimensions(
+  148:       params, 0, input1_data, input2_data, output_data, &input1_offset,
+  149:       &input2_offset, &output_offset, desc1, desc2, extended_output_shape_dims,
+  150:       [](const ArithmeticParams& params, const uint8_t input1_val,
+  151:          const uint8_t input2_val) {
+  152:         const int32_t offsetted_input1_val = params.input1_offset + input1_val;
+  153:         const int32_t offsetted_input2_val = params.input2_offset + input2_val;
+  154:         const int32_t unclamped_result =
+  155:             params.output_offset +
+  156:             MultiplyByQuantizedMultiplier(
+  157:                 offsetted_input1_val * offsetted_input2_val,
+  158:                 params.output_multiplier, params.output_shift);
+  159:         const int32_t clamped_output = std::min(
+  160:             params.quantized_activation_max,
+  161:             std::max(params.quantized_activation_min, unclamped_result));
+  162:         return static_cast<uint8_t>(clamped_output);
+  163:       });
+  164: }
+  165: 
+  166: template <typename T,
+  167:           // For unquantized mul on small integers, explicitly set to true.
+  168:           bool enable_for_short_integers = false>
+  169: inline typename std::enable_if<
+  170:     !is_small_integer<T>::value || enable_for_short_integers, void>::type
+  171: BroadcastMul6DSlow(const ArithmeticParams& params,
+  172:                    const RuntimeShape& unextended_input1_shape,
+  173:                    const T* input1_data,
+  174:                    const RuntimeShape& unextended_input2_shape,
+  175:                    const T* input2_data,
+  176:                    const RuntimeShape& unextended_output_shape,
+  177:                    T* output_data) {
+  178:   TFLITE_DCHECK_LE(unextended_input1_shape.DimensionsCount(), 6);
+  179:   TFLITE_DCHECK_LE(unextended_input2_shape.DimensionsCount(), 6);
+  180:   TFLITE_DCHECK_LE(unextended_output_shape.DimensionsCount(), 6);
+  181:   NdArrayDesc<kMaxMulBroadcastDim> desc1;
+  182:   NdArrayDesc<kMaxMulBroadcastDim> desc2;
+  183:   NdArrayDescsForElementwiseBroadcast(unextended_input1_shape,
+  184:                                       unextended_input2_shape, &desc1, &desc2);
+  185:   const RuntimeShape extended_output_shape =
+  186:       RuntimeShape::ExtendedShape(kMaxMulBroadcastDim, unextended_output_shape);
+  187:   // Cache output shape dimensions.
+  188:   int32_t extended_output_shape_dims[kMaxMulBroadcastDim];
+  189:   std::memcpy(extended_output_shape_dims, extended_output_shape.DimsData(),
+  190:               sizeof(extended_output_shape_dims));
+  191: 
+  192:   // In Tensorflow, the dimensions are canonically named (batch_number, row,
+  193:   // col, channel), with extents (batches, height, width, depth), with the
+  194:   // trailing dimension changing most rapidly (channels has the smallest
+  195:   // stride, typically 1 element).
+  196:   //
+  197:   // In generated C code, we store arrays with the dimensions reversed. The
+  198:   // first dimension has smallest stride.
+  199:   //
+  200:   // We name our variables by their Tensorflow convention, but generate C code
+  201:   // nesting loops such that the innermost loop has the smallest stride for
+  202:   // the best cache behavior.
+  203:   size_t input1_offset = 0;
+  204:   size_t input2_offset = 0;
+  205:   size_t output_offset = 0;
+  206:   BroadcastMulRecursiveDimensions(
+  207:       params, 0, input1_data, input2_data, output_data, &input1_offset,
+  208:       &input2_offset, &output_offset, desc1, desc2, extended_output_shape_dims,
+  209:       [](const ArithmeticParams& params, const T input1_val,
+  210:          const T input2_val) {
+  211:         T output_activation_min;
+  212:         T output_activation_max;
+  213:         GetActivationParams(params, &output_activation_min,
+  214:                             &output_activation_max);
+  215:         return ActivationFunctionWithMinMax<T>(input1_val * input2_val,
+  216:                                                output_activation_min,
+  217:                                                output_activation_max);
+  218:       });
+  219: }
+  220: 
+  221: inline void BroadcastMul6DSlow(const ArithmeticParams& params,
+  222:                                const RuntimeShape& unextended_input1_shape,
+  223:                                const std::complex<float>* input1_data,
+  224:                                const RuntimeShape& unextended_input2_shape,
+  225:                                const std::complex<float>* input2_data,
+  226:                                const RuntimeShape& unextended_output_shape,
+  227:                                std::complex<float>* output_data) {
+  228:   TFLITE_DCHECK_LE(unextended_input1_shape.DimensionsCount(), 6);
+  229:   TFLITE_DCHECK_LE(unextended_input2_shape.DimensionsCount(), 6);
+  230:   TFLITE_DCHECK_LE(unextended_output_shape.DimensionsCount(), 6);
+  231: 
+  232:   NdArrayDesc<kMaxMulBroadcastDim> desc1;
+  233:   NdArrayDesc<kMaxMulBroadcastDim> desc2;
+  234:   NdArrayDescsForElementwiseBroadcast(unextended_input1_shape,
+  235:                                       unextended_input2_shape, &desc1, &desc2);
+  236:   const RuntimeShape extended_output_shape =
+  237:       RuntimeShape::ExtendedShape(kMaxMulBroadcastDim, unextended_output_shape);
+  238:   // Cache output shape dimensions.
+  239:   int32_t extended_output_shape_dims[kMaxMulBroadcastDim];
+  240:   std::memcpy(extended_output_shape_dims, extended_output_shape.DimsData(),
+  241:               sizeof(extended_output_shape_dims));
+  242: 
+  243:   size_t input1_offset = 0;
+  244:   size_t input2_offset = 0;
+  245:   size_t output_offset = 0;
+  246:   BroadcastMulRecursiveDimensions(
+  247:       params, 0, input1_data, input2_data, output_data, &input1_offset,
+  248:       &input2_offset, &output_offset, desc1, desc2, extended_output_shape_dims,
+  249:       [](const ArithmeticParams& params, const std::complex<float> input1_val,
+  250:          const std::complex<float> input2_val) {
+  251:         return input1_val * input2_val;
+  252:       });
+  253: }
+  254: 
+  255: template <typename T>
+  256: inline void BroadcastMul4DSlow(
+  257:     const ArithmeticParams& params, const RuntimeShape& input1_shape,
+  258:     const T* input1_data, const RuntimeShape& input2_shape,
+  259:     const T* input2_data, const RuntimeShape& output_shape, T* output_data) {
+  260:   return BroadcastMul6DSlow(params, input1_shape, input1_data, input2_shape,
+  261:                             input2_data, output_shape, output_data);
+  262: }
+  263: 
+  264: }  // namespace reference_ops
+  265: }  // namespace tflite
+  266: 
+  267: #endif  // TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_MUL_H_
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.h
+SIZE: 13278 bytes
+SHA256: e4508905984d7fdd941a1f5ce64b8ccfdb128bf9789527a599287e2460301d2d
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.h:56-211 ---
+   56: 
+   57: template <typename T>
+   58: using ComparisonFn = bool (*)(T, T);
+   59: 
+   60: template <typename T, ComparisonFn<T> F>
+   61: inline void ComparisonImpl(
+   62:     const ComparisonParams& op_params, const RuntimeShape& input1_shape,
+   63:     const T* input1_data, const RuntimeShape& input2_shape,
+   64:     const T* input2_data, const RuntimeShape& output_shape, bool* output_data) {
+   65:   const int64_t flatsize =
+   66:       MatchingFlatSize(input1_shape, input2_shape, output_shape);
+   67:   for (int64_t i = 0; i < flatsize; ++i) {
+   68:     output_data[i] = F(input1_data[i], input2_data[i]);
+   69:   }
+   70: }
+   71: 
+   72: template <ComparisonFn<float> F>
+   73: inline void Comparison(const ComparisonParams& op_params,
+   74:                        const RuntimeShape& input1_shape,
+   75:                        const float* input1_data,
+   76:                        const RuntimeShape& input2_shape,
+   77:                        const float* input2_data,
+   78:                        const RuntimeShape& output_shape, bool* output_data) {
+   79:   ComparisonImpl<float, F>(op_params, input1_shape, input1_data, input2_shape,
+   80:                            input2_data, output_shape, output_data);
+   81: }
+   82: 
+   83: template <typename T, ComparisonFn<int32_t> F>
+   84: inline void ComparisonWithScaling(
+   85:     const ComparisonParams& op_params, const RuntimeShape& input1_shape,
+   86:     const T* input1_data, const RuntimeShape& input2_shape,
+   87:     const T* input2_data, const RuntimeShape& output_shape, bool* output_data) {
+   88:   int left_shift = op_params.left_shift;
+   89:   int32_t input1_offset = op_params.input1_offset;
+   90:   int32_t input1_multiplier = op_params.input1_multiplier;
+   91:   int input1_shift = op_params.input1_shift;
+   92:   int32_t input2_offset = op_params.input2_offset;
+   93:   int32_t input2_multiplier = op_params.input2_multiplier;
+   94:   int input2_shift = op_params.input2_shift;
+   95: 
+   96:   const int64_t flatsize =
+   97:       MatchingFlatSize(input1_shape, input2_shape, output_shape);
+   98:   for (int64_t i = 0; i < flatsize; ++i) {
+   99:     const int32_t input1_val = input1_offset + input1_data[i];
+  100:     const int32_t input2_val = input2_offset + input2_data[i];
+  101:     const int32_t shifted_input1_val = input1_val * (1 << left_shift);
+  102:     const int32_t shifted_input2_val = input2_val * (1 << left_shift);
+  103:     const int32_t scaled_input1_val =
+  104:         MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  105:             shifted_input1_val, input1_multiplier, input1_shift);
+  106:     const int32_t scaled_input2_val =
+  107:         MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  108:             shifted_input2_val, input2_multiplier, input2_shift);
+  109:     output_data[i] = F(scaled_input1_val, scaled_input2_val);
+  110:   }
+  111: }
+  112: 
+  113: struct BroadcastComparison4DSlowCommon {
+  114:   const RuntimeShape output_shape;
+  115:   NdArrayDesc<4> desc1;
+  116:   NdArrayDesc<4> desc2;
+  117: };
+  118: 
+  119: TFLITE_NOINLINE
+  120: BroadcastComparison4DSlowCommon BroadcastComparison4DSlowPreprocess(
+  121:     const RuntimeShape& unextended_input1_shape,
+  122:     const RuntimeShape& unextended_input2_shape,
+  123:     const RuntimeShape& unextended_output_shape);
+  124: 
+  125: template <typename T, ComparisonFn<T> F>
+  126: inline void BroadcastComparison4DSlowImpl(
+  127:     const ComparisonParams& op_params,
+  128:     const RuntimeShape& unextended_input1_shape, const T* input1_data,
+  129:     const RuntimeShape& unextended_input2_shape, const T* input2_data,
+  130:     const RuntimeShape& unextended_output_shape, bool* output_data) {
+  131:   const BroadcastComparison4DSlowCommon dims =
+  132:       BroadcastComparison4DSlowPreprocess(unextended_input1_shape,
+  133:                                           unextended_input2_shape,
+  134:                                           unextended_output_shape);
+  135: 
+  136:   for (int b = 0; b < dims.output_shape.Dims(0); ++b) {
+  137:     for (int y = 0; y < dims.output_shape.Dims(1); ++y) {
+  138:       for (int x = 0; x < dims.output_shape.Dims(2); ++x) {
+  139:         for (int c = 0; c < dims.output_shape.Dims(3); ++c) {
+  140:           output_data[Offset(dims.output_shape, b, y, x, c)] =
+  141:               F(input1_data[SubscriptToIndex(dims.desc1, b, y, x, c)],
+  142:                 input2_data[SubscriptToIndex(dims.desc2, b, y, x, c)]);
+  143:         }
+  144:       }
+  145:     }
+  146:   }
+  147: }
+  148: 
+  149: template <ComparisonFn<float> F>
+  150: inline void BroadcastComparison4DSlow(const ComparisonParams& op_params,
+  151:                                       const RuntimeShape& input1_shape,
+  152:                                       const float* input1_data,
+  153:                                       const RuntimeShape& input2_shape,
+  154:                                       const float* input2_data,
+  155:                                       const RuntimeShape& output_shape,
+  156:                                       bool* output_data) {
+  157:   BroadcastComparison4DSlowImpl<float, F>(op_params, input1_shape, input1_data,
+  158:                                           input2_shape, input2_data,
+  159:                                           output_shape, output_data);
+  160: }
+  161: 
+  162: template <typename T, ComparisonFn<int32_t> F>
+  163: inline void BroadcastComparison4DSlowWithScaling(
+  164:     const ComparisonParams& op_params,
+  165:     const RuntimeShape& unextended_input1_shape, const T* input1_data,
+  166:     const RuntimeShape& unextended_input2_shape, const T* input2_data,
+  167:     const RuntimeShape& unextended_output_shape, bool* output_data) {
+  168:   const BroadcastComparison4DSlowCommon dims =
+  169:       BroadcastComparison4DSlowPreprocess(unextended_input1_shape,
+  170:                                           unextended_input2_shape,
+  171:                                           unextended_output_shape);
+  172: 
+  173:   int left_shift = op_params.left_shift;
+  174:   int32_t input1_offset = op_params.input1_offset;
+  175:   int32_t input1_multiplier = op_params.input1_multiplier;
+  176:   int input1_shift = op_params.input1_shift;
+  177:   int32_t input2_offset = op_params.input2_offset;
+  178:   int32_t input2_multiplier = op_params.input2_multiplier;
+  179:   int input2_shift = op_params.input2_shift;
+  180: 
+  181:   for (int b = 0; b < dims.output_shape.Dims(0); ++b) {
+  182:     for (int y = 0; y < dims.output_shape.Dims(1); ++y) {
+  183:       for (int x = 0; x < dims.output_shape.Dims(2); ++x) {
+  184:         for (int c = 0; c < dims.output_shape.Dims(3); ++c) {
+  185:           const int32_t input1_val =
+  186:               input1_offset +
+  187:               input1_data[SubscriptToIndex(dims.desc1, b, y, x, c)];
+  188:           const int32_t input2_val =
+  189:               input2_offset +
+  190:               input2_data[SubscriptToIndex(dims.desc2, b, y, x, c)];
+  191:           const int32_t shifted_input1_val = input1_val * (1 << left_shift);
+  192:           const int32_t shifted_input2_val = input2_val * (1 << left_shift);
+  193:           const int32_t scaled_input1_val =
+  194:               MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  195:                   shifted_input1_val, input1_multiplier, input1_shift);
+  196:           const int32_t scaled_input2_val =
+  197:               MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  198:                   shifted_input2_val, input2_multiplier, input2_shift);
+  199:           output_data[Offset(dims.output_shape, b, y, x, c)] =
+  200:               F(scaled_input1_val, scaled_input2_val);
+  201:         }
+  202:       }
+  203:     }
+  204:   }
+  205: }
+  206: 
+  207: #define TFLITE_COMPARISON_OP(name)                                             \
+  208:   inline void name(const ComparisonParams& op_params,                          \
+  209:                    const RuntimeShape& input1_shape, const float* input1_data, \
+  210:                    const RuntimeShape& input2_shape, const float* input2_data, \
+  211:                    const RuntimeShape& output_shape, bool* output_data) {      \
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.h:226-275 ---
+  226:   inline void name##WithScaling(                                               \
+  227:       const ComparisonParams& op_params, const RuntimeShape& input1_shape,     \
+  228:       const T* input1_data, const RuntimeShape& input2_shape,                  \
+  229:       const T* input2_data, const RuntimeShape& output_shape,                  \
+  230:       bool* output_data) {                                                     \
+  231:     ComparisonWithScaling<T, name##Fn>(op_params, input1_shape, input1_data,   \
+  232:                                        input2_shape, input2_data,              \
+  233:                                        output_shape, output_data);             \
+  234:   }                                                                            \
+  235:   template <typename T>                                                        \
+  236:   inline void Broadcast4DSlow##name##NoScaling(                                \
+  237:       const ComparisonParams& op_params, const RuntimeShape& input1_shape,     \
+  238:       const T* input1_data, const RuntimeShape& input2_shape,                  \
+  239:       const T* input2_data, const RuntimeShape& output_shape,                  \
+  240:       bool* output_data) {                                                     \
+  241:     BroadcastComparison4DSlowImpl<T, name##Fn>(                                \
+  242:         op_params, input1_shape, input1_data, input2_shape, input2_data,       \
+  243:         output_shape, output_data);                                            \
+  244:   }                                                                            \
+  245:   inline void Broadcast4DSlow##name(                                           \
+  246:       const ComparisonParams& op_params, const RuntimeShape& input1_shape,     \
+  247:       const float* input1_data, const RuntimeShape& input2_shape,              \
+  248:       const float* input2_data, const RuntimeShape& output_shape,              \
+  249:       bool* output_data) {                                                     \
+  250:     BroadcastComparison4DSlow<name##Fn>(op_params, input1_shape, input1_data,  \
+  251:                                         input2_shape, input2_data,             \
+  252:                                         output_shape, output_data);            \
+  253:   }                                                                            \
+  254:   template <typename T>                                                        \
+  255:   inline void Broadcast4DSlow##name##WithScaling(                              \
+  256:       const ComparisonParams& op_params, const RuntimeShape& input1_shape,     \
+  257:       const T* input1_data, const RuntimeShape& input2_shape,                  \
+  258:       const T* input2_data, const RuntimeShape& output_shape,                  \
+  259:       bool* output_data) {                                                     \
+  260:     BroadcastComparison4DSlowWithScaling<T, name##Fn>(                         \
+  261:         op_params, input1_shape, input1_data, input2_shape, input2_data,       \
+  262:         output_shape, output_data);                                            \
+  263:   }
+  264: TFLITE_COMPARISON_OP(Equal)
+  265: TFLITE_COMPARISON_OP(NotEqual)
+  266: TFLITE_COMPARISON_OP(Greater)
+  267: TFLITE_COMPARISON_OP(GreaterEqual)
+  268: TFLITE_COMPARISON_OP(Less)
+  269: TFLITE_COMPARISON_OP(LessEqual)
+  270: #undef TFLITE_COMPARISON_OP
+  271: 
+  272: }  // namespace reference_ops
+  273: }  // namespace tflite
+  274: 
+  275: #endif  // TENSORFLOW_LITE_KERNELS_INTERNAL_REFERENCE_COMPARISONS_H_
+
+========== 2. COMPILER COMMANDS ==========
+
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.cc
+FLAG: -O3
+FLAG: -Os
+FLAG: -mcpu=cortex-m55
+FLAG: -mfpu=auto
+FLAG: -mfloat-abi=hard
+LAST OPTIMIZATION FLAG: -Os
+FAST MATH ENABLED: False
+
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/comparisons.cc
+FLAG: -O3
+FLAG: -Os
+FLAG: -mcpu=cortex-m55
+FLAG: -mfpu=auto
+FLAG: -mfloat-abi=hard
+LAST OPTIMIZATION FLAG: -Os
+FAST MATH ENABLED: False
+
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc
+FLAG: -O3
+FLAG: -Os
+FLAG: -mcpu=cortex-m55
+FLAG: -mfpu=auto
+FLAG: -mfloat-abi=hard
+LAST OPTIMIZATION FLAG: -Os
+FAST MATH ENABLED: False
+
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc
+FLAG: -O3
+FLAG: -Os
+FLAG: -mcpu=cortex-m55
+FLAG: -mfpu=auto
+FLAG: -mfloat-abi=hard
+LAST OPTIMIZATION FLAG: -Os
+FAST MATH ENABLED: False
+
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc
+FLAG: -O3
+FLAG: -Os
+FLAG: -mcpu=cortex-m55
+FLAG: -mfpu=auto
+FLAG: -mfloat-abi=hard
+LAST OPTIMIZATION FLAG: -Os
+FAST MATH ENABLED: False
+[NO COMPILE ENTRY] div_common.cc
+
+========== 3. CMSIS-DSP ELEMENTWISE REFERENCES ==========
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FilteringFunctions/arm_levinson_durbin_q31.c:77: status=arm_divide_q15(HALF_Q15,d>>16,&inverse,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q7.c:3: * Title:        arm_mult_q7.c
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q7.c:55: ARM_DSP_ATTRIBUTE void arm_mult_q7(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q7.c:100: ARM_DSP_ATTRIBUTE void arm_mult_q7(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_add_f32.c:3: * Title:        arm_add_f32.c
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_add_f32.c:64: ARM_DSP_ATTRIBUTE void arm_add_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_add_f32.c:113: ARM_DSP_ATTRIBUTE void arm_add_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_f32.c:3: * Title:        arm_mult_f32.c
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_f32.c:64: ARM_DSP_ATTRIBUTE void arm_mult_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_f32.c:111: ARM_DSP_ATTRIBUTE void arm_mult_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q31.c:3: * Title:        arm_mult_q31.c
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q31.c:55: ARM_DSP_ATTRIBUTE void arm_mult_q31(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q31.c:100: ARM_DSP_ATTRIBUTE void arm_mult_q31(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/BasicMathFunctions.c:34: #include "arm_add_f32.c"
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/BasicMathFunctions.c:47: #include "arm_mult_f32.c"
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/BasicMathFunctions.c:49: #include "arm_mult_q15.c"
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/BasicMathFunctions.c:50: #include "arm_mult_q31.c"
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/BasicMathFunctions.c:51: #include "arm_mult_q7.c"
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q15.c:3: * Title:        arm_mult_q15.c
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q15.c:55: ARM_DSP_ATTRIBUTE void arm_mult_q15(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/BasicMathFunctions/arm_mult_q15.c:100: ARM_DSP_ATTRIBUTE void arm_mult_q15(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_dct4_f32.c:165: arm_mult_f32(pInlineBuffer, cosFact, pInlineBuffer, S->N);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_mfcc_q31.c:103: status = arm_divide_q31(0x7FFFFFFF,m,&quotient,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_mfcc_q31.c:114: arm_mult_q31(pSrc,S->windowCoefs, pSrc, S->fftLen);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_dct4_q31.c:92: arm_mult_q31 (pInlineBuffer, cosFact, pInlineBuffer, S->N);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_dct4_q15.c:90: arm_mult_q15 (pInlineBuffer, cosFact, pInlineBuffer, S->N);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_mfcc_q15.c:102: status = arm_divide_q15(0x7FFF,m,&quotient,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_mfcc_q15.c:113: arm_mult_q15(pSrc,S->windowCoefs, pSrc, S->fftLen);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/TransformFunctions/arm_mfcc_f32.c:91: arm_mult_f32(pSrc,S->windowCoefs,pSrc,S->fftLen);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_divide_q15.c:60: ARM_DSP_ATTRIBUTE arm_status arm_divide_q15(q15_t numerator,
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_divide_q31.c:55: ARM_DSP_ATTRIBUTE arm_status arm_divide_q31(q31_t numerator,
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/FastMathFunctions.c:51: #include "arm_divide_q15.c"
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/FastMathFunctions.c:52: #include "arm_divide_q31.c"
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_atan2_q15.c:110: arm_divide_q15(x,y,&ratio,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_atan2_q15.c:130: arm_divide_q15(y,x,&ratio,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_atan2_q31.c:110: arm_divide_q31(x,y,&ratio,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_atan2_q31.c:130: arm_divide_q31(y,x,&ratio,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/StatisticsFunctions/arm_mean_q31.c:90: *pResult = arm_div_int64_to_int32(sum, blockSize);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/StatisticsFunctions/arm_var_q15.c:113: meanOfSquares = arm_div_int64_to_int32(sumOfSquares, (blockSize - 1U));
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/StatisticsFunctions/arm_var_q15.c:116: squareOfMean = arm_div_int64_to_int32((q63_t)sum * sum, (q31_t)(blockSize * (blockSize - 1U)));
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/StatisticsFunctions/arm_logsumexp_dot_prod_f32.c:60: arm_add_f32((float32_t*)pSrcA, (float32_t*)pSrcB, pTmpBuffer, blockSize);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/examples/kws_example/kws/AppNodes.h:177: arm_status arm_divide_q15(q15_t numerator,
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/examples/kws_example/kws/AppNodes.h:255: arm_status status=arm_divide_q15(k,blockSize-1,&quotient,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/examples/kws_example/kws/AppNodes.h:285: arm_mult_q15(a,this->mWindow,a,inputSize);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_fastmath.c:307: cmsis_arm_divide_q31(PyObject *obj, PyObject *args)
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_fastmath.c:319: arm_status returnValue = arm_divide_q31(num,den,&pOut,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_fastmath.c:336: cmsis_arm_divide_q15(PyObject *obj, PyObject *args)
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_fastmath.c:348: arm_status returnValue = arm_divide_q15(num,den,&pOut,&shift);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_fastmath.c:612: {"arm_divide_q31",  cmsis_arm_divide_q31, METH_VARARGS,""},
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_fastmath.c:613: {"arm_divide_q15",  cmsis_arm_divide_q15, METH_VARARGS,""},
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:107: cmsis_arm_mult_q7(PyObject *obj, PyObject *args)
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:127: arm_mult_q7(pSrcA_converted,pSrcB_converted,pDst,blockSize);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:143: cmsis_arm_mult_q15(PyObject *obj, PyObject *args)
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:163: arm_mult_q15(pSrcA_converted,pSrcB_converted,pDst,blockSize);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:179: cmsis_arm_mult_q31(PyObject *obj, PyObject *args)
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:199: arm_mult_q31(pSrcA_converted,pSrcB_converted,pDst,blockSize);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:215: cmsis_arm_mult_f32(PyObject *obj, PyObject *args)
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:235: arm_mult_f32(pSrcA_converted,pSrcB_converted,pDst,blockSize);
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:287: cmsis_arm_add_f32(PyObject *obj, PyObject *args)
+/home/user/sdk-alif/modules/lib/cmsis-dsp/PythonWrapper/cmsisdsp_pkg/src/cmsisdsp_basic.c:307: arm_add_f32(pSrcA_converted,pSrcB_converted,pDst,blockSize);
+
+========== 4. V6 BUILD OUTPUT IDENTITY ==========
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mean_lastaxis_fastpath_quiet_uart_v6_20261206_161154/zephyr/zephyr.bin
+SIZE: 257384
+SHA256: af8667ce0683cef8eb338c71aa4456783bbeae66b2832232591c972a3341092f
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mean_lastaxis_fastpath_quiet_uart_v6_20261206_161154/zephyr/ospi1.bin
+SIZE: 9690576
+SHA256: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mean_lastaxis_fastpath_quiet_uart_v6_20261206_161154/zephyr/zephyr.elf
+SIZE: 29353048
+SHA256: c77f5adb0f795a7c1a10d929cb1f388d2b101043fd6a744b9bcb3f0d5e6c885f
+
+========== AUDIT COMPLETE ==========
+No source files modified.
+No build started.
+No flashing required.
+
+Audit return code: 0
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_elementwise_source_audit_20261206_162636.log
+END: 2026-12-06 16:26:36 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
