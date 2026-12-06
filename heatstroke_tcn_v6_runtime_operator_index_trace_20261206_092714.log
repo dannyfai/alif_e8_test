@@ -1,0 +1,2348 @@
+============================================================
+TCN V6 RUNTIME OPERATOR INDEX / DELEGATION SOURCE TRACE
+START: 2026-12-06 09:27:14 +0800
+APP:   /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+TFLM:  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite
+BUILD: /home/user/sdk-alif/build_heatstroke_tcn_v6_ref_kernel_counters_quiet_uart_v3_20261206_091126
+LOG:   /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_runtime_operator_index_trace_20261206_092714.log
+============================================================
+
+========== 1. EXACT RUNTIME PROFILE PRINT LOCATIONS ==========
+
+--- SEARCH ROOT: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src ---
+
+--- SEARCH ROOT: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro ---
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+--- lines 330-349 ---
+  330: 
+  331:     const uint32_t tcn_v6_ethosu_pct_x100 =
+  332:         tcn_v6_operator_total_cycles == 0
+  333:             ? 0
+  334:             : static_cast<uint32_t>(
+  335:                   (tcn_v6_ethosu_call_cycles * 10000ULL) /
+  336:                   tcn_v6_operator_total_cycles);
+  337: 
+  338:     printk("TCN_V6_OPERATOR_PROFILE_SUMMARY: "
+  339:            "cpu_kernel_ops=%u ethosu_custom_ops=%u "
+  340:            "cpu_cycles_hi=%u cpu_cycles_lo=%u "
+  341:            "ethosu_call_cycles_hi=%u ethosu_call_cycles_lo=%u "
+  342:            "operator_cycles_hi=%u operator_cycles_lo=%u "
+  343:            "cpu_pct_x100=%u ethosu_call_pct_x100=%u "
+  344:            "graph_elapsed_ms=%lld status=%d\n",
+  345:            tcn_v6_cpu_kernel_count, tcn_v6_ethosu_call_count,
+  346:            static_cast<uint32_t>(tcn_v6_cpu_kernel_cycles >> 32),
+  347:            static_cast<uint32_t>(tcn_v6_cpu_kernel_cycles),
+  348:            static_cast<uint32_t>(tcn_v6_ethosu_call_cycles >> 32),
+  349:            static_cast<uint32_t>(tcn_v6_ethosu_call_cycles),
+--- lines 368-387 ---
+  368:       }
+  369: 
+  370:       if (best < 0) {
+  371:         break;
+  372:       }
+  373: 
+  374:       tcn_v6_printed[best] = true;
+  375: 
+  376:       printk("TCN_V6_OPERATOR_PROFILE_TOP: rank=%u "
+  377:              "op_index=%u class=%s cycles=%u name=%s\n",
+  378:              static_cast<uint32_t>(rank + 1),
+  379:              tcn_v6_top[best].operator_index,
+  380:              tcn_v6_top[best].is_ethosu ? "ETHOSU_CALL" : "MCU_KERNEL",
+  381:              tcn_v6_top[best].cycles,
+  382:              tcn_v6_top[best].name);
+  383:     }
+  384:   }
+  385: 
+  386:   current_subgraph_index_ = previous_subgraph_idx;
+  387:   current_operator_index_ = previous_operator_idx;
+
+========== 2. TFLM PROFILER AND GRAPH EXECUTION PLAN ==========
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+--- lines 52-65 ---
+   52:     MicroResourceVariables* resource_variables)
+   53:     : context_(context),
+   54:       model_(model),
+   55:       allocator_(allocator),
+   56:       current_subgraph_index_(0),
+   57:       current_operator_index_(0),
+   58:       resource_variables_(resource_variables) {
+   59:   if (model != nullptr) {
+   60:     subgraphs_ = model->subgraphs();
+   61:   }
+   62: }
+   63: 
+   64: MicroInterpreterGraph::~MicroInterpreterGraph() {}
+   65: 
+--- lines 69-82 ---
+   69: 
+   70:   for (size_t subgraph_idx = 0; subgraph_idx < subgraphs_->size();
+   71:        subgraph_idx++) {
+   72:     current_subgraph_index_ = subgraph_idx;
+   73:     uint32_t operators_size = NumSubgraphOperators(model_, subgraph_idx);
+   74:     for (current_operator_index_ = 0; current_operator_index_ < operators_size;
+   75:          ++current_operator_index_) {
+   76:       TfLiteNode* node = &(subgraph_allocations_[subgraph_idx]
+   77:                                .node_and_registrations[current_operator_index_]
+   78:                                .node);
+   79:       const TFLMRegistration* registration =
+   80:           subgraph_allocations_[subgraph_idx]
+   81:               .node_and_registrations[current_operator_index_]
+   82:               .registration;
+--- lines 94-107 ---
+   94:             registration->init(context_, init_data, init_data_size);
+   95:       }
+   96:     }
+   97:   }
+   98:   current_subgraph_index_ = previous_subgraph_idx;
+   99:   current_operator_index_ = previous_operator_idx;
+  100: 
+  101:   return kTfLiteOk;
+  102: }
+  103: 
+  104: TfLiteStatus MicroInterpreterGraph::PrepareSubgraphs() {
+  105:   int previous_subgraph_idx = current_subgraph_index_;
+  106:   uint32_t previous_operator_idx = current_operator_index_;
+  107:   for (size_t subgraph_idx = 0; subgraph_idx < subgraphs_->size();
+--- lines 109-122 ---
+  109:     current_subgraph_index_ = subgraph_idx;
+  110:     uint32_t operators_size = NumSubgraphOperators(model_, subgraph_idx);
+  111:     for (current_operator_index_ = 0; current_operator_index_ < operators_size;
+  112:          ++current_operator_index_) {
+  113:       TfLiteNode* node = &(subgraph_allocations_[subgraph_idx]
+  114:                                .node_and_registrations[current_operator_index_]
+  115:                                .node);
+  116:       const TFLMRegistration* registration =
+  117:           subgraph_allocations_[subgraph_idx]
+  118:               .node_and_registrations[current_operator_index_]
+  119:               .registration;
+  120:       if (registration->prepare != nullptr) {
+  121:         TfLiteStatus prepare_status = registration->prepare(context_, node);
+  122:         if (prepare_status != kTfLiteOk) {
+--- lines 128-141 ---
+  128: #ifdef USE_TFLM_COMPRESSION
+  129:         GetMicroContext(context_)->ResetDecompressionMemoryAllocations();
+  130: #endif  // USE_TFLM_COMPRESSION
+  131:       }
+  132:       allocator_->FinishPrepareNodeAllocations(
+  133:           /*node_id=*/current_operator_index_);
+  134:     }
+  135:   }
+  136:   current_subgraph_index_ = previous_subgraph_idx;
+  137:   current_operator_index_ = previous_operator_idx;
+  138:   return kTfLiteOk;
+  139: }
+  140: 
+  141: TfLiteStatus MicroInterpreterGraph::ResetSubgraphs() {
+--- lines 144-157 ---
+  144: 
+  145:   for (size_t subgraph_idx = 0; subgraph_idx < subgraphs_->size();
+  146:        subgraph_idx++) {
+  147:     current_subgraph_index_ = subgraph_idx;
+  148:     uint32_t operators_size = NumSubgraphOperators(model_, subgraph_idx);
+  149:     for (current_operator_index_ = 0; current_operator_index_ < operators_size;
+  150:          ++current_operator_index_) {
+  151:       TfLiteNode* node = &(subgraph_allocations_[subgraph_idx]
+  152:                                .node_and_registrations[current_operator_index_]
+  153:                                .node);
+  154:       const TFLMRegistration* registration =
+  155:           subgraph_allocations_[subgraph_idx]
+  156:               .node_and_registrations[current_operator_index_]
+  157:               .registration;
+--- lines 161-174 ---
+  161:         registration->reset(context_, node->user_data);
+  162:       }
+  163:     }
+  164:   }
+  165:   current_subgraph_index_ = previous_subgraph_idx;
+  166:   current_operator_index_ = previous_operator_idx;
+  167: 
+  168:   return kTfLiteOk;
+  169: }
+  170: 
+  171: TfLiteStatus MicroInterpreterGraph::FreeSubgraphs() {
+  172:   int previous_subgraph_idx = current_subgraph_index_;
+  173:   uint32_t previous_operator_idx = current_operator_index_;
+  174: 
+--- lines 175-188 ---
+  175:   for (size_t subgraph_idx = 0; subgraph_idx < subgraphs_->size();
+  176:        subgraph_idx++) {
+  177:     current_subgraph_index_ = subgraph_idx;
+  178:     uint32_t operators_size = NumSubgraphOperators(model_, subgraph_idx);
+  179:     for (current_operator_index_ = 0; current_operator_index_ < operators_size;
+  180:          ++current_operator_index_) {
+  181:       TfLiteNode* node = &(subgraph_allocations_[subgraph_idx]
+  182:                                .node_and_registrations[current_operator_index_]
+  183:                                .node);
+  184:       const TFLMRegistration* registration =
+  185:           subgraph_allocations_[subgraph_idx]
+  186:               .node_and_registrations[current_operator_index_]
+  187:               .registration;
+  188:       // registration is allocated outside the interpreter, so double check to
+--- lines 191-204 ---
+  191:         registration->free(context_, node->user_data);
+  192:       }
+  193:     }
+  194:   }
+  195:   current_subgraph_index_ = previous_subgraph_idx;
+  196:   current_operator_index_ = previous_operator_idx;
+  197: 
+  198:   return kTfLiteOk;
+  199: }
+  200: 
+  201: TfLiteStatus MicroInterpreterGraph::InvokeSubgraph(int subgraph_idx) {
+  202:   /*
+  203:    * TCN V6 operator profiling.
+  204:    *
+--- lines 211-224 ---
+  211:    *
+  212:    * These are Cortex-M55 cycle-counter measurements. Ethos-U call
+  213:    * cycles are NOT the accelerator's internal active-cycle counter.
+  214:    */
+  215:   struct TcnV6ProfileTopEntry {
+  216:     uint32_t operator_index;
+  217:     uint32_t cycles;
+  218:     const char* name;
+  219:     bool is_ethosu;
+  220:   };
+  221: 
+  222:   static uint64_t tcn_v6_cpu_kernel_cycles = 0;
+  223:   static uint64_t tcn_v6_ethosu_call_cycles = 0;
+  224:   static uint32_t tcn_v6_cpu_kernel_count = 0;
+--- lines 230-243 ---
+  230:     tcn_v6_ethosu_call_cycles = 0;
+  231:     tcn_v6_cpu_kernel_count = 0;
+  232:     tcn_v6_ethosu_call_count = 0;
+  233: 
+  234:     for (auto& entry : tcn_v6_top) {
+  235:       entry.operator_index = 0;
+  236:       entry.cycles = 0;
+  237:       entry.name = nullptr;
+  238:       entry.is_ethosu = false;
+  239:     }
+  240:   }
+  241: 
+  242:   const int64_t tcn_v6_graph_start_ms = k_uptime_get();
+  243:   TfLiteStatus tcn_v6_last_invoke_status = kTfLiteOk;
+--- lines 250-263 ---
+  250:     MicroPrintf("Accessing subgraph %d but only %d subgraphs found",
+  251:                 subgraph_idx, subgraphs_->size());
+  252:     return kTfLiteError;
+  253:   }
+  254:   uint32_t operators_size = NumSubgraphOperators(model_, subgraph_idx);
+  255:   for (current_operator_index_ = 0; current_operator_index_ < operators_size;
+  256:        ++current_operator_index_) {
+  257:     TfLiteNode* node = &(subgraph_allocations_[subgraph_idx]
+  258:                              .node_and_registrations[current_operator_index_]
+  259:                              .node);
+  260:     const TFLMRegistration* registration =
+  261:         subgraph_allocations_[subgraph_idx]
+  262:             .node_and_registrations[current_operator_index_]
+  263:             .registration;
+--- lines 264-277 ---
+  264: 
+  265: // This ifdef is needed (even though ScopedMicroProfiler itself is a no-op with
+  266: // -DTF_LITE_STRIP_ERROR_STRINGS) because the function OpNameFromRegistration is
+  267: // only defined for builds with the error strings.
+  268: #if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+  269:     ScopedMicroProfiler scoped_profiler(
+  270:         OpNameFromRegistration(registration),
+  271:         reinterpret_cast<MicroProfilerInterface*>(context_->profiler));
+  272: #endif
+  273: 
+  274:     TFLITE_DCHECK(registration->invoke);
+  275:     const uint32_t tcn_v6_op_start_cycles = k_cycle_get_32();
+  276:     TfLiteStatus invoke_status = registration->invoke(context_, node);
+  277:     const uint32_t tcn_v6_op_cycles = k_cycle_get_32() - tcn_v6_op_start_cycles;
+--- lines 290-303 ---
+  290:       if (tcn_v6_top[j].cycles < tcn_v6_top[tcn_v6_min_slot].cycles) {
+  291:         tcn_v6_min_slot = j;
+  292:       }
+  293:     }
+  294:     if (tcn_v6_op_cycles > tcn_v6_top[tcn_v6_min_slot].cycles) {
+  295:       tcn_v6_top[tcn_v6_min_slot] = {current_operator_index_, tcn_v6_op_cycles, tcn_v6_op_name, tcn_v6_is_ethosu};
+  296:     }
+  297: #ifdef USE_TFLM_COMPRESSION
+  298:     GetMicroContext(context_)->ResetDecompressionMemoryAllocations();
+  299: #endif  // USE_TFLM_COMPRESSION
+  300: 
+  301:     // All TfLiteTensor structs used in the kernel are allocated from temp
+  302:     // memory in the allocator. This creates a chain of allocations in the
+  303:     // temp section. The call below resets the chain of allocations to
+--- lines 304-317 ---
+  304:     // prepare for the next call.
+  305:     allocator_->ResetTempAllocations();
+  306: 
+  307:     if (invoke_status == kTfLiteError) {
+  308:       MicroPrintf("Node %s (number %d) failed to invoke with status %d",
+  309:                   OpNameFromRegistration(registration), current_operator_index_,
+  310:                   invoke_status);
+  311:       return kTfLiteError;
+  312:     } else if (invoke_status != kTfLiteOk) {
+  313:       return invoke_status;
+  314:     }
+  315:   }
+  316: 
+  317:   if (subgraph_idx == 0) {
+--- lines 374-387 ---
+  374:       tcn_v6_printed[best] = true;
+  375: 
+  376:       printk("TCN_V6_OPERATOR_PROFILE_TOP: rank=%u "
+  377:              "op_index=%u class=%s cycles=%u name=%s\n",
+  378:              static_cast<uint32_t>(rank + 1),
+  379:              tcn_v6_top[best].operator_index,
+  380:              tcn_v6_top[best].is_ethosu ? "ETHOSU_CALL" : "MCU_KERNEL",
+  381:              tcn_v6_top[best].cycles,
+  382:              tcn_v6_top[best].name);
+  383:     }
+  384:   }
+  385: 
+  386:   current_subgraph_index_ = previous_subgraph_idx;
+  387:   current_operator_index_ = previous_operator_idx;
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_context.cc
+--- lines 266-279 ---
+  266: }
+  267: 
+  268: #endif  // USE_TFLM_COMPRESSION
+  269: 
+  270: TfLiteStatus MicroInterpreterContext::SetAlternateProfiler(
+  271:     tflite::MicroProfilerInterface* alt_profiler) {
+  272:   alt_profiler_ = alt_profiler;
+  273:   return kTfLiteOk;
+  274: }
+  275: 
+  276: MicroProfilerInterface* MicroInterpreterContext::GetAlternateProfiler() const {
+  277:   return alt_profiler_;
+  278: }
+  279: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.h
+--- lines 87-100 ---
+   87:   int GetCurrentSubgraphIndex() { return current_subgraph_index_; }
+   88: 
+   89:   // Get the current operator index inside a subgraph.
+   90:   // The couple GetCurrentSubgraphIndex GetCurrentSubgraphIndex creates a unique
+   91:   // identifier of the operator inside the subgraph
+   92:   int GetCurrentOperatorIndex() { return current_operator_index_; }
+   93: 
+   94:   // Gets the list of allocations for each subgraph. This is the source of truth
+   95:   // for all per-subgraph allocation data.
+   96:   SubgraphAllocations* GetAllocations() { return subgraph_allocations_; }
+   97: 
+   98:   // Get the resource variables for this TFLM graph.
+   99:   MicroResourceVariables* GetResourceVariables() { return resource_variables_; }
+  100: 
+--- lines 102-115 ---
+  102:   TfLiteContext* context_;
+  103:   const Model* model_;
+  104:   MicroAllocator* allocator_;
+  105:   SubgraphAllocations* subgraph_allocations_ = nullptr;
+  106:   int current_subgraph_index_;
+  107:   uint32_t current_operator_index_;
+  108:   MicroResourceVariables* resource_variables_;
+  109:   const flatbuffers::Vector<flatbuffers::Offset<SubGraph>>* subgraphs_ =
+  110:       nullptr;  // Initialized as nullptr to prevent any possible issues
+  111:                 // related to accessing uninitialized memory.
+  112: 
+  113:   TF_LITE_REMOVE_VIRTUAL_DELETE
+  114: };
+  115: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.h
+--- lines 19-32 ---
+   19: #include "tensorflow/lite/micro/compatibility.h"
+   20: #include "tensorflow/lite/micro/micro_profiler_interface.h"
+   21: 
+   22: namespace tflite {
+   23: 
+   24: // MicroProfiler creates a common way to gain fine-grained insight into runtime
+   25: // performance. Bottleck operators can be identified along with slow code
+   26: // sections. This can be used in conjunction with running the relevant micro
+   27: // benchmark to evaluate end-to-end performance.
+   28: class MicroProfiler : public MicroProfilerInterface {
+   29:  public:
+   30:   MicroProfiler() = default;
+   31:   virtual ~MicroProfiler() = default;
+   32: 
+--- lines 34-47 ---
+   34:   // to mark the end of the event via EndEvent. The lifetime of the tag
+   35:   // parameter must exceed that of the MicroProfiler.
+   36:   virtual uint32_t BeginEvent(const char* tag) override;
+   37: 
+   38:   // Marks the end of an event associated with event_handle. It is the
+   39:   // responsibility of the caller to ensure than EndEvent is called once and
+   40:   // only once per event_handle.
+   41:   //
+   42:   // If EndEvent is called more than once for the same event_handle, the last
+   43:   // call will be used as the end of event marker. If EndEvent is called 0 times
+   44:   // for a particular event_handle, the duration of that event will be 0 ticks.
+   45:   virtual void EndEvent(uint32_t event_handle) override;
+   46: 
+   47:   // Clears all the events that have been currently profiled.
+--- lines 65-78 ---
+   65:   // total ticks summed across all events with that particular tag.
+   66:   void LogTicksPerTagCsv();
+   67: 
+   68:  private:
+   69:   // Maximum number of events that this class can keep track of. The
+   70:   // MicroProfiler will abort if AddEvent is called more than kMaxEvents number
+   71:   // of times. Increase this number if you need more events.
+   72:   static constexpr int kMaxEvents = 4096;
+   73: 
+   74:   const char* tags_[kMaxEvents];
+   75:   uint32_t start_ticks_[kMaxEvents];
+   76:   uint32_t end_ticks_[kMaxEvents];
+   77:   int num_events_ = 0;
+   78: 
+--- lines 89-102 ---
+   89: 
+   90:   TF_LITE_REMOVE_VIRTUAL_DELETE
+   91: };
+   92: 
+   93: #if defined(TF_LITE_STRIP_ERROR_STRINGS)
+   94: // For release builds, the ScopedMicroProfiler is a noop.
+   95: //
+   96: // This is done because the ScipedProfiler is used as part of the
+   97: // MicroInterpreter and we want to ensure zero overhead for the release builds.
+   98: class ScopedMicroProfiler {
+   99:  public:
+  100:   explicit ScopedMicroProfiler(const char* tag,
+  101:                                MicroProfilerInterface* profiler) {}
+  102: };
+--- lines 105-118 ---
+  105: 
+  106: // This class can be used to add events to a MicroProfiler object that span the
+  107: // lifetime of the ScopedMicroProfiler object.
+  108: // Usage example:
+  109: //
+  110: // MicroProfiler profiler();
+  111: // ...
+  112: // {
+  113: //   ScopedMicroProfiler scoped_profiler("custom_tag", profiler);
+  114: //   work_to_profile();
+  115: // }
+  116: class ScopedMicroProfiler {
+  117:  public:
+  118:   explicit ScopedMicroProfiler(const char* tag,
+--- lines 121-134 ---
+  121:     if (profiler_ != nullptr) {
+  122:       event_handle_ = profiler_->BeginEvent(tag);
+  123:     }
+  124:   }
+  125: 
+  126:   ~ScopedMicroProfiler() {
+  127:     if (profiler_ != nullptr) {
+  128:       profiler_->EndEvent(event_handle_);
+  129:     }
+  130:   }
+  131: 
+  132:  private:
+  133:   uint32_t event_handle_ = 0;
+  134:   MicroProfilerInterface* profiler_ = nullptr;
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.h
+--- lines 54-67 ---
+   54:   // deallocation of any of the pointed-to objects, ownership remains with the
+   55:   // caller.
+   56:   MicroInterpreter(const Model* model, const MicroOpResolver& op_resolver,
+   57:                    uint8_t* tensor_arena, size_t tensor_arena_size,
+   58:                    MicroResourceVariables* resource_variables = nullptr,
+   59:                    MicroProfilerInterface* profiler = nullptr,
+   60:                    bool preserve_all_tensors = false);
+   61: 
+   62:   // Create an interpreter instance using an existing MicroAllocator instance.
+   63:   // This constructor should be used when creating an allocator that needs to
+   64:   // have allocation handled in more than one interpreter or for recording
+   65:   // allocations inside the interpreter. The lifetime of the allocator must be
+   66:   // as long as that of the interpreter object.
+   67:   MicroInterpreter(const Model* model, const MicroOpResolver& op_resolver,
+--- lines 150-163 ---
+  150:   // preserve_all_tesnors
+  151:   bool preserve_all_tensors() const {
+  152:     return allocator_.preserves_all_tensor();
+  153:   }
+  154: 
+  155:   // Set the alternate MicroProfilerInterface.
+  156:   // This value is passed through to the MicroContext.
+  157:   // This can be used to profile subsystems simultaneously with the profiling
+  158:   // of kernels during the Eval phase.  See (b/379584353).
+  159:   // The alternate MicroProfilerInterface is currently used by the tensor
+  160:   // decompression subsystem.
+  161:   TfLiteStatus SetAlternateProfiler(MicroProfilerInterface* alt_profiler);
+  162: 
+  163: #ifdef USE_TFLM_COMPRESSION
+--- lines 176-189 ---
+  176:   const TfLiteContext& context() const { return context_; }
+  177: 
+  178:  private:
+  179:   // TODO(b/158263161): Consider switching to Create() function to enable better
+  180:   // error reporting during initialization.
+  181:   void Init(MicroProfilerInterface* profiler);
+  182: 
+  183:   // Gets the current subgraph index used from within context methods.
+  184:   int get_subgraph_index() { return graph_.GetCurrentSubgraphIndex(); }
+  185: 
+  186:   const Model* model_;
+  187:   const MicroOpResolver& op_resolver_;
+  188:   TfLiteContext context_ = {};
+  189:   MicroAllocator& allocator_;
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_context.h
+--- lines 142-155 ---
+  142:   // reset all allocation tracking
+  143:   void ResetDecompressionMemoryAllocations() override;
+  144: 
+  145: #endif  // USE_TFLM_COMPRESSION
+  146: 
+  147:   // Set the alternate MicroProfilerInterface.
+  148:   // This can be used to profile subsystems simultaneously with the profiling
+  149:   // of kernels during the Eval phase.  See (b/379584353).
+  150:   // The alternate MicroProfilerInterface is currently used by the tensor
+  151:   // decompression subsystem.
+  152:   TfLiteStatus SetAlternateProfiler(
+  153:       MicroProfilerInterface* alt_profiler) override;
+  154: 
+  155:   // Get the alternate MicroProfilerInterface.
+--- lines 165-178 ---
+  165:   const Model* model_;
+  166:   InterpreterState state_;
+  167: 
+  168:   ScratchBufferHandle* scratch_buffer_handles_ = nullptr;
+  169:   void* external_context_payload_ = nullptr;
+  170:   MicroProfilerInterface* alt_profiler_ = nullptr;
+  171: 
+  172: #ifdef USE_TFLM_COMPRESSION
+  173: 
+  174:   const std::initializer_list<AlternateMemoryRegion>* decompress_regions_ =
+  175:       nullptr;
+  176:   // array of size_t elements with length equal to decompress_regions_.size()
+  177:   size_t* decompress_regions_allocations_;
+  178: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler_interface.h
+--- lines 19-32 ---
+   19: #include <cstdint>
+   20: 
+   21: namespace tflite {
+   22: 
+   23: // Interface class that the TFLM framework relies on for profiling.
+   24: class MicroProfilerInterface {
+   25:  public:
+   26:   virtual ~MicroProfilerInterface() {}
+   27: 
+   28:   // Marks the start of a new event and returns an event handle that can be used
+   29:   // to mark the end of the event via EndEvent.
+   30:   virtual uint32_t BeginEvent(const char* tag) = 0;
+   31: 
+   32:   // Marks the end of an event associated with event_handle.
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_context.h
+--- lines 146-159 ---
+  146:   // reset all allocation tracking
+  147:   virtual void ResetDecompressionMemoryAllocations();
+  148: 
+  149: #endif  // USE_TFLM_COMPRESSION
+  150: 
+  151:   // Set the alternate MicroProfilerInterface.
+  152:   // This can be used to profile subsystems simultaneously with the profiling
+  153:   // of kernels during the Eval phase.  See (b/379584353).
+  154:   // The alternate MicroProfilerInterface is currently used by the tensor
+  155:   // decompression subsystem.
+  156:   virtual TfLiteStatus SetAlternateProfiler(
+  157:       MicroProfilerInterface* alt_profiler) {
+  158:     return kTfLiteError;
+  159:   }
+--- lines 161-174 ---
+  161:   // Get the alternate MicroProfilerInterface.
+  162:   // This can be used to profile subsystems simultaneously with the profiling
+  163:   // of kernels during the Eval phase.  See (b/379584353).
+  164:   // The alternate MicroProfilerInterface is currently used by the tensor
+  165:   // decompression subsystem.
+  166:   virtual MicroProfilerInterface* GetAlternateProfiler() const {
+  167:     return nullptr;
+  168:   }
+  169: 
+  170:  private:
+  171:   TF_LITE_REMOVE_VIRTUAL_DELETE
+  172: };
+  173: 
+  174: inline MicroContext* GetMicroContext(const struct TfLiteContext* context) {
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc
+--- lines 46-59 ---
+   46: MicroInterpreter::MicroInterpreter(const Model* model,
+   47:                                    const MicroOpResolver& op_resolver,
+   48:                                    uint8_t* tensor_arena,
+   49:                                    size_t tensor_arena_size,
+   50:                                    MicroResourceVariables* resource_variables,
+   51:                                    MicroProfilerInterface* profiler,
+   52:                                    bool preserve_all_tensors)
+   53:     : model_(model),
+   54:       op_resolver_(op_resolver),
+   55:       allocator_(*MicroAllocator::Create(
+   56:           tensor_arena, tensor_arena_size,
+   57:           FlagToMemoryPlannerType(preserve_all_tensors))),
+   58:       graph_(&context_, model, &allocator_, resource_variables),
+   59:       tensors_allocated_(false),
+--- lines 66-79 ---
+   66: 
+   67: MicroInterpreter::MicroInterpreter(const Model* model,
+   68:                                    const MicroOpResolver& op_resolver,
+   69:                                    MicroAllocator* allocator,
+   70:                                    MicroResourceVariables* resource_variables,
+   71:                                    MicroProfilerInterface* profiler)
+   72:     : model_(model),
+   73:       op_resolver_(op_resolver),
+   74:       allocator_(*allocator),
+   75:       graph_(&context_, model, allocator, resource_variables),
+   76:       tensors_allocated_(false),
+   77:       initialization_status_(kTfLiteError),
+   78:       input_tensors_(nullptr),
+   79:       output_tensors_(nullptr),
+--- lines 85-98 ---
+   85:   if (graph_.GetAllocations() != nullptr) {
+   86:     graph_.FreeSubgraphs();
+   87:   }
+   88: }
+   89: 
+   90: void MicroInterpreter::Init(MicroProfilerInterface* profiler) {
+   91:   micro_context_.SetInterpreterState(
+   92:       MicroInterpreterContext::InterpreterState::kInit);
+   93:   context_.impl_ = static_cast<void*>(&micro_context_);
+   94:   context_.ReportError = MicroContextReportOpError;
+   95:   context_.GetTensor = MicroContextGetTensor;
+   96:   context_.GetEvalTensor = MicroContextGetEvalTensor;
+   97:   context_.profiler = profiler;
+   98:   context_.RequestScratchBufferInArena =
+--- lines 333-346 ---
+  333:     void* external_context_payload) {
+  334:   return micro_context_.set_external_context(external_context_payload);
+  335: }
+  336: 
+  337: TfLiteStatus MicroInterpreter::SetAlternateProfiler(
+  338:     MicroProfilerInterface* alt_profiler) {
+  339:   return micro_context_.SetAlternateProfiler(alt_profiler);
+  340: }
+  341: 
+  342: #ifdef USE_TFLM_COMPRESSION
+  343: 
+  344: TfLiteStatus MicroInterpreter::SetDecompressionMemory(
+  345:     const std::initializer_list<MicroInterpreterContext::AlternateMemoryRegion>&
+  346:         regions) {
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/recording_micro_interpreter.h
+--- lines 37-50 ---
+   37:  public:
+   38:   RecordingMicroInterpreter(const Model* model,
+   39:                             const MicroOpResolver& op_resolver,
+   40:                             uint8_t* tensor_arena, size_t tensor_arena_size,
+   41:                             MicroResourceVariables* resource_variable = nullptr,
+   42:                             MicroProfilerInterface* profiler = nullptr)
+   43:       : MicroInterpreter(
+   44:             model, op_resolver,
+   45:             RecordingMicroAllocator::Create(tensor_arena, tensor_arena_size),
+   46:             resource_variable, profiler),
+   47:         recording_micro_allocator_(
+   48:             static_cast<const RecordingMicroAllocator&>(allocator())) {}
+   49: 
+   50:   RecordingMicroInterpreter(const Model* model,
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.cc
+--- lines 22-35 ---
+   22: #include "tensorflow/lite/micro/micro_log.h"
+   23: #include "tensorflow/lite/micro/micro_time.h"
+   24: 
+   25: namespace tflite {
+   26: 
+   27: uint32_t MicroProfiler::BeginEvent(const char* tag) {
+   28:   if (num_events_ == kMaxEvents) {
+   29:     MicroPrintf(
+   30:         "MicroProfiler errored out because total number of events exceeded the "
+   31:         "maximum of %d.",
+   32:         kMaxEvents);
+   33:     TFLITE_ASSERT_FALSE;
+   34:   }
+   35: 
+--- lines 37-50 ---
+   37:   start_ticks_[num_events_] = GetCurrentTimeTicks();
+   38:   end_ticks_[num_events_] = start_ticks_[num_events_] - 1;
+   39:   return num_events_++;
+   40: }
+   41: 
+   42: void MicroProfiler::EndEvent(uint32_t event_handle) {
+   43:   TFLITE_DCHECK(event_handle < kMaxEvents);
+   44:   end_ticks_[event_handle] = GetCurrentTimeTicks();
+   45: }
+   46: 
+   47: uint32_t MicroProfiler::GetTotalTicks() const {
+   48:   int32_t ticks = 0;
+   49:   for (int i = 0; i < num_events_; ++i) {
+   50:     ticks += end_ticks_[i] - start_ticks_[i];
+--- lines 59-72 ---
+   59:     MicroPrintf("%s took %u ticks (%d ms).", tags_[i], ticks, TicksToMs(ticks));
+   60:   }
+   61: #endif
+   62: }
+   63: 
+   64: void MicroProfiler::LogCsv() const {
+   65: #if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+   66:   MicroPrintf("\"Event\",\"Tag\",\"Ticks\"");
+   67:   for (int i = 0; i < num_events_; ++i) {
+   68: #if defined(HEXAGON) || defined(CMSIS_NN)
+   69:     int ticks = end_ticks_[i] - start_ticks_[i];
+   70:     MicroPrintf("%d,%s,%d", i, tags_[i], ticks);
+   71: #else
+   72:     uint32_t ticks = end_ticks_[i] - start_ticks_[i];
+--- lines 74-87 ---
+   74: #endif
+   75:   }
+   76: #endif
+   77: }
+   78: 
+   79: void MicroProfiler::LogTicksPerTagCsv() {
+   80: #if !defined(TF_LITE_STRIP_ERROR_STRINGS)
+   81:   MicroPrintf(
+   82:       "\"Unique Tag\",\"Total ticks across all events with that tag.\"");
+   83:   int total_ticks = 0;
+   84:   for (int i = 0; i < num_events_; ++i) {
+   85:     uint32_t ticks = end_ticks_[i] - start_ticks_[i];
+   86:     TFLITE_DCHECK(tags_[i] != nullptr);
+   87:     int position = FindExistingOrNextPosition(tags_[i]);
+--- lines 107-120 ---
+  107: // with the matching tag_name passed in the method. If it can find a
+  108: // matching array element that has the same tag_name, then it will return the
+  109: // position of the matching element. But if it unable to find a matching element
+  110: // with the given tag_name, it will return the next available empty position
+  111: // from the array.
+  112: int MicroProfiler::FindExistingOrNextPosition(const char* tag_name) {
+  113:   int pos = 0;
+  114:   for (; pos < num_events_; pos++) {
+  115:     TicksPerTag each_tag_entry = total_ticks_per_tag_[pos];
+  116:     if (each_tag_entry.tag == nullptr ||
+  117:         strcmp(each_tag_entry.tag, tag_name) == 0) {
+  118:       return pos;
+  119:     }
+  120:   }
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_test.cc
+--- lines 30-43 ---
+   30: namespace tflite {
+   31: namespace {
+   32: 
+   33: constexpr size_t buffer_arena_size = 256 * 1024;
+   34: uint8_t arena_buffer[buffer_arena_size];
+   35: class MockProfiler : public MicroProfilerInterface {
+   36:  public:
+   37:   MockProfiler() : event_starts_(0), event_ends_(0) {}
+   38: 
+   39:   uint32_t BeginEvent(const char* tag) override {
+   40:     event_starts_++;
+   41:     return 0;
+   42:   }
+   43: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/benchmarks/keyword_benchmark.cc
+--- lines 47-60 ---
+   47: uint8_t op_resolver_buffer[sizeof(KeywordOpResolver)];
+   48: 
+   49: // Initialize benchmark runner instance explicitly to avoid global init order
+   50: // issues on Sparkfun. Use new since static variables within a method
+   51: // are automatically surrounded by locking, which breaks bluepill.
+   52: KeywordBenchmarkRunner* CreateBenchmarkRunner(MicroProfiler* profiler) {
+   53:   // We allocate the KeywordOpResolver from a global buffer because the object's
+   54:   // lifetime must exceed that of the KeywordBenchmarkRunner object.
+   55:   KeywordOpResolver* op_resolver = new (op_resolver_buffer) KeywordOpResolver();
+   56:   op_resolver->AddFullyConnected(tflite::Register_FULLY_CONNECTED_INT8());
+   57:   op_resolver->AddQuantize();
+   58:   op_resolver->AddSoftmax(tflite::Register_SOFTMAX_INT8_INT16());
+   59:   op_resolver->AddSvdf(tflite::Register_SVDF_INT8());
+   60: 
+--- lines 63-76 ---
+   63:                              tensor_arena, kTensorArenaSize, profiler);
+   64: }
+   65: 
+   66: void KeywordRunNIerations(int iterations, const char* tag,
+   67:                           KeywordBenchmarkRunner& benchmark_runner,
+   68:                           MicroProfiler& profiler) {
+   69:   int32_t ticks = 0;
+   70:   for (int i = 0; i < iterations; ++i) {
+   71:     benchmark_runner.SetRandomInput(i);
+   72:     profiler.ClearEvents();
+   73:     benchmark_runner.RunSingleIteration();
+   74:     ticks += profiler.GetTotalTicks();
+   75:   }
+   76:   MicroPrintf("%s took %d ticks (%d ms)", tag, ticks, TicksToMs(ticks));
+--- lines 78-91 ---
+   78: 
+   79: }  // namespace tflite
+   80: 
+   81: int main(int argc, char** argv) {
+   82:   tflite::InitializeTarget();
+   83:   tflite::MicroProfiler profiler;
+   84: 
+   85:   uint32_t event_handle = profiler.BeginEvent("InitializeKeywordRunner");
+   86:   tflite::KeywordBenchmarkRunner* benchmark_runner =
+   87:       CreateBenchmarkRunner(&profiler);
+   88:   profiler.EndEvent(event_handle);
+   89:   profiler.Log();
+   90:   MicroPrintf("");  // null MicroPrintf serves as a newline.
+   91: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/benchmarks/person_detection_benchmark.cc
+--- lines 53-66 ---
+   53: uint8_t benchmark_runner_buffer[sizeof(PersonDetectionBenchmarkRunner)];
+   54: 
+   55: // Initialize benchmark runner instance explicitly to avoid global init order
+   56: // issues on Sparkfun. Use new since static variables within a method
+   57: // are automatically surrounded by locking, which breaks bluepill.
+   58: PersonDetectionBenchmarkRunner* CreateBenchmarkRunner(MicroProfiler* profiler) {
+   59:   // We allocate PersonDetectionOpResolver from a global buffer
+   60:   // because the object's lifetime must exceed that of the
+   61:   // PersonDetectionBenchmarkRunner object.
+   62:   PersonDetectionOpResolver* op_resolver =
+   63:       new (op_resolver_buffer) PersonDetectionOpResolver();
+   64: #ifdef ETHOS_U
+   65:   op_resolver->AddEthosU();
+   66: #else
+--- lines 77-90 ---
+   77: }
+   78: 
+   79: void PersonDetectionNIerations(const int8_t* input, int iterations,
+   80:                                const char* tag,
+   81:                                PersonDetectionBenchmarkRunner& benchmark_runner,
+   82:                                MicroProfiler& profiler) {
+   83:   benchmark_runner.SetInput(input);
+   84:   uint32_t ticks = 0;
+   85:   for (int i = 0; i < iterations; ++i) {
+   86:     profiler.ClearEvents();
+   87:     benchmark_runner.RunSingleIteration();
+   88:     ticks += profiler.GetTotalTicks();
+   89:   }
+   90:   MicroPrintf("%s took %u ticks (%u ms)", tag, ticks, TicksToMs(ticks));
+--- lines 93-106 ---
+   93: }  // namespace tflite
+   94: 
+   95: int main(int argc, char** argv) {
+   96:   tflite::InitializeTarget();
+   97: 
+   98:   tflite::MicroProfiler profiler;
+   99: 
+  100:   uint32_t event_handle = profiler.BeginEvent("InitializeBenchmarkRunner");
+  101:   tflite::PersonDetectionBenchmarkRunner* benchmark_runner =
+  102:       CreateBenchmarkRunner(&profiler);
+  103:   profiler.EndEvent(event_handle);
+  104:   profiler.Log();
+  105:   MicroPrintf("");  // null MicroPrintf serves as a newline.
+  106: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/benchmarks/keyword_benchmark_8bit.cc
+--- lines 47-60 ---
+   47: uint8_t op_resolver_buffer[sizeof(KeywordOpResolver)];
+   48: 
+   49: // Initialize benchmark runner instance explicitly to avoid global init order
+   50: // issues on Sparkfun. Use new since static variables within a method
+   51: // are automatically surrounded by locking, which breaks bluepill.
+   52: KeywordBenchmarkRunner* CreateBenchmarkRunner(MicroProfiler* profiler) {
+   53:   // We allocate the KeywordOpResolver from a global buffer because the object's
+   54:   // lifetime must exceed that of the KeywordBenchmarkRunner object.
+   55:   KeywordOpResolver* op_resolver = new (op_resolver_buffer) KeywordOpResolver();
+   56:   op_resolver->AddFullyConnected(tflite::Register_FULLY_CONNECTED_INT8());
+   57:   op_resolver->AddQuantize();
+   58:   op_resolver->AddSoftmax(tflite::Register_SOFTMAX_INT8_INT16());
+   59:   op_resolver->AddSvdf(tflite::Register_SVDF_INT8());
+   60: 
+--- lines 63-76 ---
+   63:                              tensor_arena, kTensorArenaSize, profiler);
+   64: }
+   65: 
+   66: void KeywordRunNIerations(int iterations, const char* tag,
+   67:                           KeywordBenchmarkRunner& benchmark_runner,
+   68:                           MicroProfiler& profiler) {
+   69:   int32_t ticks = 0;
+   70:   for (int i = 0; i < iterations; ++i) {
+   71:     benchmark_runner.SetRandomInput(i);
+   72:     profiler.ClearEvents();
+   73:     benchmark_runner.RunSingleIteration();
+   74:     ticks += profiler.GetTotalTicks();
+   75:   }
+   76:   MicroPrintf("%s took %d ticks (%d ms)", tag, ticks, TicksToMs(ticks));
+--- lines 78-91 ---
+   78: 
+   79: }  // namespace tflite
+   80: 
+   81: int main(int argc, char** argv) {
+   82:   tflite::InitializeTarget();
+   83:   tflite::MicroProfiler profiler;
+   84: 
+   85:   uint32_t event_handle = profiler.BeginEvent("InitializeKeywordRunner");
+   86:   tflite::KeywordBenchmarkRunner* benchmark_runner =
+   87:       CreateBenchmarkRunner(&profiler);
+   88:   profiler.EndEvent(event_handle);
+   89:   profiler.Log();
+   90:   MicroPrintf("");  // null MicroPrintf serves as a newline.
+   91: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/benchmarks/micro_benchmark.h
+--- lines 33-46 ---
+   33:   // The lifetimes of model, op_resolver, tensor_arena, profiler must exceed
+   34:   // that of the created MicroBenchmarkRunner object.
+   35:   MicroBenchmarkRunner(const uint8_t* model,
+   36:                        const tflite::MicroOpResolver* op_resolver,
+   37:                        uint8_t* tensor_arena, int tensor_arena_size,
+   38:                        MicroProfilerInterface* profiler,
+   39:                        int num_resource_variables = 0)
+   40:       : allocator_(
+   41:             RecordingMicroAllocator::Create(tensor_arena, tensor_arena_size)),
+   42:         interpreter_(
+   43:             GetModel(model), *op_resolver, allocator_,
+   44:             MicroResourceVariables::Create(allocator_, num_resource_variables),
+   45:             profiler) {
+   46:     interpreter_.AllocateTensors();
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/decompress.h
+--- lines 30-43 ---
+   30: 
+   31:   DecompressionState(const uint8_t* compressed_indices,
+   32:                      const size_t count_indices,
+   33:                      const CompressionTensorData& comp_data,
+   34:                      const size_t num_channels,
+   35:                      MicroProfilerInterface* profiler = nullptr)
+   36:       : compressed_indices_(compressed_indices),
+   37:         count_indices_(count_indices),
+   38:         comp_data_(comp_data),
+   39:         num_channels_(num_channels),
+   40:         micro_profiler_(profiler) {}
+   41: 
+   42:   DecompressionState(const DecompressionState& other)
+   43:       : compressed_indices_(other.compressed_indices_),
+--- lines 77-89 ---
+   77:       comp_data_.data.lut_data->compressed_bit_width;
+   78:   const size_t elements_per_channel_ =
+   79:       comp_data_.data.lut_data->use_alternate_axis
+   80:           ? 1
+   81:           : count_indices_ / num_channels_;
+   82:   MicroProfilerInterface* micro_profiler_;
+   83: };
+   84: 
+   85: #endif  // USE_TFLM_COMPRESSION
+   86: 
+   87: }  // namespace tflite
+   88: 
+   89: #endif  // TENSORFLOW_LITE_MICRO_MICRO_KERNELS_DECOMPRESS_H_
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/decompress_common.cc
+--- lines 25-38 ---
+   25: #include "tensorflow/lite/micro/micro_profiler.h"
+   26: 
+   27: namespace tflite {
+   28: 
+   29: void DecompressionState::DecompressToBufferWidth4_16(int8_t* buffer) {
+   30:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+   31: 
+   32:   const size_t stride = comp_data_.data.lut_data->value_table_channel_stride;
+   33:   const uint8_t* value_table =
+   34:       static_cast<const uint8_t*>(comp_data_.data.lut_data->value_table);
+   35:   const size_t max_count = elements_per_channel_;
+   36:   size_t current_offset = 0;
+   37: 
+   38:   for (size_t channel = 0; channel < num_channels_; channel++) {
+--- lines 102-115 ---
+  102:     value_table += stride;
+  103:   }
+  104: }
+  105: 
+  106: void DecompressionState::DecompressToBufferWidth2_16(int8_t* buffer) {
+  107:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  108: 
+  109:   const size_t stride = comp_data_.data.lut_data->value_table_channel_stride;
+  110:   const uint8_t* value_table =
+  111:       static_cast<const uint8_t*>(comp_data_.data.lut_data->value_table);
+  112:   const size_t max_count = elements_per_channel_;
+  113:   size_t current_offset = 0;
+  114: 
+  115:   for (size_t channel = 0; channel < num_channels_; channel++) {
+--- lines 179-192 ---
+  179:     value_table += stride;
+  180:   }
+  181: }
+  182: 
+  183: void DecompressionState::DecompressToBufferWidth3_32(int8_t* buffer) {
+  184:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  185: 
+  186:   const size_t stride = comp_data_.data.lut_data->value_table_channel_stride;
+  187:   const uint8_t* value_table =
+  188:       static_cast<const uint8_t*>(comp_data_.data.lut_data->value_table);
+  189:   const size_t max_count = elements_per_channel_;
+  190:   size_t current_offset = 0;
+  191: 
+  192:   for (size_t channel = 0; channel < num_channels_; channel++) {
+--- lines 313-326 ---
+  313: 
+  314: // TODO(ddavis-2015): templating GetNextTableIndexWidth<N> makes this method
+  315: // more than 2x faster, but with a large code size increase
+  316: template <typename T>
+  317: void DecompressionState::DecompressToBufferWidthAny(T* buffer) {
+  318:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  319: 
+  320:   if (comp_data_.data.lut_data->use_alternate_axis) {
+  321:     const size_t stride = comp_data_.data.lut_data->value_table_channel_stride;
+  322:     size_t current_offset = 0;
+  323:     size_t count = count_indices_;
+  324: 
+  325:     while (count > 0) {
+  326:       const T* value_table =
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/strided_slice/integration_tests.cc
+--- lines 136-149 ---
+  136: 
+  137: void RunModel(const uint8_t* model, const int16_t* input0,
+  138:               const uint32_t input0_size, const int16_t* golden,
+  139:               const uint32_t golden_size, const char* name) {
+  140:   InitializeTarget();
+  141:   MicroProfiler profiler;
+  142:   PythonOpsResolver op_resolver;
+  143: 
+  144:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+  145:                                kTensorArenaSize, nullptr, &profiler);
+  146:   interpreter.AllocateTensors();
+  147:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+  148:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(int16_t));
+  149:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/transpose_conv/integration_tests.cc
+--- lines 55-68 ---
+   55: void RunModel(const uint8_t* model, const int32_t* input0,
+   56:               const uint32_t input0_size, const int16_t* input1,
+   57:               const uint32_t input1_size, const int16_t* golden,
+   58:               const uint32_t golden_size, const char* name) {
+   59:   InitializeTarget();
+   60:   MicroProfiler profiler;
+   61:   PythonOpsResolver op_resolver;
+   62: 
+   63:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+   64:                                kTensorArenaSize, nullptr, &profiler);
+   65:   interpreter.AllocateTensors();
+   66:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+   67:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(int32_t));
+   68:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/sub/integration_tests.cc
+--- lines 55-68 ---
+   55: void RunModel(const uint8_t* model, const int16_t* input0,
+   56:               const uint32_t input0_size, const int16_t* input1,
+   57:               const uint32_t input1_size, const int16_t* golden,
+   58:               const uint32_t golden_size, const char* name) {
+   59:   InitializeTarget();
+   60:   MicroProfiler profiler;
+   61:   PythonOpsResolver op_resolver;
+   62: 
+   63:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+   64:                                kTensorArenaSize, nullptr, &profiler);
+   65:   interpreter.AllocateTensors();
+   66:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+   67:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(int16_t));
+   68:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/pad/integration_tests.cc
+--- lines 91-104 ---
+   91: 
+   92: void RunModel(const uint8_t* model, const int16_t* input0,
+   93:               const uint32_t input0_size, const int16_t* golden,
+   94:               const uint32_t golden_size, const char* name) {
+   95:   InitializeTarget();
+   96:   MicroProfiler profiler;
+   97:   PythonOpsResolver op_resolver;
+   98: 
+   99:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+  100:                                kTensorArenaSize, nullptr, &profiler);
+  101:   interpreter.AllocateTensors();
+  102:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+  103:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(int16_t));
+  104:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/add/integration_tests.cc
+--- lines 103-116 ---
+  103: void RunModel(const uint8_t* model, const int16_t* input0,
+  104:               const uint32_t input0_size, const int16_t* input1,
+  105:               const uint32_t input1_size, const int16_t* golden,
+  106:               const uint32_t golden_size, const char* name) {
+  107:   InitializeTarget();
+  108:   MicroProfiler profiler;
+  109:   PythonOpsResolver op_resolver;
+  110: 
+  111:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+  112:                                kTensorArenaSize, nullptr, &profiler);
+  113:   interpreter.AllocateTensors();
+  114:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+  115:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(int16_t));
+  116:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/conv/integration_tests.cc
+--- lines 100-113 ---
+  100: 
+  101: void RunModel(const uint8_t* model, const int16_t* input0,
+  102:               const uint32_t input0_size, const int16_t* golden,
+  103:               const uint32_t golden_size, const char* name) {
+  104:   InitializeTarget();
+  105:   MicroProfiler profiler;
+  106:   PythonOpsResolver op_resolver;
+  107: 
+  108:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+  109:                                kTensorArenaSize, nullptr, &profiler);
+  110:   interpreter.AllocateTensors();
+  111:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+  112:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(int16_t));
+  113:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/leaky_relu/integration_tests.cc
+--- lines 103-116 ---
+  103: 
+  104: void RunModel(const uint8_t* model, const int16_t* input0,
+  105:               const uint32_t input0_size, const int16_t* golden,
+  106:               const uint32_t golden_size, const char* name) {
+  107:   InitializeTarget();
+  108:   MicroProfiler profiler;
+  109:   PythonOpsResolver op_resolver;
+  110: 
+  111:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+  112:                                kTensorArenaSize, nullptr, &profiler);
+  113:   interpreter.AllocateTensors();
+  114:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+  115:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(int16_t));
+  116:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/integration_tests/seanet/quantize/integration_tests.cc
+--- lines 41-54 ---
+   41: template <typename inputT, typename outputT>
+   42: void RunModel(const uint8_t* model, const inputT* input0,
+   43:               const uint32_t input0_size, const outputT* golden,
+   44:               const uint32_t golden_size, const char* name) {
+   45:   InitializeTarget();
+   46:   MicroProfiler profiler;
+   47:   PythonOpsResolver op_resolver;
+   48: 
+   49:   MicroInterpreter interpreter(GetModel(model), op_resolver, tensor_arena,
+   50:                                kTensorArenaSize, nullptr, &profiler);
+   51:   interpreter.AllocateTensors();
+   52:   TfLiteTensor* input_tensor0 = interpreter.input(0);
+   53:   TF_LITE_MICRO_EXPECT_EQ(input_tensor0->bytes, input0_size * sizeof(inputT));
+   54:   memcpy(interpreter.input(0)->data.raw, input0, input_tensor0->bytes);
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/examples/hello_world/hello_world_test.cc
+--- lines 34-47 ---
+   34:   return kTfLiteOk;
+   35: }
+   36: }  // namespace
+   37: 
+   38: TfLiteStatus ProfileMemoryAndLatency() {
+   39:   tflite::MicroProfiler profiler;
+   40:   HelloWorldOpResolver op_resolver;
+   41:   TF_LITE_ENSURE_STATUS(RegisterOps(op_resolver));
+   42: 
+   43:   // Arena size just a round number. The exact arena usage can be determined
+   44:   // using the RecordingMicroInterpreter.
+   45:   constexpr int kTensorArenaSize = 3000;
+   46:   uint8_t tensor_arena[kTensorArenaSize];
+   47:   constexpr int kNumResourceVariables = 24;
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/examples/memory_footprint/interpreter_memory_footprint.cc
+--- lines 35-48 ---
+   35:   constexpr int kTensorArenaSize = 1024;
+   36:   alignas(16) uint8_t tensor_arena[kTensorArenaSize];
+   37:   uint8_t runner_buffer[sizeof(InterpreterMemoryFootprintRunner)];
+   38: 
+   39:   tflite::InitializeTarget();
+   40:   tflite::MicroProfiler profiler;
+   41: 
+   42:   InterpreterMemoryFootprintOpResolver op_resolver;
+   43: 
+   44:   // Do NOT allocate any OP so that the binary does not include any kernels.
+   45: 
+   46:   // Use placement new as this is the standar way to create a new object in
+   47:   // the TFLM code base. This is to avoid unnecessary dynamic memory allocation
+   48:   // code in the binary.
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/tools/benchmarking/generic_model_benchmark.cc
+--- lines 82-95 ---
+   82:  */
+   83: 
+   84: namespace tflite {
+   85: namespace {
+   86: 
+   87: using Profiler = ::tflite::MicroProfiler;
+   88: 
+   89: // Seed used for the random input. Input data shouldn't affect invocation
+   90: // timing so randomness isn't really needed.
+   91: constexpr uint32_t kRandomSeed = 0xFB;
+   92: 
+   93: #if !defined(GENERIC_BENCHMARK_USING_BUILTIN_MODEL)
+   94: constexpr size_t kTensorArenaSize = 3e6;
+   95: constexpr size_t kModelSize = 2e6;
+--- lines 223-236 ---
+  223: #ifdef USE_ALT_DECOMPRESSION_MEM
+  224:   std::initializer_list<tflite::MicroContext::AlternateMemoryRegion>
+  225:       alt_memory_region = {{g_alt_memory, kAltMemorySize}};
+  226: #endif  // USE_ALT_DECOMPRESSION_MEM
+  227: 
+  228:   uint32_t event_handle = profiler.BeginEvent("tflite::GetModel");
+  229:   const tflite::Model* model = tflite::GetModel(model_data);
+  230:   profiler.EndEvent(event_handle);
+  231: 
+  232:   event_handle = profiler.BeginEvent("tflite::CreateOpResolver");
+  233:   TflmOpResolver op_resolver;
+  234:   status = CreateOpResolver(op_resolver);
+  235:   if (status != kTfLiteOk) {
+  236:     MicroPrintf("tflite::CreateOpResolver failed");
+--- lines 239-252 ---
+  239:   profiler.EndEvent(event_handle);
+  240: 
+  241:   event_handle = profiler.BeginEvent("tflite::RecordingMicroAllocator::Create");
+  242:   tflite::RecordingMicroAllocator* allocator(
+  243:       tflite::RecordingMicroAllocator::Create(tensor_arena, kTensorArenaSize));
+  244:   profiler.EndEvent(event_handle);
+  245:   event_handle = profiler.BeginEvent("tflite::MicroInterpreter instantiation");
+  246:   tflite::RecordingMicroInterpreter interpreter(
+  247:       model, op_resolver, allocator,
+  248:       tflite::MicroResourceVariables::Create(allocator, kNumResourceVariable),
+  249:       &profiler);
+  250:   profiler.EndEvent(event_handle);
+  251: 
+  252: #ifdef USE_ALT_DECOMPRESSION_MEM
+--- lines 255-268 ---
+  255:   status = interpreter.SetDecompressionMemory(alt_memory_region);
+  256:   if (status != kTfLiteOk) {
+  257:     MicroPrintf("tflite::MicroInterpreter::SetDecompressionMemory failed");
+  258:     return -1;
+  259:   }
+  260:   profiler.EndEvent(event_handle);
+  261: #endif  // USE_ALT_DECOMPRESSION_MEM
+  262: 
+  263:   event_handle =
+  264:       profiler.BeginEvent("tflite::MicroInterpreter::AllocateTensors");
+  265:   status = interpreter.AllocateTensors();
+  266:   if (status != kTfLiteOk) {
+  267:     MicroPrintf("tflite::MicroInterpreter::AllocateTensors failed");
+  268:     return -1;
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/decompress.cc
+--- lines 50-63 ---
+   50:   void DecompressToBufferWidthAnyInt32_Xtensa(int32_t* buffer);
+   51:   void DecompressToBufferWidthAnyInt64_Xtensa(int64_t* buffer);
+   52: };
+   53: 
+   54: void DecompressionStateXtensa::DecompressToBufferWidth4_Xtensa(int8_t* buffer) {
+   55:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+   56: 
+   57:   ae_int8x8 d_shuffle_t = AE_MOVINT8X8_FROMINT64(0xFB73EA62D951C840LL);
+   58:   ae_int8x8 d_shuffle_value_t = AE_MOVINT8X8_FROMINT64(0x08192A3B4C5D6E7FLL);
+   59:   int elements_per_channel_t_by_4 = elements_per_channel_ >> 4;
+   60:   int elements_per_channel_t_rem = elements_per_channel_ & 0xF;
+   61:   int j;
+   62: 
+   63:   ae_int8x8 d_out1, d_out2;
+--- lines 107-120 ---
+  107:   }
+  108:   AE_SA128POS_FP(align_store, (ae_int8x16*)p_out_tmp);
+  109: }
+  110: 
+  111: void DecompressionStateXtensa::DecompressToBufferWidth3_Xtensa(int8_t* buffer) {
+  112:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  113: 
+  114:   int i, j;
+  115:   ae_int8* __restrict p_out_tmp = (ae_int8*)buffer;
+  116:   ae_int8x8* pIn_tmp = (ae_int8x8*)compressed_indices_;
+  117:   const uint8_t* __restrict value_table =
+  118:       static_cast<const uint8_t*>(comp_data_.data.lut_data->value_table);
+  119: 
+  120:   const uint8_t* __restrict value_table_t = value_table;
+--- lines 229-242 ---
+  229:   }
+  230:   AE_SA128POS_FP(align_store, (ae_int8x16*)p_out_tmp);
+  231: }
+  232: 
+  233: void DecompressionStateXtensa::DecompressToBufferWidth2_Xtensa(int8_t* buffer) {
+  234:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  235: 
+  236:   int i, j;
+  237:   ae_int8* __restrict p_out_tmp = (ae_int8*)buffer;
+  238:   ae_int8x8* pIn_tmp = (ae_int8x8*)compressed_indices_;
+  239:   const uint8_t* __restrict value_table =
+  240:       static_cast<const uint8_t*>(comp_data_.data.lut_data->value_table);
+  241: 
+  242:   const uint8_t* __restrict value_table_t = value_table;
+--- lines 347-360 ---
+  347:   AE_SA128POS_FP(align_store, (ae_int8x16*)p_out_tmp);
+  348: }
+  349: 
+  350: void DecompressionStateXtensa::DecompressToBufferWidthAnyInt8_Xtensa(
+  351:     int8_t* buffer) {
+  352:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  353: 
+  354:   const int stride = comp_data_.data.lut_data->value_table_channel_stride;
+  355:   const uint8_t* __restrict value_table =
+  356:       static_cast<const uint8_t*>(comp_data_.data.lut_data->value_table);
+  357: 
+  358:   int num_channels_t = num_channels_;
+  359:   short* __restrict p_stream = (short*)compressed_indices_;
+  360:   uint32_t index;
+--- lines 417-430 ---
+  417:   }
+  418: }
+  419: 
+  420: void DecompressionStateXtensa::DecompressToBufferWidthAnyInt16_Xtensa(
+  421:     int16_t* buffer) {
+  422:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  423: 
+  424:   const int stride = comp_data_.data.lut_data->value_table_channel_stride;
+  425:   const uint16_t* __restrict value_table =
+  426:       static_cast<const uint16_t*>(comp_data_.data.lut_data->value_table);
+  427: 
+  428:   int num_channels_t = num_channels_;
+  429:   short* __restrict p_stream = (short*)compressed_indices_;
+  430:   uint32_t index;
+--- lines 468-481 ---
+  468:   }
+  469: }
+  470: 
+  471: void DecompressionStateXtensa::DecompressToBufferWidthAnyInt32_Xtensa(
+  472:     int32_t* buffer) {
+  473:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  474: 
+  475:   const int stride = comp_data_.data.lut_data->value_table_channel_stride;
+  476:   const uint32_t* __restrict value_table =
+  477:       static_cast<const uint32_t*>(comp_data_.data.lut_data->value_table);
+  478: 
+  479:   int num_channels_t = num_channels_;
+  480:   short* __restrict p_stream = (short*)compressed_indices_;
+  481:   uint32_t index;
+--- lines 519-532 ---
+  519:   }
+  520: }
+  521: 
+  522: void DecompressionStateXtensa::DecompressToBufferWidthAnyInt64_Xtensa(
+  523:     int64_t* buffer) {
+  524:   ScopedMicroProfiler scoped_profiler(__func__, micro_profiler_);
+  525: 
+  526:   const int stride = comp_data_.data.lut_data->value_table_channel_stride;
+  527:   const uint64_t* __restrict value_table =
+  528:       static_cast<const uint64_t*>(comp_data_.data.lut_data->value_table);
+  529: 
+  530:   int num_channels_t = num_channels_;
+  531:   short* __restrict p_stream = (short*)compressed_indices_;
+  532:   uint32_t index;
+
+========== 3. ETHOS-U DELEGATION / GRAPH REPLACEMENT ==========
+
+--- ROOT: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro ---
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/test_helpers.cc
+--- lines 1648-1664 ---
+ 1648: }
+ 1649: 
+ 1650: void* MockCustom::Init(TfLiteContext* context, const char* buffer,
+ 1651:                        size_t length) {
+ 1652:   // We don't support delegate in TFL micro. This is a weak check to test if
+ 1653:   // context struct being zero-initialized.
+ 1654:   TFLITE_DCHECK(context->ReplaceNodeSubsetsWithDelegateKernels == nullptr);
+ 1655:   freed_ = false;
+ 1656:   // Do nothing.
+ 1657:   return nullptr;
+ 1658: }
+ 1659: 
+ 1660: void MockCustom::Free(TfLiteContext* context, void* buffer) { freed_ = true; }
+ 1661: 
+ 1662: TfLiteStatus MockCustom::Prepare(TfLiteContext* context, TfLiteNode* node) {
+ 1663:   return kTfLiteOk;
+ 1664: }
+--- lines 1696-1712 ---
+ 1696: }
+ 1697: 
+ 1698: void* MultipleInputs::Init(TfLiteContext* context, const char* buffer,
+ 1699:                            size_t length) {
+ 1700:   // We don't support delegate in TFL micro. This is a weak check to test if
+ 1701:   // context struct being zero-initialized.
+ 1702:   TFLITE_DCHECK(context->ReplaceNodeSubsetsWithDelegateKernels == nullptr);
+ 1703:   freed_ = false;
+ 1704:   // Do nothing.
+ 1705:   return nullptr;
+ 1706: }
+ 1707: 
+ 1708: void MultipleInputs::Free(TfLiteContext* context, void* buffer) {
+ 1709:   freed_ = true;
+ 1710: }
+ 1711: 
+ 1712: TfLiteStatus MultipleInputs::Prepare(TfLiteContext* context, TfLiteNode* node) {
+--- lines 1750-1766 ---
+ 1750:   return &r;
+ 1751: }
+ 1752: 
+ 1753: void* NoOp::Init(TfLiteContext* context, const char* buffer, size_t length) {
+ 1754:   // We don't support delegate in TFL micro. This is a weak check to test if
+ 1755:   // context struct being zero-initialized.
+ 1756:   TFLITE_DCHECK(context->ReplaceNodeSubsetsWithDelegateKernels == nullptr);
+ 1757:   freed_ = false;
+ 1758:   // Do nothing.
+ 1759:   return nullptr;
+ 1760: }
+ 1761: 
+ 1762: void NoOp::Free(TfLiteContext* context, void* buffer) { freed_ = true; }
+ 1763: 
+ 1764: TfLiteStatus NoOp::Prepare(TfLiteContext* context, TfLiteNode* node) {
+ 1765:   return kTfLiteOk;
+ 1766: }
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+--- lines 213-229 ---
+  213:    * cycles are NOT the accelerator's internal active-cycle counter.
+  214:    */
+  215:   struct TcnV6ProfileTopEntry {
+  216:     uint32_t operator_index;
+  217:     uint32_t cycles;
+  218:     const char* name;
+  219:     bool is_ethosu;
+  220:   };
+  221: 
+  222:   static uint64_t tcn_v6_cpu_kernel_cycles = 0;
+  223:   static uint64_t tcn_v6_ethosu_call_cycles = 0;
+  224:   static uint32_t tcn_v6_cpu_kernel_count = 0;
+  225:   static uint32_t tcn_v6_ethosu_call_count = 0;
+  226:   static TcnV6ProfileTopEntry tcn_v6_top[8] = {};
+  227: 
+  228:   if (subgraph_idx == 0) {
+  229:     tcn_v6_cpu_kernel_cycles = 0;
+--- lines 232-248 ---
+  232:     tcn_v6_ethosu_call_count = 0;
+  233: 
+  234:     for (auto& entry : tcn_v6_top) {
+  235:       entry.operator_index = 0;
+  236:       entry.cycles = 0;
+  237:       entry.name = nullptr;
+  238:       entry.is_ethosu = false;
+  239:     }
+  240:   }
+  241: 
+  242:   const int64_t tcn_v6_graph_start_ms = k_uptime_get();
+  243:   TfLiteStatus tcn_v6_last_invoke_status = kTfLiteOk;
+  244: 
+  245:   int previous_subgraph_idx = current_subgraph_index_;
+  246:   uint32_t previous_operator_idx = current_operator_index_;
+  247:   current_subgraph_index_ = subgraph_idx;
+  248: 
+--- lines 273-289 ---
+  273: 
+  274:     TFLITE_DCHECK(registration->invoke);
+  275:     const uint32_t tcn_v6_op_start_cycles = k_cycle_get_32();
+  276:     TfLiteStatus invoke_status = registration->invoke(context_, node);
+  277:     const uint32_t tcn_v6_op_cycles = k_cycle_get_32() - tcn_v6_op_start_cycles;
+  278:     const char* tcn_v6_op_name = OpNameFromRegistration(registration);
+  279:     const bool tcn_v6_is_ethosu = (registration->builtin_code == BuiltinOperator_CUSTOM && registration->custom_name != nullptr && std::strcmp(registration->custom_name, "ethos-u") == 0);
+  280:     tcn_v6_last_invoke_status = invoke_status;
+  281:     if (tcn_v6_is_ethosu) {
+  282:       tcn_v6_ethosu_call_cycles += tcn_v6_op_cycles;
+  283:       ++tcn_v6_ethosu_call_count;
+  284:     } else {
+  285:       tcn_v6_cpu_kernel_cycles += tcn_v6_op_cycles;
+  286:       ++tcn_v6_cpu_kernel_count;
+  287:     }
+  288:     int tcn_v6_min_slot = 0;
+  289:     for (int j = 1; j < 8; ++j) {
+--- lines 316-332 ---
+  316: 
+  317:   if (subgraph_idx == 0) {
+  318:     const int64_t tcn_v6_graph_elapsed_ms =
+  319:         k_uptime_get() - tcn_v6_graph_start_ms;
+  320: 
+  321:     const uint64_t tcn_v6_operator_total_cycles =
+  322:         tcn_v6_cpu_kernel_cycles + tcn_v6_ethosu_call_cycles;
+  323: 
+  324:     const uint32_t tcn_v6_cpu_pct_x100 =
+  325:         tcn_v6_operator_total_cycles == 0
+  326:             ? 0
+  327:             : static_cast<uint32_t>(
+  328:                   (tcn_v6_cpu_kernel_cycles * 10000ULL) /
+  329:                   tcn_v6_operator_total_cycles);
+  330: 
+  331:     const uint32_t tcn_v6_ethosu_pct_x100 =
+  332:         tcn_v6_operator_total_cycles == 0
+--- lines 333-349 ---
+  333:             ? 0
+  334:             : static_cast<uint32_t>(
+  335:                   (tcn_v6_ethosu_call_cycles * 10000ULL) /
+  336:                   tcn_v6_operator_total_cycles);
+  337: 
+  338:     printk("TCN_V6_OPERATOR_PROFILE_SUMMARY: "
+  339:            "cpu_kernel_ops=%u ethosu_custom_ops=%u "
+  340:            "cpu_cycles_hi=%u cpu_cycles_lo=%u "
+  341:            "ethosu_call_cycles_hi=%u ethosu_call_cycles_lo=%u "
+  342:            "operator_cycles_hi=%u operator_cycles_lo=%u "
+  343:            "cpu_pct_x100=%u ethosu_call_pct_x100=%u "
+  344:            "graph_elapsed_ms=%lld status=%d\n",
+  345:            tcn_v6_cpu_kernel_count, tcn_v6_ethosu_call_count,
+  346:            static_cast<uint32_t>(tcn_v6_cpu_kernel_cycles >> 32),
+  347:            static_cast<uint32_t>(tcn_v6_cpu_kernel_cycles),
+  348:            static_cast<uint32_t>(tcn_v6_ethosu_call_cycles >> 32),
+  349:            static_cast<uint32_t>(tcn_v6_ethosu_call_cycles),
+--- lines 374-390 ---
+  374:       tcn_v6_printed[best] = true;
+  375: 
+  376:       printk("TCN_V6_OPERATOR_PROFILE_TOP: rank=%u "
+  377:              "op_index=%u class=%s cycles=%u name=%s\n",
+  378:              static_cast<uint32_t>(rank + 1),
+  379:              tcn_v6_top[best].operator_index,
+  380:              tcn_v6_top[best].is_ethosu ? "ETHOSU_CALL" : "MCU_KERNEL",
+  381:              tcn_v6_top[best].cycles,
+  382:              tcn_v6_top[best].name);
+  383:     }
+  384:   }
+  385: 
+  386:   current_subgraph_index_ = previous_subgraph_idx;
+  387:   current_operator_index_ = previous_operator_idx;
+  388:   return kTfLiteOk;
+  389: }
+  390: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_mutable_op_resolver.h
+--- lines 24-40 ---
+   24: #include "tensorflow/lite/kernels/op_macros.h"
+   25: #include "tensorflow/lite/micro/compatibility.h"
+   26: #include "tensorflow/lite/micro/kernels/add.h"
+   27: #include "tensorflow/lite/micro/kernels/batch_matmul.h"
+   28: #include "tensorflow/lite/micro/kernels/conv.h"
+   29: #include "tensorflow/lite/micro/kernels/depthwise_conv.h"
+   30: #include "tensorflow/lite/micro/kernels/ethosu.h"
+   31: #include "tensorflow/lite/micro/kernels/fully_connected.h"
+   32: #include "tensorflow/lite/micro/kernels/maximum_minimum.h"
+   33: #include "tensorflow/lite/micro/kernels/micro_ops.h"
+   34: #include "tensorflow/lite/micro/kernels/mul.h"
+   35: #include "tensorflow/lite/micro/kernels/pooling.h"
+   36: #include "tensorflow/lite/micro/kernels/reduce.h"
+   37: #include "tensorflow/lite/micro/kernels/softmax.h"
+   38: #include "tensorflow/lite/micro/kernels/svdf.h"
+   39: #include "tensorflow/lite/micro/kernels/transpose_conv.h"
+   40: #include "tensorflow/lite/micro/kernels/unidirectional_sequence_lstm.h"
+--- lines 268-284 ---
+  268:   }
+  269: 
+  270:   TfLiteStatus AddEqual() {
+  271:     return AddBuiltin(BuiltinOperator_EQUAL, Register_EQUAL(), ParseEqual);
+  272:   }
+  273: 
+  274:   TfLiteStatus AddEthosU() {
+  275:     TFLMRegistration* registration = tflite::Register_ETHOSU();
+  276:     if (registration) {
+  277:       return AddCustom(tflite::GetString_ETHOSU(), registration);
+  278:     }
+  279:     return kTfLiteOk;
+  280:   }
+  281: 
+  282:   TfLiteStatus AddExp() {
+  283:     return AddBuiltin(BuiltinOperator_EXP, Register_EXP(), ParseExp);
+  284:   }
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/cortex_m_corstone_300/system_setup.cc
+--- lines 11-27 ---
+   11: WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   12: See the License for the specific language governing permissions and
+   13: limitations under the License.
+   14: ==============================================================================*/
+   15: 
+   16: #ifdef ETHOS_U
+   17: #include <ethosu_driver.h>
+   18: #include <inttypes.h>
+   19: #include <pmu_ethosu.h>
+   20: 
+   21: #include <algorithm>
+   22: #endif
+   23: 
+   24: // This is set in micro/tools/make/targets/cortex_m_corstone_300_makefile.inc.
+   25: // It is needed for the calls to NVIC_SetVector()/NVIC_EnableIR(),
+   26: #include CMSIS_DEVICE_ARM_CORTEX_M_XX_HEADER_FILE
+   27: 
+--- lines 32-48 ---
+   32: #ifdef ETHOS_U
+   33: 
+   34: bool npuPmuCycleCounterIsSet;
+   35: uint64_t npuPmuCycleCounter;
+   36: 
+   37: extern "C" {
+   38: void ethosu_inference_begin(struct ethosu_driver* drv, void* userArg) {
+   39:   // Enable PMU
+   40:   ETHOSU_PMU_Enable(drv);
+   41: 
+   42:   // Enable cycle counter
+   43:   ETHOSU_PMU_PMCCNTR_CFG_Set_Stop_Event(drv, ETHOSU_PMU_NPU_IDLE);
+   44:   ETHOSU_PMU_PMCCNTR_CFG_Set_Start_Event(drv, ETHOSU_PMU_NPU_ACTIVE);
+   45:   ETHOSU_PMU_CNTR_Enable(drv, ETHOSU_PMU_CCNT_Msk);
+   46:   ETHOSU_PMU_CYCCNT_Reset(drv);
+   47: 
+   48:   // Reset all counters
+--- lines 52-68 ---
+   52: void ethosu_inference_end(struct ethosu_driver* drv, void* userArg) {
+   53:   // Save cycle counter
+   54:   npuPmuCycleCounter += ETHOSU_PMU_Get_CCNTR(drv);
+   55:   npuPmuCycleCounterIsSet = true;
+   56: 
+   57:   // Disable PMU
+   58:   ETHOSU_PMU_Disable(drv);
+   59: }
+   60: }
+   61: #endif
+   62: 
+   63: namespace tflite {
+   64: 
+   65: namespace {
+   66: #ifdef ETHOS_U
+   67: constexpr uint32_t kClocksPerSecond = 200e6;
+   68: #else
+--- lines 100-116 ---
+  100: #else
+  101:   return 0;
+  102: #endif
+  103: }
+  104: 
+  105: #ifdef ETHOS_U
+  106: #if defined(ETHOSU_FAST_MEMORY_SIZE) && ETHOSU_FAST_MEMORY_SIZE > 0
+  107: __attribute__((aligned(16), section(".bss.ethosu_scratch")))
+  108: uint8_t ethosu0_scratch[ETHOSU_FAST_MEMORY_SIZE];
+  109: #else
+  110: #define ethosu0_scratch 0
+  111: #define ETHOSU_FAST_MEMORY_SIZE 0
+  112: #endif
+  113: 
+  114: struct ethosu_driver ethosu0_driver;
+  115: 
+  116: void ethosuIrqHandler0() { ethosu_irq_handler(&ethosu0_driver); }
+--- lines 139-155 ---
+  139:   DWT->CTRL |= 1UL;
+  140: 
+  141: #endif
+  142: #endif
+  143: 
+  144: #ifdef ETHOS_U
+  145:   constexpr int ethosu_base_address = 0x48102000;
+  146:   constexpr int ethosu_irq = 56;
+  147:   constexpr int ethosu_irq_priority = 5;
+  148: 
+  149:   // Initialize Ethos-U NPU driver.
+  150:   if (ethosu_init(&ethosu0_driver, reinterpret_cast<void*>(ethosu_base_address),
+  151:                   ethosu0_scratch, ETHOSU_FAST_MEMORY_SIZE, 1, 1)) {
+  152:     MicroPrintf("Failed to initialize Ethos-U driver");
+  153:     return;
+  154:   }
+  155:   NVIC_SetVector(static_cast<IRQn_Type>(ethosu_irq),
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/benchmarks/person_detection_benchmark.cc
+--- lines 59-75 ---
+   59:   // We allocate PersonDetectionOpResolver from a global buffer
+   60:   // because the object's lifetime must exceed that of the
+   61:   // PersonDetectionBenchmarkRunner object.
+   62:   PersonDetectionOpResolver* op_resolver =
+   63:       new (op_resolver_buffer) PersonDetectionOpResolver();
+   64: #ifdef ETHOS_U
+   65:   op_resolver->AddEthosU();
+   66: #else
+   67:   op_resolver->AddFullyConnected(tflite::Register_FULLY_CONNECTED_INT8());
+   68:   op_resolver->AddConv2D(tflite::Register_CONV_2D_INT8REF());
+   69:   op_resolver->AddDepthwiseConv2D();
+   70:   op_resolver->AddSoftmax();
+   71:   op_resolver->AddAveragePool2D(tflite::Register_AVERAGE_POOL_2D_INT8());
+   72:   op_resolver->AddReshape();
+   73: #endif
+   74:   return new (benchmark_runner_buffer)
+   75:       PersonDetectionBenchmarkRunner(g_person_detect_model_data, op_resolver,
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethosu.h
+--- lines 9-25 ---
+    9: Unless required by applicable law or agreed to in writing, software
+   10: distributed under the License is distributed on an "AS IS" BASIS,
+   11: WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   12: See the License for the specific language governing permissions and
+   13: limitations under the License.
+   14: ==============================================================================*/
+   15: #ifndef TENSORFLOW_LITE_MICRO_KERNELS_ETHOSU_H_
+   16: #define TENSORFLOW_LITE_MICRO_KERNELS_ETHOSU_H_
+   17: 
+   18: #include "tensorflow/lite/c/common.h"
+   19: 
+   20: namespace tflite {
+   21: 
+   22: TFLMRegistration* Register_ETHOSU();
+   23: 
+   24: const char* GetString_ETHOSU();
+   25: 
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethosu.cc
+--- lines 17-27 ---
+   17: // This is a stub file for non-Ethos platforms
+   18: //
+   19: #include "tensorflow/lite/micro/micro_common.h"
+   20: 
+   21: namespace tflite {
+   22: 
+   23: TFLMRegistration* Register_ETHOSU() { return nullptr; }
+   24: 
+   25: const char* GetString_ETHOSU() { return ""; }
+   26: 
+   27: }  // namespace tflite
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/micro_ops.h
+--- lines 58-74 ---
+   58: TFLMRegistration Register_DEPTHWISE_CONV_2D();
+   59: TFLMRegistration Register_DEQUANTIZE();
+   60: TFLMRegistration Register_DIV();
+   61: TFLMRegistration Register_ELU();
+   62: TFLMRegistration Register_EMBEDDING_LOOKUP();
+   63: TFLMRegistration Register_EQUAL();
+   64: TFLMRegistration* Register_ETHOSU();
+   65: TFLMRegistration Register_EXP();
+   66: TFLMRegistration Register_EXPAND_DIMS();
+   67: TFLMRegistration Register_FILL();
+   68: TFLMRegistration Register_FLOOR();
+   69: TFLMRegistration Register_FLOOR_DIV();
+   70: TFLMRegistration Register_FLOOR_MOD();
+   71: TFLMRegistration Register_FULLY_CONNECTED();
+   72: TFLMRegistration Register_GATHER();
+   73: TFLMRegistration Register_GATHER_ND();
+   74: TFLMRegistration Register_GREATER();
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/examples/network_tester/network_tester_test.cc
+--- lines 91-107 ---
+   91:         "to supported version %d.\n",
+   92:         model->version(), TFLITE_SCHEMA_VERSION);
+   93:     return kTfLiteError;
+   94:   }
+   95: #ifdef ETHOS_U
+   96:   tflite::MicroMutableOpResolver<1> resolver;
+   97:   resolver.AddEthosU();
+   98: 
+   99: #else
+  100:   tflite::MicroMutableOpResolver<5> resolver;
+  101:   resolver.AddAveragePool2D(tflite::Register_AVERAGE_POOL_2D_INT8());
+  102:   resolver.AddConv2D(tflite::Register_CONV_2D_INT8());
+  103:   resolver.AddDepthwiseConv2D(tflite::Register_DEPTHWISE_CONV_2D_INT8());
+  104:   resolver.AddReshape();
+  105:   resolver.AddSoftmax(tflite::Register_SOFTMAX_INT8());
+  106: 
+  107: #endif
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/tools/benchmarking/op_resolver.h
+--- lines 52-68 ---
+   52:   TF_LITE_ENSURE_STATUS(op_resolver.AddDetectionPostprocess());
+   53:   TF_LITE_ENSURE_STATUS(op_resolver.AddDiv());
+   54:   TF_LITE_ENSURE_STATUS(op_resolver.AddElu());
+   55:   TF_LITE_ENSURE_STATUS(op_resolver.AddEmbeddingLookup());
+   56:   TF_LITE_ENSURE_STATUS(op_resolver.AddEnergy());
+   57:   TF_LITE_ENSURE_STATUS(op_resolver.AddEqual());
+   58:   TF_LITE_ENSURE_STATUS(op_resolver.AddEthosU());
+   59:   TF_LITE_ENSURE_STATUS(op_resolver.AddExp());
+   60:   TF_LITE_ENSURE_STATUS(op_resolver.AddExpandDims());
+   61:   TF_LITE_ENSURE_STATUS(op_resolver.AddFftAutoScale());
+   62:   TF_LITE_ENSURE_STATUS(op_resolver.AddFill());
+   63:   TF_LITE_ENSURE_STATUS(op_resolver.AddFilterBank());
+   64:   TF_LITE_ENSURE_STATUS(op_resolver.AddFilterBankLog());
+   65:   TF_LITE_ENSURE_STATUS(op_resolver.AddFilterBankSpectralSubtraction());
+   66:   TF_LITE_ENSURE_STATUS(op_resolver.AddFilterBankSquareRoot());
+   67:   TF_LITE_ENSURE_STATUS(op_resolver.AddFloor());
+   68:   TF_LITE_ENSURE_STATUS(op_resolver.AddFloorDiv());
+
+### /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+--- lines 10-26 ---
+   10: distributed under the License is distributed on an "AS IS" BASIS,
+   11: WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   12: See the License for the specific language governing permissions and
+   13: limitations under the License.
+   14: ==============================================================================*/
+   15: 
+   16: #include <ethosu_driver.h>
+   17: #include <zephyr/kernel.h>
+   18: #include <zephyr/sys/printk.h>
+   19: #include <stdint.h>
+   20: 
+   21: #include "flatbuffers/flexbuffers.h"
+   22: #include "tensorflow/lite/c/common.h"
+   23: #include "tensorflow/lite/micro/kernels/kernel_util.h"
+   24: #include "tensorflow/lite/micro/micro_context.h"
+   25: #include "tensorflow/lite/micro/micro_log.h"
+   26: 
+--- lines 89-105 ---
+   89:       context->GetScratchBuffer(context, data->base_addr_size_idx));
+   90: 
+   91:   const uint8_t* custom_data =
+   92:       static_cast<uint8_t const*>(node->custom_initial_data);
+   93:   auto root = flexbuffers::GetRoot(custom_data, node->custom_initial_data_size);
+   94:   co_type = root.AsInt8();
+   95:   if (co_type != CO_TYPE_ETHOSU) {
+   96:     MicroPrintf("CO_TYPE != ETHOSU");
+   97:     return kTfLiteError;
+   98:   }
+   99: 
+  100:   // Get command stream data address.
+  101:   tensor = context->GetEvalTensor(context, node->inputs->data[0]);
+  102:   cms_data = reinterpret_cast<void*>(tensor->data.uint8);
+  103: 
+  104:   // Get addresses to weights/scratch/input data.
+  105:   for (i = 1; i < node->inputs->size; ++i) {
+--- lines 157-173 ---
+  157:   // buffers using base address 1. This means that it is not possible to point
+  158:   // the input and output tensors outside of the TFLM arena.
+  159:   num_tensors = std::min(num_tensors, 8);
+  160: 
+  161:   const uint32_t tcn_v6_call_index = ++tcn_v6_npu_invocation_index;
+  162:   const int64_t tcn_v6_reserve_start_ms = k_uptime_get();
+  163:   struct ethosu_driver *drv = ethosu_reserve_driver();
+  164:   const uint32_t tcn_v6_reserve_ms = (uint32_t)(k_uptime_get() - tcn_v6_reserve_start_ms);
+  165:   const uint32_t tcn_v6_irq_before = tcn_v6_ethosu_irq_count_get();
+  166:   const int64_t tcn_v6_invoke_start_ms = k_uptime_get();
+  167:   result = ethosu_invoke_v3(
+  168:       drv, cms_data, data->cms_data_size, base_addrs,
+  169:       base_addrs_size, num_tensors,
+  170:       GetMicroContext(context)->external_context());
+  171:   const uint32_t tcn_v6_invoke_ms = (uint32_t)(k_uptime_get() - tcn_v6_invoke_start_ms);
+  172:   const uint32_t tcn_v6_irq_after = tcn_v6_ethosu_irq_count_get();
+  173:   const uint32_t tcn_v6_irq_delta = tcn_v6_irq_after - tcn_v6_irq_before;
+--- lines 194-207 ---
+  194:     return kTfLiteOk;
+  195:   }
+  196: }
+  197: 
+  198: }  // namespace
+  199: 
+  200: TFLMRegistration* Register_ETHOSU() {
+  201:   static TFLMRegistration r = tflite::micro::RegisterOp(Init, Prepare, Eval);
+  202:   return &r;
+  203: }
+  204: 
+  205: const char* GetString_ETHOSU() { return "ethos-u"; }
+  206: 
+  207: }  // namespace tflite
+
+--- ROOT: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src ---
+
+### /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+--- lines 1-15 ---
+    1: #include <stddef.h>
+    2: #include <stdint.h>
+    3: #include <zephyr/kernel.h>
+    4: #include <zephyr/sys/printk.h>
+    5: #include "sample317_ethosu_first_node_reference_20261125_090938.hpp"
+    6: #include "sample317_second_ethosu_builtin_ref_20261204.hpp"
+    7: #include "sample317_third_ethosu_builtin_ref_20261204.hpp"
+    8: #include "sample317_cvf4_cvf5_builtin_ref_20261204.hpp"
+    9: 
+   10: namespace {
+   11: 
+   12: uint32_t Sample317BoundaryCrc32(const uint8_t* data, uint32_t bytes) {
+   13:     uint32_t crc = 0xFFFFFFFFU;
+   14: 
+   15:     for (uint32_t i = 0; i < bytes; ++i) {
+--- lines 96-112 ---
+   96:            actual_min, actual_max, reference_min, reference_max);
+   97:     k_sleep(K_MSEC(45));
+   98: }
+   99: 
+  100: }  // namespace
+  101: 
+  102: extern "C" void tcn_v6_sample317_ethosu_boundary(
+  103:     const int8_t* data,
+  104:     uint32_t bytes,
+  105:     uint32_t invocation_index,
+  106:     uint32_t stage) {
+  107: 
+  108:     if (stage == 0U) {
+  109:         printk("TCN_V6_FIRST_ETHOS_INPUT_BEGIN: idx=%u bytes=%u\n",
+  110:                invocation_index, bytes);
+  111:         k_sleep(K_MSEC(35));
+  112: 
+--- lines 125-141 ---
+  125:         // Copy immediately before the existing 35ms sleep.
+  126:         // Static storage avoids adding 28.8KB to the thread stack.
+  127:         static int8_t tcn_v6_first_ethos_output_snapshot[28800U];
+  128: 
+  129:         const uint32_t tcn_v6_expected_output_bytes =
+  130:             static_cast<uint32_t>(
+  131:                 sizeof(sample317_ethosu_reference::kFirstEthosOutput));
+  132: 
+  133:         if (bytes == tcn_v6_expected_output_bytes) {
+  134:             for (uint32_t i = 0U; i < bytes; ++i) {
+  135:                 tcn_v6_first_ethos_output_snapshot[i] = data[i];
+  136:             }
+  137: 
+  138:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_BEGIN: idx=%u bytes=%u\n",
+  139:                    invocation_index, bytes);
+  140: 
+  141:             Sample317BoundaryReport(
+--- lines 153-169 ---
+  153:         }
+  154: 
+  155:         k_sleep(K_MSEC(35));
+  156: 
+  157:         Sample317BoundaryReport(
+  158:             "OUTPUT_AFTER_35MS", data, bytes,
+  159:             sample317_ethosu_reference::kFirstEthosOutput,
+  160:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosOutput)),
+  161:             invocation_index);
+  162: 
+  163: 
+  164:         // Compare the live output with the snapshot captured at callback entry.
+  165:         if (bytes == tcn_v6_expected_output_bytes) {
+  166:             uint32_t changed_bytes = 0U;
+  167:             uint32_t first_changed = 0xFFFFFFFFU;
+  168:             uint32_t max_change = 0U;
+  169: 
+--- lines 196-212 ---
+  196:                    bytes, changed_bytes, first_changed, max_change);
+  197:         }
+  198: 
+  199:         // Time/channel localization of the first Ethos-U output mismatch.
+  200:         // Tensor 54 is [1, 900, 32] INT8.
+  201:         if (bytes == static_cast<uint32_t>(
+  202:                 sizeof(sample317_ethosu_reference::kFirstEthosOutput))) {
+  203:             constexpr uint32_t kRows = 900U;
+  204:             constexpr uint32_t kChannels = 32U;
+  205:             constexpr uint32_t kWindowRows = 60U;
+  206:             constexpr uint32_t kWindows = 15U;
+  207:             constexpr uint32_t kBitmapBytes = (kRows + 7U) / 8U;
+  208:             constexpr uint32_t kFirstSamples = 30U;
+  209:             constexpr uint32_t kSavedRuns = 16U;
+  210: 
+  211:             struct MismatchSample {
+  212:                 uint16_t time;
+--- lines 214-230 ---
+  214:                 int8_t actual;
+  215:                 int8_t reference;
+  216:             };
+  217: 
+  218:             const int8_t* actual = tcn_v6_first_ethos_output_snapshot;
+  219:             const int8_t* reference =
+  220:                 sample317_ethosu_reference::kFirstEthosOutput;
+  221: 
+  222:             uint8_t affected_time_bitmap[kBitmapBytes] = {};
+  223:             uint32_t channel_count[kChannels] = {};
+  224:             uint32_t channel_max[kChannels] = {};
+  225:             uint32_t window_count[kWindows] = {};
+  226:             uint32_t window_rows[kWindows] = {};
+  227:             uint32_t window_max[kWindows] = {};
+  228:             uint32_t window_first[kWindows];
+  229:             uint32_t window_last[kWindows] = {};
+  230:             MismatchSample first_samples[kFirstSamples] = {};
+--- lines 432-448 ---
+  432:             }
+  433: 
+  434:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_END: mismatches=%u "
+  435:                    "expected_bytes=%u\n",
+  436:                    total_mismatches,
+  437:                    static_cast<uint32_t>(
+  438:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  439:         } else {
+  440:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_SKIP: bytes=%u expected=%u\n",
+  441:                    bytes,
+  442:                    static_cast<uint32_t>(
+  443:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  444:         }
+  445: 
+  446:         printk("TCN_V6_FIRST_ETHOS_OUTPUT_END\n");
+  447:         k_sleep(K_MSEC(35));
+  448:     } else {
+--- lines 788-804 ---
+  788:     if (!ValidateAndPopulateInputs(interpreter) ||
+  789:         !ValidateOutput(interpreter)) {
+  790:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  791:         return;
+  792:     }
+  793: 
+  794:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  795:            model.ContainsEthosUOperator() ? 1U : 0U);
+  796: 
+  797:     printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  798:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  799:            static_cast<unsigned int>(sizeof(activationBuf)));
+  800: 
+  801: 
+  802:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  803: 
+  804:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+--- lines 1023-1039 ---
+ 1023:   );
+ 1024: }
+ 1025: 
+ 1026: }  // namespace
+ 1027: 
+ 1028: 
+ 1029: extern "C" void tcn_v6_repeat_ethosu_boundary(
+ 1030:     const int8_t* data,
+ 1031:     uint32_t bytes,
+ 1032:     uint32_t invocation_index,
+ 1033:     uint32_t stage) {
+ 1034: 
+ 1035:   const int slot = TcnV6RepeatSlot(invocation_index);
+ 1036: 
+ 1037:   if (slot < 0 || data == nullptr || bytes == 0u || stage > 1u) {
+ 1038:     return;
+ 1039:   }
+--- lines 1051-1067 ---
+ 1051:         ref
+ 1052:     );
+ 1053: 
+ 1054:   } else {
+ 1055:     const int8_t* ref =
+ 1056:         (bytes == 28800u)
+ 1057:             ? sample317_ethosu_reference::kFirstEthosOutput
+ 1058:             : nullptr;
+ 1059: 
+ 1060:     TcnV6RepeatFillStats(
+ 1061:         &g_tcn_v6_output_stats[slot],
+ 1062:         data,
+ 1063:         bytes,
+ 1064:         ref
+ 1065:     );
+ 1066:   }
+ 1067: }
+--- lines 1085-1101 ---
+ 1085:   g_tcn_v6_profile[slot].invoke_ms = invoke_ms;
+ 1086:   g_tcn_v6_profile[slot].irq_delta = irq_delta;
+ 1087: }
+ 1088: 
+ 1089: 
+ 1090: 
+ 1091: extern "C" void tcn_v6_repeat_ethosu_boundary2(
+ 1092:     const int8_t* data,
+ 1093:     uint32_t bytes,
+ 1094:     uint32_t invocation_index,
+ 1095:     uint32_t stage) {
+ 1096: 
+ 1097:   const int slot = TcnV6RepeatSecondSlot(invocation_index);
+ 1098: 
+ 1099:   if (slot < 0 || data == nullptr || bytes == 0u || stage > 1u) {
+ 1100:     return;
+ 1101:   }
+--- lines 1112-1128 ---
+ 1112:         bytes,
+ 1113:         ref
+ 1114:     );
+ 1115: 
+ 1116:   } else {
+ 1117:     const int8_t* ref =
+ 1118:         (bytes == sample317_second_ethosu_reference::kSecondEthosOutputCount)
+ 1119:             ? sample317_second_ethosu_reference::kSecondEthosOutput
+ 1120:             : nullptr;
+ 1121: 
+ 1122:     TcnV6RepeatFillStats(
+ 1123:         &g_tcn_v6_second_output_stats[slot],
+ 1124:         data,
+ 1125:         bytes,
+ 1126:         ref
+ 1127:     );
+ 1128:   }
+--- lines 1275-1291 ---
+ 1275:            match,
+ 1276:            r.ifm_address,
+ 1277:            r.staging_address);
+ 1278:   }
+ 1279: }
+ 1280: 
+ 1281: extern "C" void tcn_v6_repeat_third_ethosu_boundary(
+ 1282:     const int8_t* data,
+ 1283:     uint32_t bytes,
+ 1284:     uint32_t invocation_index,
+ 1285:     uint32_t stage) {
+ 1286:   const int slot = TcnV6ThirdSlot(invocation_index);
+ 1287:   if (slot < 0 || stage > 1u) {
+ 1288:     return;
+ 1289:   }
+ 1290: 
+ 1291:   TcnV6ThirdBoundaryRecord& record =
+--- lines 1299-1315 ---
+ 1299:   record.max_value = 0;
+ 1300: 
+ 1301:   const int8_t* reference = nullptr;
+ 1302:   uint32_t expected_bytes = 0u;
+ 1303: 
+ 1304:   if (stage == 0u) {
+ 1305:     reference = sample317_third_ethosu_reference::kThirdEthosInput;
+ 1306:     expected_bytes = static_cast<uint32_t>(
+ 1307:         sample317_third_ethosu_reference::kThirdEthosInputCount);
+ 1308:   } else {
+ 1309:     reference = sample317_third_ethosu_reference::kThirdEthosOutput;
+ 1310:     expected_bytes = static_cast<uint32_t>(
+ 1311:         sample317_third_ethosu_reference::kThirdEthosOutputCount);
+ 1312:   }
+ 1313: 
+ 1314:   if (data == nullptr || bytes != expected_bytes) {
+ 1315:     return;
+--- lines 1331-1347 ---
+ 1331:     if (value > record.max_value) {
+ 1332:       record.max_value = value;
+ 1333:     }
+ 1334:   }
+ 1335: }
+ 1336: 
+ 1337: extern "C" void tcn_v6_repeat_third_ethosu_profile(
+ 1338:     uint32_t invocation_index,
+ 1339:     int32_t status,
+ 1340:     uint32_t driver_valid,
+ 1341:     uint32_t invoke_ms,
+ 1342:     uint32_t irq_delta) {
+ 1343:   const int slot = TcnV6ThirdSlot(invocation_index);
+ 1344:   if (slot < 0) {
+ 1345:     return;
+ 1346:   }
+ 1347: 
+--- lines 1369-1385 ---
+ 1369: 
+ 1370:     printk("TCN_V6_REPEAT_THIRD_PARTITION_INPUT: "
+ 1371:            "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+ 1372:            "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+ 1373:            run + 1u, indices[run], ifm.seen, ifm.bytes,
+ 1374:            ifm.crc32,
+ 1375:            sample317_third_ethosu_reference::kThirdEthosInputCrc32,
+ 1376:            ifm.ref_mismatch, ifm.min_value, ifm.max_value);
+ 1377: 
+ 1378:     printk("TCN_V6_REPEAT_THIRD_PARTITION_OUTPUT: "
+ 1379:            "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+ 1380:            "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+ 1381:            run + 1u, indices[run], ofm.seen, ofm.bytes,
+ 1382:            ofm.crc32,
+ 1383:            sample317_third_ethosu_reference::kThirdEthosOutputCrc32,
+ 1384:            ofm.ref_mismatch, ofm.min_value, ofm.max_value);
+ 1385: 
+
+### /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc
+--- lines 1-15 ---
+    1: #include "TcnV6Model.hpp"
+    2: 
+    3: #include <zephyr/sys/printk.h>
+    4: 
+    5: #include "tensorflow/lite/micro/kernels/ethosu.h"
+    6: 
+    7: namespace heatstroke_tcn_v6 {
+    8: 
+    9: const tflite::MicroOpResolver& TcnV6Model::GetOpResolver()
+   10: {
+   11:     return m_resolver;
+   12: }
+   13: 
+   14: bool TcnV6Model::PrepareResolver()
+   15: {
+--- lines 63-79 ---
+   63:     TCN6_ADD_OP("Sub",             m_resolver.AddSub());
+   64:     TCN6_ADD_OP("Sum",             m_resolver.AddSum());
+   65:     TCN6_ADD_OP("Transpose",       m_resolver.AddTranspose());
+   66: 
+   67: #undef TCN6_ADD_OP
+   68: 
+   69:     // AddEthosU() in this SDK can return kTfLiteOk even when the
+   70:     // underlying Register_ETHOSU() returns nullptr. Check it explicitly.
+   71:     TFLMRegistration* native_ethos_registration =
+   72:         tflite::Register_ETHOSU();
+   73: 
+   74:     if (native_ethos_registration == nullptr ||
+   75:         native_ethos_registration->invoke == nullptr) {
+   76:         printk("TCN_V6_RESOLVER: native Ethos-U registration/invoke missing\n");
+   77:         ok = false;
+   78:     } else {
+   79:         const TfLiteStatus status = m_resolver.AddEthosU();
+--- lines 119-135 ---
+  119:             printk("TCN_V6_RESOLVER: missing builtin registration %d\n",
+  120:                    static_cast<int>(op));
+  121:             ok = false;
+  122:         }
+  123:     }
+  124: 
+  125:     const char* ethos_name = tflite::GetString_ETHOSU();
+  126:     const TFLMRegistration* ethos =
+  127:         (ethos_name != nullptr) ? m_resolver.FindOp(ethos_name) : nullptr;
+  128: 
+  129:     if (ethos == nullptr || ethos->invoke == nullptr) {
+  130:         printk("TCN_V6_RESOLVER: custom ethos-u registration not found\n");
+  131:         ok = false;
+  132:     }
+  133: 
+  134:     m_resolverOk = ok;
+  135: 
+
+### /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+--- lines 1-14 ---
+    1: #include <stddef.h>
+    2: #include <stdint.h>
+    3: 
+    4: #include <ethosu_driver.h>
+    5: #include <zephyr/kernel.h>
+    6: #include <zephyr/sys/printk.h>
+    7: 
+    8: extern "C" int __real_ethosu_invoke_v3(
+    9:     struct ethosu_driver *drv,
+   10:     const void *custom_data_ptr,
+   11:     const int custom_data_size,
+   12:     uint64_t *const base_addr,
+   13:     const size_t *base_addr_size,
+   14:     const int num_base_addr,
+--- lines 69-85 ---
+   69:     0x2358722EU
+   70: };
+   71: 
+   72: /*
+   73:  * Ordinal 5 is graph op index 118.
+   74:  *
+   75:  * The ethosu.cc Prepare() function allocates its address arrays using
+   76:  * node->inputs->size + node->outputs->size. For this node that is
+   77:  * 11 + 7 = 18 entries.
+   78:  *
+   79:  * Eval() skips input[0] (the command stream), fills 17 descriptors,
+   80:  * and then limits the count passed to the driver to 8.
+   81:  *
+   82:  * Therefore, for this exact model and source revision, the wrapper's
+   83:  * backing arrays contain descriptors [0..16], even though
+   84:  * num_base_addr passed to the driver is 8.
+   85:  *
+--- lines 373-389 ---
+  373:     if (!prefix_ok) {
+  374:         return false;
+  375:     }
+  376: 
+  377:     /*
+  378:      * Source-verified extended backing-array inspection.
+  379:      * Entries 8..16 are populated by ethosu.cc Eval() before its
+  380:      * num_tensors clamp to eight.
+  381:      */
+  382:     record->descriptor_count = kOrdinal5DescriptorCount;
+  383: 
+  384:     for (uint32_t i = kOrdinal5DriverCount;
+  385:          i < kOrdinal5DescriptorCount;
+  386:          ++i) {
+  387:         if (base_addr[i] == 0U ||
+  388:             base_addr_size[i] != kOrdinal5AllDescriptorBytes[i]) {
+  389:             return false;
+--- lines 400-416 ---
+  400:     }
+  401: 
+  402:     /*
+  403:      * Preserve all 17 actual descriptor addresses and sizes.
+  404:      * For descriptors 8..16, determine whether their complete
+  405:      * address range is contained in any of the eight entries
+  406:      * passed to ethosu_invoke_v3().
+  407:      */
+  408:     for (uint32_t i = 0U; i < kOrdinal5DescriptorCount; ++i) {
+  409:         const uint64_t tensor_begin =
+  410:             static_cast<uint64_t>(base_addr[i]);
+  411:         const uint64_t tensor_end =
+  412:             tensor_begin + static_cast<uint64_t>(base_addr_size[i]);
+  413: 
+  414:         record->addresses[i] =
+  415:             static_cast<uintptr_t>(base_addr[i]);
+  416:         record->sizes[i] =
+--- lines 440-456 ---
+  440:     record->layout_ok = 1U;
+  441:     return true;
+  442: }
+  443: 
+  444: }  // namespace
+  445: 
+  446: extern "C" int __wrap_ethosu_invoke_v3(
+  447:     struct ethosu_driver *drv,
+  448:     const void *custom_data_ptr,
+  449:     const int custom_data_size,
+  450:     uint64_t *const base_addr,
+  451:     const size_t *base_addr_size,
+  452:     const int num_base_addr,
+  453:     void *user_arg) {
+  454: 
+  455:     const uint32_t call_index = ++g_wrapper_call_index;
+  456: 
+--- lines 625-641 ---
+  625:                 0U);
+  626:         }
+  627:     }
+  628: 
+  629:     const uint32_t start_ms = k_uptime_get_32();
+  630: 
+  631:     const int result = __real_ethosu_invoke_v3(
+  632:         drv,
+  633:         custom_data_ptr,
+  634:         custom_data_size,
+  635:         base_addr,
+  636:         base_addr_size,
+  637:         num_base_addr,
+  638:         user_arg);
+  639: 
+  640:     const uint32_t elapsed_ms = k_uptime_get_32() - start_ms;
+  641: 
+
+========== 4. APP-SPECIFIC PROFILER AND WRAPPER FILES ==========
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.json
+
+========== 5. ACTUAL COMPILED PROFILER / GRAPH SOURCES ==========
+9386:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.cc || cmake_object_order_depends_target_modules__tflite-micro
+9388:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.cc.obj.d
+9426:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc || cmake_object_order_depends_target_modules__tflite-micro
+9428:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc.obj.d
+9446:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc || cmake_object_order_depends_target_modules__tflite-micro
+9448:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc.obj.d
+9996:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc || cmake_object_order_depends_target_modules__tflite-micro
+9998:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc.obj.d
+10036:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc || cmake_object_order_depends_target_modules__tflite-micro
+10038:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc.obj.d
+10086:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor_div.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor_div.cc || cmake_object_order_depends_target_modules__tflite-micro
+10088:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor_div.cc.obj.d
+10326:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc || cmake_object_order_depends_target_modules__tflite-micro
+10328:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc.obj.d
+10456:build modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc.obj: CXX_COMPILER__modules__tflite-micro_unscanned_Release /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc || cmake_object_order_depends_target_modules__tflite-micro
+10458:  DEP_FILE = modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc.obj.d
+10784:build modules/tflite-micro/libmodules__tflite-micro.a: CXX_STATIC_LIBRARY_LINKER__modules__tflite-micro_Release modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/python/tflite_micro/python_ops_resolver.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/fft_flexbuffers_generated_data.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/rfft.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/window.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/micro/kernels/window_flexbuffers_generated_data.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/rfft_float.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/rfft_int16.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/rfft_int32.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/window.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/kiss_fft_wrappers/kiss_fft_float.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/kiss_fft_wrappers/kiss_fft_int16.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/signal/src/kiss_fft_wrappers/kiss_fft_int32.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/compiler/mlir/lite/core/api/error_reporter.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/compiler/mlir/lite/schema/schema_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/array.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/core/c/common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/debug_log.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/hexdump.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/fake_micro_context.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_helpers.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocation_info.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/test_helpers.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/test_helper_custom_ops.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/recording_micro_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_time.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_profiler.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/flatbuffer_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/mock_micro_graph.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_context.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_context.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_log.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_op_resolver.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_resource_variable.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/system_setup.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/non_persistent_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/persistent_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/recording_single_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/arena_allocator/single_arena_buffer_allocator.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/tflite_bridge/flatbuffer_conversions_bridge.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/tflite_bridge/micro_error_reporter.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/linear_memory_planner.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/memory_planner/greedy_memory_planner.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/quantization_util.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/portable_tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/tensor_ctypes.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/comparisons.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/portable_tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/kernel_util.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/core/api/flatbuffer_conversions.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/core/api/tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add_n.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/arg_min_max.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/assign_variable.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/batch_matmul.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/batch_to_space_nd.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/broadcast_args.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/broadcast_to.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/call_once.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cast.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceil.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/circular_buffer.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/circular_buffer_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/comparisons.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/concatenation.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/conv.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/conv_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/cumsum.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/topk_int8.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/decompress.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/decompress_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depth_to_space.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/dequantize.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/dequantize_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/detection_postprocess.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/elementwise.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/elu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/embedding_lookup.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/exp.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/expand_dims.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fill.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor_div.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/floor_mod.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fully_connected.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/fully_connected_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/gather.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/gather_nd.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/hard_swish.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/hard_swish_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/if.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/kernel_runner.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/kernel_util.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/l2norm.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/l2_pool_2d.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/leaky_relu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/leaky_relu_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logical.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logical_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logistic.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/logistic_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/lstm_eval_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/log_softmax.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/maximum_minimum.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/micro_tensor_utils.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mirror_pad.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/neg.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pack.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pad.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pooling.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/pooling_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/prelu.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/prelu_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/read_variable.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reshape.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reshape_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/resize_bilinear.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/resize_nearest_neighbor.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/round.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/select.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/shape.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/slice.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/softmax.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/softmax_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/space_to_batch_nd.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/space_to_depth.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/split.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/split_v.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/squared_difference.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/squeeze.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/strided_slice.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/strided_slice_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/svdf.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/svdf_common.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/tanh.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/transpose_conv.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/unidirectional_sequence_lstm.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/unpack.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/var_handle.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/while.cc.obj modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/zeros_like.cc.obj || modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a zephyr/device_api_ld_target zephyr/driver_validation_h_target zephyr/kobj_types_h_target zephyr/syscall_list_h_target zephyr/zephyr_generated_headers
+
+========== 6. MODEL OPERATOR COUNTS ==========
+086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416  /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/symmetric394_int8mask_cast_cvf1_gather.tflite
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796520434.979940  239701 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796520434.980124  239701 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+I0000 00:00:1796520435.009402  239701 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796520435.759344  239701 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796520435.759614  239701 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+FlatBuffer operator count: 303
+RESHAPE                  65
+MUL                      32
+DEQUANTIZE               30
+CONV_2D                  27
+ADD                      24
+RELU                     21
+QUANTIZE                 20
+DEPTHWISE_CONV_2D        20
+SUB                      10
+FULLY_CONNECTED          7
+GATHER                   7
+DIV                      6
+MIRROR_PAD               4
+TRANSPOSE                4
+MEAN                     4
+NEG                      4
+SUM                      2
+CONCATENATION            2
+SQRT                     2
+GREATER_EQUAL            2
+ABS                      2
+EXP                      2
+SELECT_V2                2
+CAST                     1
+MAXIMUM                  1
+BROADCAST_ARGS           1
+BROADCAST_TO             1
+
+============================================================
+READ-ONLY RUNTIME INDEX TRACE COMPLETED
+No source files modified.
+No build started.
+No firmware generated.
+No flashing required.
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_runtime_operator_index_trace_20261206_092714.log
+END: 2026-12-06 09:27:17 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
