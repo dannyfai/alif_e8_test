@@ -1,0 +1,1068 @@
+============================================================
+TCN V6 QUIET UART / RUNTIME COUNTER INSERTION AUDIT
+START: 2026-12-06 09:02:52 +0800
+APP: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_uart_quiet_and_counter_sites_20261206_090252.log
+============================================================
+
+========== 1. MAINLOOP STRUCTURE ==========
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1-65 ---
+    1: #include <stddef.h>
+    2: #include <stdint.h>
+    3: #include <zephyr/kernel.h>
+    4: #include <zephyr/sys/printk.h>
+    5: #include "sample317_ethosu_first_node_reference_20261125_090938.hpp"
+    6: #include "sample317_second_ethosu_builtin_ref_20261204.hpp"
+    7: #include "sample317_third_ethosu_builtin_ref_20261204.hpp"
+    8: #include "sample317_cvf4_cvf5_builtin_ref_20261204.hpp"
+    9: 
+   10: namespace {
+   11: 
+   12: uint32_t Sample317BoundaryCrc32(const uint8_t* data, uint32_t bytes) {
+   13:     uint32_t crc = 0xFFFFFFFFU;
+   14: 
+   15:     for (uint32_t i = 0; i < bytes; ++i) {
+   16:         crc ^= data[i];
+   17:         for (int bit = 0; bit < 8; ++bit) {
+   18:             crc = (crc >> 1) ^
+   19:                   ((crc & 1U) ? 0xEDB88320U : 0U);
+   20:         }
+   21:     }
+   22: 
+   23:     return crc ^ 0xFFFFFFFFU;
+   24: }
+   25: 
+   26: void Sample317BoundaryReport(
+   27:     const char* label,
+   28:     const int8_t* actual,
+   29:     uint32_t actual_bytes,
+   30:     const int8_t* reference,
+   31:     uint32_t reference_bytes,
+   32:     uint32_t invocation_index) {
+   33: 
+   34:     if (actual == nullptr) {
+   35:         printk("TCN_V6_FIRST_ETHOS_%s: NULL_ACTUAL_BUFFER idx=%u\n",
+   36:                label, invocation_index);
+   37:         k_sleep(K_MSEC(40));
+   38:         return;
+   39:     }
+   40: 
+   41:     if (actual_bytes != reference_bytes) {
+   42:         printk("TCN_V6_FIRST_ETHOS_%s: SIZE_MISMATCH idx=%u actual=%u reference=%u\n",
+   43:                label, invocation_index, actual_bytes, reference_bytes);
+   44:         k_sleep(K_MSEC(40));
+   45:         return;
+   46:     }
+   47: 
+   48:     const uint32_t actual_crc = Sample317BoundaryCrc32(
+   49:         reinterpret_cast<const uint8_t*>(actual), actual_bytes);
+   50: 
+   51:     const uint32_t reference_crc = Sample317BoundaryCrc32(
+   52:         reinterpret_cast<const uint8_t*>(reference), reference_bytes);
+   53: 
+   54:     uint32_t mismatches = 0;
+   55:     uint32_t max_abs_diff = 0;
+   56:     uint64_t sum_abs_diff = 0;
+   57: 
+   58:     int32_t actual_min = 127;
+   59:     int32_t actual_max = -128;
+   60:     int32_t reference_min = 127;
+   61:     int32_t reference_max = -128;
+   62: 
+   63:     for (uint32_t i = 0; i < actual_bytes; ++i) {
+   64:         const int32_t a = static_cast<int32_t>(actual[i]);
+   65:         const int32_t r = static_cast<int32_t>(reference[i]);
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:790-900 ---
+  790:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  791:         return;
+  792:     }
+  793: 
+  794:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  795:            model.ContainsEthosUOperator() ? 1U : 0U);
+  796: 
+  797:     printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  798:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  799:            static_cast<unsigned int>(sizeof(activationBuf)));
+  800: 
+  801: 
+  802:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  803: 
+  804:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  805:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  806:            kTcnV6RepeatRuns);
+  807: 
+  808:     auto tcn_v6_crc32 = [](const uint8_t* data, uint32_t bytes) -> uint32_t {
+  809:         uint32_t crc = 0xFFFFFFFFU;
+  810: 
+  811:         for (uint32_t i = 0U; i < bytes; ++i) {
+  812:             crc ^= static_cast<uint32_t>(data[i]);
+  813: 
+  814:             for (uint32_t bit = 0U; bit < 8U; ++bit) {
+  815:                 const uint32_t mask =
+  816:                     0U - static_cast<uint32_t>(crc & 1U);
+  817:                 crc = (crc >> 1U) ^ (0xEDB88320U & mask);
+  818:             }
+  819:         }
+  820: 
+  821:         return ~crc;
+  822:     };
+  823: 
+  824:     uint32_t completed_runs = 0U;
+  825: 
+  826:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  827:         const uint32_t run_number = pass + 1U;
+  828: 
+  829:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  830:                run_number, 1U + (pass * 16U));
+  831: 
+  832:         // Restore every original input tensor before each Invoke().
+  833:         if (!ValidateAndPopulateInputs(interpreter)) {
+  834:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  835:                    run_number);
+  836:             return;
+  837:         }
+  838: 
+  839:         const uint64_t start_cycles = k_cycle_get_64();
+  840:         const bool inference_ok = model.RunInference();
+  841:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+  842:         const uint64_t elapsed_us = k_cyc_to_us_floor64(elapsed_cycles);
+  843: 
+  844:         printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  845:                "cycles=%llu elapsed_us=%llu\n",
+  846:                run_number,
+  847:                inference_ok ? 1U : 0U,
+  848:                static_cast<unsigned long long>(elapsed_cycles),
+  849:                static_cast<unsigned long long>(elapsed_us));
+  850: 
+  851:         if (!inference_ok) {
+  852:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=invoke_failed\n",
+  853:                    run_number);
+  854:             return;
+  855:         }
+  856: 
+  857:         if (!ValidateOutput(interpreter)) {
+  858:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  859:                    run_number);
+  860:             return;
+  861:         }
+  862: 
+  863:         TfLiteTensor* repeat_output = interpreter->output(0);
+  864:         const uint32_t output_crc = tcn_v6_crc32(
+  865:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  866:             static_cast<uint32_t>(repeat_output->bytes));
+  867: 
+  868:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  869:                run_number,
+  870:                static_cast<unsigned int>(repeat_output->bytes),
+  871:                static_cast<unsigned int>(output_crc));
+  872: 
+  873:         ++completed_runs;
+  874: 
+  875:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  876:                run_number, completed_runs);
+  877: 
+  878:         // Allow deferred UART/log output to drain between runs.
+  879:         k_sleep(K_MSEC(120));
+  880:     }
+  881: 
+  882:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  883:     k_sleep(K_MSEC(500));
+  884:     tcn_v6_wrap_capture_emit_summary();
+  885:     k_sleep(K_MSEC(300));
+  886: 
+  887: 
+  888:     if (completed_runs != kTcnV6RepeatRuns) {
+  889:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  890:         return;
+  891:     }
+  892: 
+  893:     // Preserve the existing detailed numerical comparison for the final run.
+  894:     ReportOutput(interpreter);
+  895: 
+  896: 
+  897:     printk("TCN_V6_ARENA_FINAL: used=%u capacity=%u bytes\n",
+  898:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  899:            static_cast<unsigned int>(sizeof(activationBuf)));
+  900: 
+
+========== 2. ETHOS-U WRAPPER STRUCTURE ==========
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc:1-170 ---
+    1: #include <stddef.h>
+    2: #include <stdint.h>
+    3: 
+    4: #include <ethosu_driver.h>
+    5: #include <zephyr/kernel.h>
+    6: #include <zephyr/sys/printk.h>
+    7: 
+    8: extern "C" int __real_ethosu_invoke_v3(
+    9:     struct ethosu_driver *drv,
+   10:     const void *custom_data_ptr,
+   11:     const int custom_data_size,
+   12:     uint64_t *const base_addr,
+   13:     const size_t *base_addr_size,
+   14:     const int num_base_addr,
+   15:     void *user_arg);
+   16: 
+   17: namespace {
+   18: 
+   19: constexpr uint32_t kRunCount = 3U;
+   20: constexpr uint32_t kKnownPartitionCount = 4U;
+   21: constexpr uint32_t kCapturePartitionCount = 6U;
+   22: 
+   23: constexpr uint32_t kOrdinal5InputCount = 7U;
+   24: constexpr uint32_t kOrdinal5OutputCount = 7U;
+   25: 
+   26: constexpr uint32_t kOrdinal6DescriptorCount = 6U;
+   27: 
+   28: constexpr uint32_t kOrdinal6DescriptorBytes[kOrdinal6DescriptorCount] = {
+   29:     9526608U,
+   30:     2372448U,
+   31:     2372448U,
+   32:     14400U,
+   33:     28800U,
+   34:     28800U
+   35: };
+   36: 
+   37: constexpr const char *kOrdinal6DescriptorNames[kOrdinal6DescriptorCount] = {
+   38:     "MODEL",
+   39:     "SCRATCH_A",
+   40:     "SCRATCH_B",
+   41:     "IFM_TRANSPOSE2",
+   42:     "OFM_RELU_COPY",
+   43:     "OFM_POINTWISE"
+   44: };
+   45: 
+   46: 
+   47: /*
+   48:  * The first four partitions retain their previously validated mapping.
+   49:  */
+   50: constexpr uint32_t kIfmBytes[kKnownPartitionCount] = {
+   51:     5412U, 14464U, 28992U, 58112U
+   52: };
+   53: 
+   54: constexpr uint32_t kOfmBytes[kKnownPartitionCount] = {
+   55:     14400U, 28800U, 57600U, 115200U
+   56: };
+   57: 
+   58: constexpr uint32_t kIfmExpectedCrc[kKnownPartitionCount] = {
+   59:     0x725A35A4U,
+   60:     0x8E12EACEU,
+   61:     0xD45769C6U,
+   62:     0x2E28ED14U
+   63: };
+   64: 
+   65: constexpr uint32_t kOfmExpectedCrc[kKnownPartitionCount] = {
+   66:     0xDD790162U,
+   67:     0x44C775FEU,
+   68:     0x3E530291U,
+   69:     0x2358722EU
+   70: };
+   71: 
+   72: /*
+   73:  * Ordinal 5 is graph op index 118.
+   74:  *
+   75:  * The ethosu.cc Prepare() function allocates its address arrays using
+   76:  * node->inputs->size + node->outputs->size. For this node that is
+   77:  * 11 + 7 = 18 entries.
+   78:  *
+   79:  * Eval() skips input[0] (the command stream), fills 17 descriptors,
+   80:  * and then limits the count passed to the driver to 8.
+   81:  *
+   82:  * Therefore, for this exact model and source revision, the wrapper's
+   83:  * backing arrays contain descriptors [0..16], even though
+   84:  * num_base_addr passed to the driver is 8.
+   85:  *
+   86:  * We inspect descriptors [8..16] only after checking the known
+   87:  * ordinal-5 call position and validating the complete first-eight
+   88:  * descriptor prefix. These extra entries are diagnostic reads only:
+   89:  * they are not added to the driver call and do not change driver behavior.
+   90:  */
+   91: 
+   92: constexpr uint32_t kOrdinal5DriverCount = 8U;
+   93: constexpr uint32_t kOrdinal5DescriptorCount = 17U;
+   94: 
+   95: constexpr uint32_t kOrdinal5PrefixBytes[kOrdinal5DriverCount] = {
+   96:     9526608U,   // descriptor 0: read-only model tensor
+   97:     2372448U,   // descriptor 1: scratch
+   98:     2372448U,   // descriptor 2: scratch
+   99:     116480U,    // descriptor 3: CVF8 padded feature IFM
+  100:     1800U,      // descriptor 4: Gather_5
+  101:     1800U,      // descriptor 5: Gather_4
+  102:     1800U,      // descriptor 6: Gather_3
+  103:     1800U       // descriptor 7: Gather_2
+  104: };
+  105: 
+  106: constexpr uint32_t kOrdinal5AllDescriptorBytes[kOrdinal5DescriptorCount] = {
+  107:     9526608U,
+  108:     2372448U,
+  109:     2372448U,
+  110:     116480U,
+  111:     1800U,
+  112:     1800U,
+  113:     1800U,
+  114:     1800U,
+  115:     1800U,      // descriptor 8: Gather_1
+  116:     1800U,      // descriptor 9: Gather
+  117:     5400U,      // descriptor 10: CVF8 Conv output
+  118:     900U,       // descriptor 11: SVF5 Gemm output
+  119:     900U,       // descriptor 12: SVF4 Gemm output
+  120:     900U,       // descriptor 13: SVF3 Gemm output
+  121:     900U,       // descriptor 14: SVF2 Gemm output
+  122:     900U,       // descriptor 15: SVF1 Gemm output
+  123:     900U        // descriptor 16: SVF0 Gemm output
+  124: };
+  125: 
+  126: constexpr uint32_t kOrdinal5InputSlots[kOrdinal5InputCount] = {
+  127:     3U, 4U, 5U, 6U, 7U, 8U, 9U
+  128: };
+  129: 
+  130: constexpr uint32_t kOrdinal5InputBytes[kOrdinal5InputCount] = {
+  131:     116480U, 1800U, 1800U, 1800U, 1800U, 1800U, 1800U
+  132: };
+  133: 
+  134: constexpr const char *kOrdinal5InputNames[kOrdinal5InputCount] = {
+  135:     "CVF8_PADDED_IFM",
+  136:     "GATHER_5",
+  137:     "GATHER_4",
+  138:     "GATHER_3",
+  139:     "GATHER_2",
+  140:     "GATHER_1",
+  141:     "GATHER"
+  142: };
+  143: 
+  144: constexpr uint32_t kOrdinal5OutputSlots[kOrdinal5OutputCount] = {
+  145:     10U, 11U, 12U, 13U, 14U, 15U, 16U
+  146: };
+  147: 
+  148: constexpr uint32_t kOrdinal5OutputBytes[kOrdinal5OutputCount] = {
+  149:     5400U, 900U, 900U, 900U, 900U, 900U, 900U
+  150: };
+  151: 
+  152: constexpr const char *kOrdinal5OutputNames[kOrdinal5OutputCount] = {
+  153:     "CVF8_CONV",
+  154:     "SVF5_GEMM",
+  155:     "SVF4_GEMM",
+  156:     "SVF3_GEMM",
+  157:     "SVF2_GEMM",
+  158:     "SVF1_GEMM",
+  159:     "SVF0_GEMM"
+  160: };
+  161: 
+  162: struct TensorRecord {
+  163:     uint32_t seen;
+  164:     uint32_t valid;
+  165:     uint32_t bytes;
+  166:     uint32_t crc;
+  167:     uint32_t expected_crc;
+  168:     /*
+  169:      * match meanings:
+  170:      * 0 = reference CRC mismatch
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc:680-882 ---
+  680:                     static_cast<uint32_t>(base_addr_size[slot]),
+  681:                     kOrdinal5OutputBytes[i],
+  682:                     0U);
+  683:             }
+  684:         }
+  685:     }
+  686: 
+  687: 
+  688:     if (ordinal6_call_record != nullptr) {
+  689:         ordinal6_call_record->status = result;
+  690:         ordinal6_call_record->duration_ms = elapsed_ms;
+  691: 
+  692:         if (ordinal6_call_record->layout_ok == 1U && result == 0) {
+  693:             for (uint32_t i = 0U; i < 2U; ++i) {
+  694:                 const uint32_t slot = 4U + i;
+  695: 
+  696:                 const void *data =
+  697:                     reinterpret_cast<const void *>(
+  698:                         static_cast<uintptr_t>(base_addr[slot]));
+  699: 
+  700:                 RecordTensor(
+  701:                     &g_ordinal6_outputs[run_index][i],
+  702:                     data,
+  703:                     static_cast<uint32_t>(base_addr_size[slot]),
+  704:                     28800U,
+  705:                     0U);
+  706:             }
+  707:         }
+  708:     }
+  709: 
+  710:     return result;
+  711: }
+  712: 
+  713: 
+  714: extern "C" void tcn_v6_wrap_capture_emit_summary(void) {
+  715:     printk(
+  716:         "TCN_V6_WRAP_CAPTURE_SUMMARY: "
+  717:         "calls=%u target_partitions=6 runs=3 "
+  718:         "ordinal5_driver_count=8 descriptor_count=17\n",
+  719:         g_wrapper_call_index);
+  720: 
+  721:     for (uint32_t run = 0U; run < kRunCount; ++run) {
+  722:         uint32_t known_seen = 0U;
+  723:         uint32_t known_ifm_match = 0U;
+  724:         uint32_t known_ofm_match = 0U;
+  725: 
+  726:         for (uint32_t p = 0U; p < kKnownPartitionCount; ++p) {
+  727:             if (g_calls[run][p].seen != 0U) {
+  728:                 known_seen |= (1U << p);
+  729:             }
+  730:             if (g_ifm[run][p].valid != 0U &&
+  731:                 g_ifm[run][p].match == 1U) {
+  732:                 known_ifm_match |= (1U << p);
+  733:             }
+  734:             if (g_ofm[run][p].valid != 0U &&
+  735:                 g_ofm[run][p].match == 1U) {
+  736:                 known_ofm_match |= (1U << p);
+  737:             }
+  738:         }
+  739: 
+  740:         printk(
+  741:             "TCN_V6_WRAP_FIRST4: run=%u seen_mask=%02x "
+  742:             "ifm_match_mask=%02x ofm_match_mask=%02x\n",
+  743:             run + 1U,
+  744:             known_seen,
+  745:             known_ifm_match,
+  746:             known_ofm_match);
+  747: 
+  748:         const Ordinal5CallRecord &call = g_ordinal5_calls[run];
+  749: 
+  750:         uint32_t in_seen = 0U;
+  751:         uint32_t in_valid = 0U;
+  752:         uint32_t out_seen = 0U;
+  753:         uint32_t out_valid = 0U;
+  754: 
+  755:         for (uint32_t i = 0U; i < kOrdinal5InputCount; ++i) {
+  756:             if (g_ordinal5_inputs[run][i].seen) {
+  757:                 in_seen |= (1U << i);
+  758:             }
+  759:             if (g_ordinal5_inputs[run][i].valid) {
+  760:                 in_valid |= (1U << i);
+  761:             }
+  762:         }
+  763: 
+  764:         for (uint32_t i = 0U; i < kOrdinal5OutputCount; ++i) {
+  765:             if (g_ordinal5_outputs[run][i].seen) {
+  766:                 out_seen |= (1U << i);
+  767:             }
+  768:             if (g_ordinal5_outputs[run][i].valid) {
+  769:                 out_valid |= (1U << i);
+  770:             }
+  771:         }
+  772: 
+  773:         printk(
+  774:             "TCN_V6_WRAP5_PROFILE: run=%u seen=%u "
+  775:             "base_count=%u prefix_ok=%u layout_ok=%u "
+  776:             "descriptor_count=%u status=%d invoke_ms=%u "
+  777:             "input_seen=%02x input_valid=%02x "
+  778:             "output_seen=%02x output_valid=%02x\n",
+  779:             run + 1U,
+  780:             call.seen,
+  781:             call.base_count,
+  782:             call.prefix_ok,
+  783:             call.layout_ok,
+  784:             call.descriptor_count,
+  785:             call.status,
+  786:             call.duration_ms,
+  787:             in_seen,
+  788:             in_valid,
+  789:             out_seen,
+  790:             out_valid);
+  791: 
+  792:         printk(
+  793:             "TCN_V6_WRAP5_INPUT_CRC: run=%u "
+  794:             "%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+  795:             run + 1U,
+  796:             g_ordinal5_inputs[run][0].crc,
+  797:             g_ordinal5_inputs[run][1].crc,
+  798:             g_ordinal5_inputs[run][2].crc,
+  799:             g_ordinal5_inputs[run][3].crc,
+  800:             g_ordinal5_inputs[run][4].crc,
+  801:             g_ordinal5_inputs[run][5].crc,
+  802:             g_ordinal5_inputs[run][6].crc);
+  803: 
+  804:         printk(
+  805:             "TCN_V6_WRAP5_OUTPUT_CRC: run=%u "
+  806:             "%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+  807:             run + 1U,
+  808:             g_ordinal5_outputs[run][0].crc,
+  809:             g_ordinal5_outputs[run][1].crc,
+  810:             g_ordinal5_outputs[run][2].crc,
+  811:             g_ordinal5_outputs[run][3].crc,
+  812:             g_ordinal5_outputs[run][4].crc,
+  813:             g_ordinal5_outputs[run][5].crc,
+  814:             g_ordinal5_outputs[run][6].crc);
+  815: 
+  816:         k_sleep(K_MSEC(30));
+  817:     }
+  818: 
+  819:     /*
+  820:      * Print the complete descriptor map for run 3.
+  821:      * Slots 0..7 are passed to the driver.
+  822:      * Slots 8..16 are the additional TFLM entries.
+  823:      */
+  824:     const Ordinal5CallRecord &map = g_ordinal5_calls[2];
+  825: 
+  826:     for (uint32_t i = 0U; i < kOrdinal5DescriptorCount; ++i) {
+  827:         printk(
+  828:             "TCN_V6_WRAP5_MAP: run=3 slot=%u driver_visible=%u "
+  829:             "address=%08x bytes=%u contained_by=%d\n",
+  830:             i,
+  831:             (i < kOrdinal5DriverCount) ? 1U : 0U,
+  832:             static_cast<unsigned int>(map.addresses[i]),
+  833:             map.sizes[i],
+  834:             map.contained_by[i]);
+  835: 
+  836:         k_sleep(K_MSEC(20));
+  837:     }
+  838: 
+  839:     for (uint32_t run = 0U; run < kRunCount; ++run) {
+  840:         const Ordinal6CallRecord &call = g_ordinal6_calls[run];
+  841: 
+  842:         printk(
+  843:             "TCN_V6_WRAP6_PROFILE: run=%u seen=%u "
+  844:             "base_count=%u layout_ok=%u status=%d invoke_ms=%u "
+  845:             "ifm_valid=%u out0_valid=%u out1_valid=%u\n",
+  846:             run + 1U,
+  847:             call.seen,
+  848:             call.base_count,
+  849:             call.layout_ok,
+  850:             call.status,
+  851:             call.duration_ms,
+  852:             g_ordinal6_ifm[run].valid,
+  853:             g_ordinal6_outputs[run][0].valid,
+  854:             g_ordinal6_outputs[run][1].valid);
+  855: 
+  856:         printk(
+  857:             "TCN_V6_WRAP6_CRC: run=%u ifm=%08x "
+  858:             "ofm0=%08x ofm1=%08x\n",
+  859:             run + 1U,
+  860:             g_ordinal6_ifm[run].crc,
+  861:             g_ordinal6_outputs[run][0].crc,
+  862:             g_ordinal6_outputs[run][1].crc);
+  863: 
+  864:         k_sleep(K_MSEC(40));
+  865:     }
+  866: 
+  867:     const Ordinal6CallRecord &map6 = g_ordinal6_calls[2];
+  868: 
+  869:     for (uint32_t i = 0U; i < kOrdinal6DescriptorCount; ++i) {
+  870:         printk(
+  871:             "TCN_V6_WRAP6_MAP: run=3 slot=%u name=%s "
+  872:             "address=%08x bytes=%u contained_by=%d\n",
+  873:             i,
+  874:             kOrdinal6DescriptorNames[i],
+  875:             static_cast<unsigned int>(map6.addresses[i]),
+  876:             map6.sizes[i],
+  877:             map6.contained_by[i]);
+  878: 
+  879:         k_sleep(K_MSEC(30));
+  880:     }
+  881: 
+  882: }
+
+========== 3. EXACT UART / PROFILE MARKER SEARCH ==========
+
+SEARCH ROOT: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src exists= True
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+MATCHES: 28
+    ...
+   32:     uint32_t invocation_index) {
+   33: 
+   34:     if (actual == nullptr) {
+   35:         printk("TCN_V6_FIRST_ETHOS_%s: NULL_ACTUAL_BUFFER idx=%u\n",
+   36:                label, invocation_index);
+   37:         k_sleep(K_MSEC(40));
+   38:         return;
+   39:     }
+   40: 
+   41:     if (actual_bytes != reference_bytes) {
+   42:         printk("TCN_V6_FIRST_ETHOS_%s: SIZE_MISMATCH idx=%u actual=%u reference=%u\n",
+   43:                label, invocation_index, actual_bytes, reference_bytes);
+   44:         k_sleep(K_MSEC(40));
+   45:         return;
+   46:     }
+    ...
+   85:     const uint32_t mae_milli_code = static_cast<uint32_t>(
+   86:         (sum_abs_diff * 1000ULL) / actual_bytes);
+   87: 
+   88:     printk("TCN_V6_FIRST_ETHOS_%s: idx=%u bytes=%u actual_crc=%08x ref_crc=%08x crc_match=%u\n",
+   89:            label, invocation_index, actual_bytes,
+   90:            actual_crc, reference_crc,
+   91:            (actual_crc == reference_crc) ? 1U : 0U);
+   92:     k_sleep(K_MSEC(45));
+   93: 
+   94:     printk("TCN_V6_FIRST_ETHOS_%s_METRICS: mismatches=%u max_abs_diff=%u mae_milli_code=%u actual_range=[%d,%d] ref_range=[%d,%d]\n",
+   95:            label, mismatches, max_abs_diff, mae_milli_code,
+   96:            actual_min, actual_max, reference_min, reference_max);
+   97:     k_sleep(K_MSEC(45));
+   98: }
+    ...
+  106:     uint32_t stage) {
+  107: 
+  108:     if (stage == 0U) {
+  109:         printk("TCN_V6_FIRST_ETHOS_INPUT_BEGIN: idx=%u bytes=%u\n",
+  110:                invocation_index, bytes);
+  111:         k_sleep(K_MSEC(35));
+  112: 
+  113:         Sample317BoundaryReport(
+    ...
+  116:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosInput)),
+  117:             invocation_index);
+  118: 
+  119:         printk("TCN_V6_FIRST_ETHOS_INPUT_END\n");
+  120:         k_sleep(K_MSEC(35));
+  121:     } else if (stage == 1U) {
+  122:         printk("TCN_V6_FIRST_ETHOS_OUTPUT_BEGIN: idx=%u bytes=%u\n",
+  123:                invocation_index, bytes);
+  124: 
+  125:         // Copy immediately before the existing 35ms sleep.
+  126:         // Static storage avoids adding 28.8KB to the thread stack.
+    ...
+  135:                 tcn_v6_first_ethos_output_snapshot[i] = data[i];
+  136:             }
+  137: 
+  138:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_BEGIN: idx=%u bytes=%u\n",
+  139:                    invocation_index, bytes);
+  140: 
+  141:             Sample317BoundaryReport(
+  142:                 "OUTPUT_IMMEDIATE",
+    ...
+  146:                 tcn_v6_expected_output_bytes,
+  147:                 invocation_index);
+  148: 
+  149:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_END\n");
+  150:         } else {
+  151:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_SKIP: bytes=%u expected=%u\n",
+  152:                    bytes, tcn_v6_expected_output_bytes);
+  153:         }
+  154: 
+  155:         k_sleep(K_MSEC(35));
+    ...
+  190:                 }
+  191:             }
+  192: 
+  193:             printk("TCN_V6_FIRST_ETHOS_BUFFER_STABILITY: "
+  194:                    "bytes=%u changed_bytes=%u first_changed=%u "
+  195:                    "max_change=%u\n",
+  196:                    bytes, changed_bytes, first_changed, max_change);
+  197:         }
+    ...
+  351:                 }
+  352:             }
+  353: 
+  354:             printk("TCN_V6_FIRST_ETHOS_TIMELINE: rows=%u channels=%u "
+  355:                    "bytes=%u mismatches=%u affected_rows=%u max_abs=%u "
+  356:                    "runs=%u singleton_runs=%u longest_run=%u "
+  357:                    "longest_range=%u-%u\n",
+  358:                    kRows, kChannels, bytes, total_mismatches, affected_rows,
+    ...
+  360:                    longest_run_start, longest_run_end);
+  361: 
+  362:             for (uint32_t base = 0U; base < kChannels; base += 8U) {
+  363:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_CHANNELS: base=%u "
+  364:                        "count=%u,%u,%u,%u,%u,%u,%u,%u "
+  365:                        "max=%u,%u,%u,%u,%u,%u,%u,%u\n",
+  366:                        base,
+  367:                        channel_count[base + 0U], channel_count[base + 1U],
+    ...
+  376:             }
+  377: 
+  378:             for (uint32_t w = 0U; w < kWindows; ++w) {
+  379:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_WINDOW: range=%u-%u "
+  380:                        "mismatches=%u affected_rows=%u max_abs=%u "
+  381:                        "first=%u last=%u\n",
+  382:                        w * kWindowRows, (w + 1U) * kWindowRows - 1U,
+  383:                        window_count[w], window_rows[w], window_max[w],
+    ...
+  386:                 k_sleep(K_MSEC(10));
+  387:             }
+  388: 
+  389:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUNS: saved=%u total=%u\n",
+  390:                    saved_run_count, run_count);
+  391: 
+  392:             for (uint32_t r = 0U; r < saved_run_count; ++r) {
+  393:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUN: start=%u end=%u "
+  394:                        "rows=%u\n",
+  395:                        static_cast<unsigned int>(saved_run_start[r]),
+  396:                        static_cast<unsigned int>(saved_run_end[r]),
+  397:                        static_cast<unsigned int>(
+    ...
+  402:             // 900-bit bitmap: time 0 is the most significant bit of byte 0.
+  403:             // A set bit means at least one of the 32 channels differs.
+  404:             for (uint32_t offset = 0U; offset < kBitmapBytes; offset += 16U) {
+  405:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_BITMAP: byte_offset=%u hex=",
+  406:                        offset);
+  407:                 const uint32_t end =
+  408:                     (offset + 16U < kBitmapBytes) ?
+  409:                     offset + 16U : kBitmapBytes;
+    ...
+  416:                 k_sleep(K_MSEC(10));
+  417:             }
+  418: 
+  419:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_FIRST_MISMATCHES: count=%u\n",
+  420:                    first_sample_count);
+  421: 
+  422:             for (uint32_t i = 0U; i < first_sample_count; ++i) {
+  423:                 const MismatchSample& sample = first_samples[i];
+  424:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_DIFF: time=%u channel=%u "
+  425:                        "actual=%d reference=%d\n",
+  426:                        static_cast<unsigned int>(sample.time),
+  427:                        static_cast<unsigned int>(sample.channel),
+  428:                        static_cast<int>(sample.actual),
+    ...
+  431:                     k_sleep(K_MSEC(10));
+  432:             }
+  433: 
+  434:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_END: mismatches=%u "
+  435:                    "expected_bytes=%u\n",
+  436:                    total_mismatches,
+  437:                    static_cast<uint32_t>(
+  438:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  439:         } else {
+  440:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_SKIP: bytes=%u expected=%u\n",
+  441:                    bytes,
+  442:                    static_cast<uint32_t>(
+  443:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  444:         }
+  445: 
+  446:         printk("TCN_V6_FIRST_ETHOS_OUTPUT_END\n");
+  447:         k_sleep(K_MSEC(35));
+  448:     } else {
+  449:         printk("TCN_V6_FIRST_ETHOS_INVALID_STAGE=%u\n", stage);
+  450:         k_sleep(K_MSEC(35));
+  451:     }
+  452: }
+  453: #include "BufAttributes.hpp"
+    ...
+  466: extern "C" void tcn_v6_repeat_emit_summary(void);
+  467: extern "C" void tcn_v6_repeat_emit_second_summary(void);
+  468: extern "C" void tcn_v6_repeat_emit_third_summary(void);
+  469: extern "C" void tcn_v6_wrap_capture_emit_summary(void);
+  470: 
+  471: 
+  472: namespace arm::app::polyu_heatstroke {
+  473: extern const uint8_t* GetModelPointer();
+    ...
+  881: 
+  882:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  883:     k_sleep(K_MSEC(500));
+  884:     tcn_v6_wrap_capture_emit_summary();
+  885:     k_sleep(K_MSEC(300));
+  886: 
+  887: 
+  888:     if (completed_runs != kTcnV6RepeatRuns) {
+    ...
+ 1384:            ofm.ref_mismatch, ofm.min_value, ofm.max_value);
+ 1385: 
+ 1386:     printk("TCN_V6_REPEAT_THIRD_PARTITION_PROFILE: "
+ 1387:            "run=%u idx=%u seen=%u status=%d drv_valid=%u "
+ 1388:            "invoke_ms=%u irq_delta=%u\n",
+ 1389:            run + 1u, indices[run], profile.seen,
+ 1390:            profile.status, profile.driver_valid,
+ 1391:            profile.invoke_ms, profile.irq_delta);
+    ...
+ 1419:     printk(
+ 1420:         "TCN_V6_REPEAT_SECOND_PARTITION_PROFILE: "
+ 1421:         "run=%u idx=%u seen=%u status=%d "
+ 1422:         "drv_valid=%u invoke_ms=%u irq_delta=%u\n",
+ 1423:         slot + 1u,
+ 1424:         indices[slot],
+ 1425:         g_tcn_v6_second_profile[slot].seen,
+ 1426:         g_tcn_v6_second_profile[slot].status,
+    ...
+ 1458:     printk(
+ 1459:         "TCN_V6_REPEAT_PARTITION_PROFILE: "
+ 1460:         "run=%u idx=%u seen=%u status=%d "
+ 1461:         "drv_valid=%u invoke_ms=%u irq_delta=%u\n",
+ 1462:         slot + 1u,
+ 1463:         indices[slot],
+ 1464:         g_tcn_v6_profile[slot].seen,
+ 1465:         g_tcn_v6_profile[slot].status,
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+MATCHES: 8
+    ...
+  711: }
+  712: 
+  713: 
+  714: extern "C" void tcn_v6_wrap_capture_emit_summary(void) {
+  715:     printk(
+  716:         "TCN_V6_WRAP_CAPTURE_SUMMARY: "
+  717:         "calls=%u target_partitions=6 runs=3 "
+  718:         "ordinal5_driver_count=8 descriptor_count=17\n",
+    ...
+  771:         }
+  772: 
+  773:         printk(
+  774:             "TCN_V6_WRAP5_PROFILE: run=%u seen=%u "
+  775:             "base_count=%u prefix_ok=%u layout_ok=%u "
+  776:             "descriptor_count=%u status=%d invoke_ms=%u "
+  777:             "input_seen=%02x input_valid=%02x "
+  778:             "output_seen=%02x output_valid=%02x\n",
+    ...
+  790:             out_valid);
+  791: 
+  792:         printk(
+  793:             "TCN_V6_WRAP5_INPUT_CRC: run=%u "
+  794:             "%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+  795:             run + 1U,
+  796:             g_ordinal5_inputs[run][0].crc,
+  797:             g_ordinal5_inputs[run][1].crc,
+    ...
+  802:             g_ordinal5_inputs[run][6].crc);
+  803: 
+  804:         printk(
+  805:             "TCN_V6_WRAP5_OUTPUT_CRC: run=%u "
+  806:             "%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+  807:             run + 1U,
+  808:             g_ordinal5_outputs[run][0].crc,
+  809:             g_ordinal5_outputs[run][1].crc,
+    ...
+  825: 
+  826:     for (uint32_t i = 0U; i < kOrdinal5DescriptorCount; ++i) {
+  827:         printk(
+  828:             "TCN_V6_WRAP5_MAP: run=3 slot=%u driver_visible=%u "
+  829:             "address=%08x bytes=%u contained_by=%d\n",
+  830:             i,
+  831:             (i < kOrdinal5DriverCount) ? 1U : 0U,
+  832:             static_cast<unsigned int>(map.addresses[i]),
+    ...
+  840:         const Ordinal6CallRecord &call = g_ordinal6_calls[run];
+  841: 
+  842:         printk(
+  843:             "TCN_V6_WRAP6_PROFILE: run=%u seen=%u "
+  844:             "base_count=%u layout_ok=%u status=%d invoke_ms=%u "
+  845:             "ifm_valid=%u out0_valid=%u out1_valid=%u\n",
+  846:             run + 1U,
+  847:             call.seen,
+    ...
+  854:             g_ordinal6_outputs[run][1].valid);
+  855: 
+  856:         printk(
+  857:             "TCN_V6_WRAP6_CRC: run=%u ifm=%08x "
+  858:             "ofm0=%08x ofm1=%08x\n",
+  859:             run + 1U,
+  860:             g_ordinal6_ifm[run].crc,
+  861:             g_ordinal6_outputs[run][0].crc,
+    ...
+  868: 
+  869:     for (uint32_t i = 0U; i < kOrdinal6DescriptorCount; ++i) {
+  870:         printk(
+  871:             "TCN_V6_WRAP6_MAP: run=3 slot=%u name=%s "
+  872:             "address=%08x bytes=%u contained_by=%d\n",
+  873:             i,
+  874:             kOrdinal6DescriptorNames[i],
+  875:             static_cast<unsigned int>(map6.addresses[i]),
+Files with matches: 2
+Total matching lines: 36
+
+SEARCH ROOT: /home/user/sdk-alif/modules/hal/ethos_u exists= True
+Files with matches: 0
+Total matching lines: 0
+
+SEARCH ROOT: /home/user/sdk-alif/modules/alif-mlek exists= True
+Files with matches: 0
+Total matching lines: 0
+
+SEARCH ROOT: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro exists= True
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+MATCHES: 5
+    ...
+   69:   // TCN V6 runtime profiling counters.
+   70:   static uint32_t tcn_v6_npu_invocation_index = 0;
+   71:   static uint32_t tcn_v6_npu_cumulative_invoke_ms = 0;
+   72:   static uint32_t tcn_v6_npu_cumulative_irq_delta = 0;
+   73: 
+   74:   TFLITE_DCHECK(node->user_data != nullptr);
+   75:   TFLITE_DCHECK(context != nullptr);
+   76:   TFLITE_DCHECK(context->GetScratchBuffer != nullptr);
+    ...
+  175:   ethosu_release_driver(drv);
+  176:   const uint32_t tcn_v6_release_ms = (uint32_t)(k_uptime_get() - tcn_v6_release_start_ms);
+  177:   tcn_v6_npu_cumulative_invoke_ms += tcn_v6_invoke_ms;
+  178:   tcn_v6_npu_cumulative_irq_delta += tcn_v6_irq_delta;
+  179:   printk("TCN_V6_NPU_PROFILE: idx=%u status=%d drv_valid=%u "
+  180:          "cmd_tensor_bytes=%d base_regions=%d reserve_ms=%u "
+  181:          "invoke_ms=%u release_ms=%u irq_before=%u "
+  182:          "irq_after=%u irq_delta=%u cumulative_invoke_ms=%u "
+  183:          "cumulative_irq_delta=%u\n",
+  184:          tcn_v6_call_index, result, (drv != nullptr) ? 1u : 0u,
+  185:          data->cms_data_size, num_tensors, tcn_v6_reserve_ms,
+  186:          tcn_v6_invoke_ms, tcn_v6_release_ms,
+  187:          tcn_v6_irq_before, tcn_v6_irq_after,
+  188:          tcn_v6_irq_delta, tcn_v6_npu_cumulative_invoke_ms,
+  189:          tcn_v6_npu_cumulative_irq_delta);
+  190: 
+  191:   if (-1 == result) {
+  192:     return kTfLiteError;
+  193:   } else {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/micro_interpreter_graph.cc
+MATCHES: 2
+    ...
+  335:                   (tcn_v6_ethosu_call_cycles * 10000ULL) /
+  336:                   tcn_v6_operator_total_cycles);
+  337: 
+  338:     printk("TCN_V6_OPERATOR_PROFILE_SUMMARY: "
+  339:            "cpu_kernel_ops=%u ethosu_custom_ops=%u "
+  340:            "cpu_cycles_hi=%u cpu_cycles_lo=%u "
+  341:            "ethosu_call_cycles_hi=%u ethosu_call_cycles_lo=%u "
+  342:            "operator_cycles_hi=%u operator_cycles_lo=%u "
+    ...
+  373: 
+  374:       tcn_v6_printed[best] = true;
+  375: 
+  376:       printk("TCN_V6_OPERATOR_PROFILE_TOP: rank=%u "
+  377:              "op_index=%u class=%s cycles=%u name=%s\n",
+  378:              static_cast<uint32_t>(rank + 1),
+  379:              tcn_v6_top[best].operator_index,
+  380:              tcn_v6_top[best].is_ethosu ? "ETHOSU_CALL" : "MCU_KERNEL",
+Files with matches: 2
+Total matching lines: 7
+
+========== 4. PRINT CALLS IN APPLICATION SOURCES ==========
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/Main.cc
+PRINT CALLS: 3
+    8: printk("\nHEATSTROKE TCN V6 E8 RTSS-HE / ETHOS-U55-128\n");
+    9: printk("TCN_V6_BOOT: main entered\n");
+   13: printk("TCN_V6_BOOT: MainLoop returned\n");
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+PRINT CALLS: 74
+   35: printk("TCN_V6_FIRST_ETHOS_%s: NULL_ACTUAL_BUFFER idx=%u\n",
+   42: printk("TCN_V6_FIRST_ETHOS_%s: SIZE_MISMATCH idx=%u actual=%u reference=%u\n",
+   88: printk("TCN_V6_FIRST_ETHOS_%s: idx=%u bytes=%u actual_crc=%08x ref_crc=%08x crc_match=%u\n",
+   94: printk("TCN_V6_FIRST_ETHOS_%s_METRICS: mismatches=%u max_abs_diff=%u mae_milli_code=%u actual_range=[%d,%d] ref_range=[%d,%d]\n",
+  109: printk("TCN_V6_FIRST_ETHOS_INPUT_BEGIN: idx=%u bytes=%u\n",
+  119: printk("TCN_V6_FIRST_ETHOS_INPUT_END\n");
+  122: printk("TCN_V6_FIRST_ETHOS_OUTPUT_BEGIN: idx=%u bytes=%u\n",
+  138: printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_BEGIN: idx=%u bytes=%u\n",
+  149: printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_END\n");
+  151: printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_SKIP: bytes=%u expected=%u\n",
+  193: printk("TCN_V6_FIRST_ETHOS_BUFFER_STABILITY: "
+  354: printk("TCN_V6_FIRST_ETHOS_TIMELINE: rows=%u channels=%u "
+  363: printk("TCN_V6_FIRST_ETHOS_TIMELINE_CHANNELS: base=%u "
+  379: printk("TCN_V6_FIRST_ETHOS_TIMELINE_WINDOW: range=%u-%u "
+  389: printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUNS: saved=%u total=%u\n",
+  393: printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUN: start=%u end=%u "
+  405: printk("TCN_V6_FIRST_ETHOS_TIMELINE_BITMAP: byte_offset=%u hex=",
+  412: printk("%02x",
+  415: printk("\n");
+  419: printk("TCN_V6_FIRST_ETHOS_TIMELINE_FIRST_MISMATCHES: count=%u\n",
+  424: printk("TCN_V6_FIRST_ETHOS_TIMELINE_DIFF: time=%u channel=%u "
+  434: printk("TCN_V6_FIRST_ETHOS_TIMELINE_END: mismatches=%u "
+  440: printk("TCN_V6_FIRST_ETHOS_TIMELINE_SKIP: bytes=%u expected=%u\n",
+  446: printk("TCN_V6_FIRST_ETHOS_OUTPUT_END\n");
+  449: printk("TCN_V6_FIRST_ETHOS_INVALID_STAGE=%u\n", stage);
+  507: printk("TCN_V6_ERROR: null interpreter\n");
+  532: printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+  538: printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+  546: printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+  553: printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+  561: printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+  570: printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  576: printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  596: printk("TCN_V6_ERROR: output metadata mismatch\n");
+  600: printk("TCN_V6_OUTPUT: type=FP32 shape=[1,900,6] bytes=%u\n",
+  690: printk("TCN_V6_OUTPUT_STATS: elements=%u finite=%u nonfinite=%u "
+  699: printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+  709: printk("TCN_V6_SAMPLE317_ERROR_COUNTS: gt1e-6=%u gt1e-5=%u "
+  721: printk("TCN_V6_SAMPLE317_CHANNEL: c=%u count=%u RMSE=%f max_abs=%f\n",
+  729: printk("TCN_V6_SAMPLE317_OUTPUTS: ALL_FINITE\n");
+  731: printk("TCN_V6_SAMPLE317_OUTPUTS: NONFINITE_ERROR\n");
+  742: printk("TCN_V6: activation_buf=%p capacity=%u bytes\n",
+  752: printk("TCN_V6_ERROR: generated model pointer/length invalid\n");
+  756: printk("TCN_V6_MODEL: pointer=%p bytes=%u\n",
+  767: printk("TCN_V6_ERROR: resolver preparation failed\n");
+  771: printk("TCN_V6: initializing TFLM model\n");
+  774: printk("TCN_V6_ERROR: TFLM model initialization/AllocateTensors failed\n");
+  780: printk("TCN_V6_ERROR: model interface count mismatch inputs=%u outputs=%u\n",
+  790: printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  794: printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  797: printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  804: printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  829: printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  834: printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  844: printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  852: printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=invoke_failed\n",
+  858: printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  868: printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  875: printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  882: printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  889: printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  897: printk("TCN_V6_ARENA_FINAL: used=%u capacity=%u bytes\n",
+  901: printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+ 1008: printk(
+ 1253: printk("TCN_V6_REPEAT_CVF5_STAGING_SUMMARY: "
+ 1265: printk("TCN_V6_REPEAT_CVF5_STAGING_COPY: "
+ 1359: printk("TCN_V6_REPEAT_THIRD_CAPTURE_SUMMARY: "
+ 1370: printk("TCN_V6_REPEAT_THIRD_PARTITION_INPUT: "
+ 1378: printk("TCN_V6_REPEAT_THIRD_PARTITION_OUTPUT: "
+ 1386: printk("TCN_V6_REPEAT_THIRD_PARTITION_PROFILE: "
+ 1399: printk(
+ 1419: printk(
+ 1438: printk(
+ 1458: printk(
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc
+PRINT CALLS: 6
+   34: printk("TCN_V6_RESOLVER: Add%s failed: %d\n",               \
+   76: printk("TCN_V6_RESOLVER: native Ethos-U registration/invoke missing\n");
+   81: printk("TCN_V6_RESOLVER: AddEthosU failed: %d\n",
+  119: printk("TCN_V6_RESOLVER: missing builtin registration %d\n",
+  130: printk("TCN_V6_RESOLVER: custom ethos-u registration not found\n");
+  136: printk("TCN_V6_RESOLVER: builtin_expected=25 custom=ethos-u status=%s\n",
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+PRINT CALLS: 10
+  320: printk(
+  715: printk(
+  740: printk(
+  773: printk(
+  792: printk(
+  804: printk(
+  827: printk(
+  842: printk(
+  856: printk(
+  870: printk(
+
+========== 5. RELEVANT BUILD / LOG SETTINGS ==========
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/prj.conf
+    2: CONFIG_LOG=y
+    3: CONFIG_PRINTK=y
+    6: CONFIG_UART_CONSOLE=y
+   24: # Ethos-U; selected specifically as U55-128 by the build command
+   25: CONFIG_ARM_ETHOS_U=y
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/CMakeLists.txt
+   26: # This model was compiled for Ethos-U55-128 (Vela H128).
+   27: set(ETHOS_U_NPU_CONFIG_ID "H128")
+   28: set(ETHOS_U_NPU_MEMORY_MODE "Shared_Sram")
+   29: set(CONFIG_ARM_ETHOS_U55_128 y
+   30:     CACHE INTERNAL "Select Ethos-U55-128 for V6" FORCE)
+   73: message(STATUS "Ethos-U config: ${ETHOS_U_NPU_CONFIG_ID}")
+   74: message(STATUS "Ethos-U memory mode: ${ETHOS_U_NPU_MEMORY_MODE}")
+   98:     src/ethosu_invoke_wrap.cc
+  107: # App-local GNU ld wrapper for the Ethos-U invoke boundary audit.
+  108: target_link_options(zephyr_interface INTERFACE "-Wl,--wrap=ethosu_invoke_v3")
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/boards/alif_e8_dk_ae822fa0e5597xx0_rtss_he.conf
+
+========== AUDIT COMPLETED ==========
+
+============================================================
+AUDIT RETURN CODE: 0
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_uart_quiet_and_counter_sites_20261206_090252.log
+END: 2026-12-06 09:02:55 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
