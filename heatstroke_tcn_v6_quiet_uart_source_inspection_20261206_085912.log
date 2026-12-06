@@ -1,0 +1,1271 @@
+============================================================
+TCN V6 QUIET UART / RUNTIME KERNEL COUNTER SOURCE INSPECTION
+START: 2026-12-06 08:59:12 +0800
+APP: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+TFLM: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_quiet_uart_source_inspection_20261206_085912.log
+============================================================
+APP source directory exists: True
+TFLM source directory exists: True
+
+==========================================================================================
+1. APPLICATION UART OUTPUT MARKERS
+==========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+LINES: 1471
+MATCHES: 5
+    ...
+  569: 
+  570:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  571:                static_cast<unsigned int>(i),
+  572:                static_cast<int>(tensor->type),
+  573:                static_cast<unsigned int>(tensor->bytes));
+  574:     }
+  575: 
+  576:     printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  577:     return true;
+  578: }
+  579: 
+  580: bool ValidateOutput(tflite::MicroInterpreter* interpreter)
+  581: {
+  582:     if (interpreter == nullptr) {
+  583:         return false;
+    ...
+  692:            static_cast<unsigned int>(kOutputElements),
+  693:            static_cast<unsigned int>(finite_count),
+  694:            static_cast<unsigned int>(nonfinite_count),
+  695:            static_cast<double>(minimum),
+  696:            static_cast<double>(maximum),
+  697:            mean_output);
+  698: 
+  699:     printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+  700:            "MAE=%f RMSE=%f max_abs=%f max_index=%u\n",
+  701:            static_cast<unsigned int>(kOutputElements),
+  702:            static_cast<unsigned int>(finite_count),
+  703:            static_cast<unsigned int>(nonfinite_count),
+  704:            mae,
+  705:            rmse,
+  706:            maximum_absolute_error,
+    ...
+  837:         }
+  838: 
+  839:         const uint64_t start_cycles = k_cycle_get_64();
+  840:         const bool inference_ok = model.RunInference();
+  841:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+  842:         const uint64_t elapsed_us = k_cyc_to_us_floor64(elapsed_cycles);
+  843: 
+  844:         printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  845:                "cycles=%llu elapsed_us=%llu\n",
+  846:                run_number,
+  847:                inference_ok ? 1U : 0U,
+  848:                static_cast<unsigned long long>(elapsed_cycles),
+  849:                static_cast<unsigned long long>(elapsed_us));
+  850: 
+  851:         if (!inference_ok) {
+    ...
+  861:         }
+  862: 
+  863:         TfLiteTensor* repeat_output = interpreter->output(0);
+  864:         const uint32_t output_crc = tcn_v6_crc32(
+  865:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  866:             static_cast<uint32_t>(repeat_output->bytes));
+  867: 
+  868:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  869:                run_number,
+  870:                static_cast<unsigned int>(repeat_output->bytes),
+  871:                static_cast<unsigned int>(output_crc));
+  872: 
+  873:         ++completed_runs;
+  874: 
+  875:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  876:                run_number, completed_runs);
+  877: 
+  878:         // Allow deferred UART/log output to drain between runs.
+  879:         k_sleep(K_MSEC(120));
+  880:     }
+  881: 
+  882:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+LINES: 882
+MATCHES: 3
+    ...
+  709: 
+  710:     return result;
+  711: }
+  712: 
+  713: 
+  714: extern "C" void tcn_v6_wrap_capture_emit_summary(void) {
+  715:     printk(
+  716:         "TCN_V6_WRAP_CAPTURE_SUMMARY: "
+  717:         "calls=%u target_partitions=6 runs=3 "
+  718:         "ordinal5_driver_count=8 descriptor_count=17\n",
+  719:         g_wrapper_call_index);
+  720: 
+  721:     for (uint32_t run = 0U; run < kRunCount; ++run) {
+  722:         uint32_t known_seen = 0U;
+  723:         uint32_t known_ifm_match = 0U;
+    ...
+  767:             }
+  768:             if (g_ordinal5_outputs[run][i].valid) {
+  769:                 out_valid |= (1U << i);
+  770:             }
+  771:         }
+  772: 
+  773:         printk(
+  774:             "TCN_V6_WRAP5_PROFILE: run=%u seen=%u "
+  775:             "base_count=%u prefix_ok=%u layout_ok=%u "
+  776:             "descriptor_count=%u status=%d invoke_ms=%u "
+  777:             "input_seen=%02x input_valid=%02x "
+  778:             "output_seen=%02x output_valid=%02x\n",
+  779:             run + 1U,
+  780:             call.seen,
+  781:             call.base_count,
+    ...
+  836:         k_sleep(K_MSEC(20));
+  837:     }
+  838: 
+  839:     for (uint32_t run = 0U; run < kRunCount; ++run) {
+  840:         const Ordinal6CallRecord &call = g_ordinal6_calls[run];
+  841: 
+  842:         printk(
+  843:             "TCN_V6_WRAP6_PROFILE: run=%u seen=%u "
+  844:             "base_count=%u layout_ok=%u status=%d invoke_ms=%u "
+  845:             "ifm_valid=%u out0_valid=%u out1_valid=%u\n",
+  846:             run + 1U,
+  847:             call.seen,
+  848:             call.base_count,
+  849:             call.layout_ok,
+  850:             call.status,
+
+Files with matches: 2
+
+==========================================================================================
+2. APPLICATION UART / LOG PRINT CALLS
+==========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/Main.cc
+LINES: 20
+MATCHES: 3
+    ...
+    6: int main()
+    7: {
+    8:     printk("\nHEATSTROKE TCN V6 E8 RTSS-HE / ETHOS-U55-128\n");
+    9:     printk("TCN_V6_BOOT: main entered\n");
+   10: 
+   11:     MainLoop();
+   12: 
+   13:     printk("TCN_V6_BOOT: MainLoop returned\n");
+   14: 
+   15:     while (true) {
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+LINES: 1471
+MATCHES: 74
+    ...
+   33: 
+   34:     if (actual == nullptr) {
+   35:         printk("TCN_V6_FIRST_ETHOS_%s: NULL_ACTUAL_BUFFER idx=%u\n",
+   36:                label, invocation_index);
+   37:         k_sleep(K_MSEC(40));
+    ...
+   40: 
+   41:     if (actual_bytes != reference_bytes) {
+   42:         printk("TCN_V6_FIRST_ETHOS_%s: SIZE_MISMATCH idx=%u actual=%u reference=%u\n",
+   43:                label, invocation_index, actual_bytes, reference_bytes);
+   44:         k_sleep(K_MSEC(40));
+    ...
+   86:         (sum_abs_diff * 1000ULL) / actual_bytes);
+   87: 
+   88:     printk("TCN_V6_FIRST_ETHOS_%s: idx=%u bytes=%u actual_crc=%08x ref_crc=%08x crc_match=%u\n",
+   89:            label, invocation_index, actual_bytes,
+   90:            actual_crc, reference_crc,
+    ...
+   92:     k_sleep(K_MSEC(45));
+   93: 
+   94:     printk("TCN_V6_FIRST_ETHOS_%s_METRICS: mismatches=%u max_abs_diff=%u mae_milli_code=%u actual_range=[%d,%d] ref_range=[%d,%d]\n",
+   95:            label, mismatches, max_abs_diff, mae_milli_code,
+   96:            actual_min, actual_max, reference_min, reference_max);
+    ...
+  107: 
+  108:     if (stage == 0U) {
+  109:         printk("TCN_V6_FIRST_ETHOS_INPUT_BEGIN: idx=%u bytes=%u\n",
+  110:                invocation_index, bytes);
+  111:         k_sleep(K_MSEC(35));
+    ...
+  117:             invocation_index);
+  118: 
+  119:         printk("TCN_V6_FIRST_ETHOS_INPUT_END\n");
+  120:         k_sleep(K_MSEC(35));
+  121:     } else if (stage == 1U) {
+  122:         printk("TCN_V6_FIRST_ETHOS_OUTPUT_BEGIN: idx=%u bytes=%u\n",
+  123:                invocation_index, bytes);
+  124: 
+    ...
+  136:             }
+  137: 
+  138:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_BEGIN: idx=%u bytes=%u\n",
+  139:                    invocation_index, bytes);
+  140: 
+    ...
+  147:                 invocation_index);
+  148: 
+  149:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_END\n");
+  150:         } else {
+  151:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_SKIP: bytes=%u expected=%u\n",
+  152:                    bytes, tcn_v6_expected_output_bytes);
+  153:         }
+    ...
+  191:             }
+  192: 
+  193:             printk("TCN_V6_FIRST_ETHOS_BUFFER_STABILITY: "
+  194:                    "bytes=%u changed_bytes=%u first_changed=%u "
+  195:                    "max_change=%u\n",
+    ...
+  352:             }
+  353: 
+  354:             printk("TCN_V6_FIRST_ETHOS_TIMELINE: rows=%u channels=%u "
+  355:                    "bytes=%u mismatches=%u affected_rows=%u max_abs=%u "
+  356:                    "runs=%u singleton_runs=%u longest_run=%u "
+    ...
+  361: 
+  362:             for (uint32_t base = 0U; base < kChannels; base += 8U) {
+  363:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_CHANNELS: base=%u "
+  364:                        "count=%u,%u,%u,%u,%u,%u,%u,%u "
+  365:                        "max=%u,%u,%u,%u,%u,%u,%u,%u\n",
+    ...
+  377: 
+  378:             for (uint32_t w = 0U; w < kWindows; ++w) {
+  379:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_WINDOW: range=%u-%u "
+  380:                        "mismatches=%u affected_rows=%u max_abs=%u "
+  381:                        "first=%u last=%u\n",
+    ...
+  387:             }
+  388: 
+  389:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUNS: saved=%u total=%u\n",
+  390:                    saved_run_count, run_count);
+  391: 
+  392:             for (uint32_t r = 0U; r < saved_run_count; ++r) {
+  393:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUN: start=%u end=%u "
+  394:                        "rows=%u\n",
+  395:                        static_cast<unsigned int>(saved_run_start[r]),
+    ...
+  403:             // A set bit means at least one of the 32 channels differs.
+  404:             for (uint32_t offset = 0U; offset < kBitmapBytes; offset += 16U) {
+  405:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_BITMAP: byte_offset=%u hex=",
+  406:                        offset);
+  407:                 const uint32_t end =
+    ...
+  410: 
+  411:                 for (uint32_t j = offset; j < end; ++j) {
+  412:                     printk("%02x",
+  413:                            static_cast<unsigned int>(affected_time_bitmap[j]));
+  414:                 }
+  415:                 printk("\n");
+  416:                 k_sleep(K_MSEC(10));
+  417:             }
+  418: 
+  419:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_FIRST_MISMATCHES: count=%u\n",
+  420:                    first_sample_count);
+  421: 
+  422:             for (uint32_t i = 0U; i < first_sample_count; ++i) {
+  423:                 const MismatchSample& sample = first_samples[i];
+  424:                 printk("TCN_V6_FIRST_ETHOS_TIMELINE_DIFF: time=%u channel=%u "
+  425:                        "actual=%d reference=%d\n",
+  426:                        static_cast<unsigned int>(sample.time),
+    ...
+  432:             }
+  433: 
+  434:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_END: mismatches=%u "
+  435:                    "expected_bytes=%u\n",
+  436:                    total_mismatches,
+    ...
+  438:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  439:         } else {
+  440:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_SKIP: bytes=%u expected=%u\n",
+  441:                    bytes,
+  442:                    static_cast<uint32_t>(
+    ...
+  444:         }
+  445: 
+  446:         printk("TCN_V6_FIRST_ETHOS_OUTPUT_END\n");
+  447:         k_sleep(K_MSEC(35));
+  448:     } else {
+  449:         printk("TCN_V6_FIRST_ETHOS_INVALID_STAGE=%u\n", stage);
+  450:         k_sleep(K_MSEC(35));
+  451:     }
+    ...
+  505: 
+  506:     if (interpreter == nullptr) {
+  507:         printk("TCN_V6_ERROR: null interpreter\n");
+  508:         return false;
+  509:     }
+    ...
+  530:         if (tensor == nullptr || tensor->dims == nullptr ||
+  531:             tensor->data.raw == nullptr) {
+  532:             printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+  533:                    static_cast<unsigned int>(i));
+  534:             return false;
+    ...
+  536: 
+  537:         if (tensor->type != kExpectedTypes[i]) {
+  538:             printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+  539:                    static_cast<unsigned int>(i),
+  540:                    static_cast<int>(tensor->type),
+    ...
+  544: 
+  545:         if (tensor->dims->size != kExpectedRanks[i]) {
+  546:             printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+  547:                    static_cast<unsigned int>(i));
+  548:             return false;
+    ...
+  551:         for (int d = 0; d < kExpectedRanks[i]; ++d) {
+  552:             if (tensor->dims->data[d] != kExpectedDimensions[i][d]) {
+  553:                 printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+  554:                        static_cast<unsigned int>(i),
+  555:                        static_cast<unsigned int>(d));
+    ...
+  559: 
+  560:         if (tensor->bytes != expected_bytes[i]) {
+  561:             printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+  562:                    static_cast<unsigned int>(i),
+  563:                    static_cast<unsigned int>(tensor->bytes),
+    ...
+  568:         std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+  569: 
+  570:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  571:                static_cast<unsigned int>(i),
+  572:                static_cast<int>(tensor->type),
+    ...
+  574:     }
+  575: 
+  576:     printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  577:     return true;
+  578: }
+    ...
+  594:         output->bytes != kOutputElements * sizeof(float) ||
+  595:         output->data.raw == nullptr) {
+  596:         printk("TCN_V6_ERROR: output metadata mismatch\n");
+  597:         return false;
+  598:     }
+  599: 
+  600:     printk("TCN_V6_OUTPUT: type=FP32 shape=[1,900,6] bytes=%u\n",
+  601:            static_cast<unsigned int>(output->bytes));
+  602:     return true;
+    ...
+  688:         ? output_sum / static_cast<double>(finite_count) : 0.0;
+  689: 
+  690:     printk("TCN_V6_OUTPUT_STATS: elements=%u finite=%u nonfinite=%u "
+  691:            "min=%f max=%f mean=%f\n",
+  692:            static_cast<unsigned int>(kOutputElements),
+    ...
+  697:            mean_output);
+  698: 
+  699:     printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+  700:            "MAE=%f RMSE=%f max_abs=%f max_index=%u\n",
+  701:            static_cast<unsigned int>(kOutputElements),
+    ...
+  707:            static_cast<unsigned int>(maximum_error_index));
+  708: 
+  709:     printk("TCN_V6_SAMPLE317_ERROR_COUNTS: gt1e-6=%u gt1e-5=%u "
+  710:            "gt1e-4=%u gt1e-3=%u\n",
+  711:            static_cast<unsigned int>(count_gt_1e6),
+    ...
+  719:                         static_cast<double>(channel_count[c])) : 0.0;
+  720: 
+  721:         printk("TCN_V6_SAMPLE317_CHANNEL: c=%u count=%u RMSE=%f max_abs=%f\n",
+  722:                static_cast<unsigned int>(c),
+  723:                static_cast<unsigned int>(channel_count[c]),
+    ...
+  727: 
+  728:     if (finite_count == kOutputElements && nonfinite_count == 0U) {
+  729:         printk("TCN_V6_SAMPLE317_OUTPUTS: ALL_FINITE\n");
+  730:     } else {
+  731:         printk("TCN_V6_SAMPLE317_OUTPUTS: NONFINITE_ERROR\n");
+  732:     }
+  733: }
+    ...
+  740:     using heatstroke_tcn_v6::TcnV6Model;
+  741: 
+  742:     printk("TCN_V6: activation_buf=%p capacity=%u bytes\n",
+  743:            activationBuf,
+  744:            static_cast<unsigned int>(sizeof(activationBuf)));
+    ...
+  750: 
+  751:     if (model_pointer == nullptr || model_length == 0U) {
+  752:         printk("TCN_V6_ERROR: generated model pointer/length invalid\n");
+  753:         return;
+  754:     }
+  755: 
+  756:     printk("TCN_V6_MODEL: pointer=%p bytes=%u\n",
+  757:            model_pointer,
+  758:            static_cast<unsigned int>(model_length));
+    ...
+  765: 
+  766:     if (!model.PrepareResolver()) {
+  767:         printk("TCN_V6_ERROR: resolver preparation failed\n");
+  768:         return;
+  769:     }
+  770: 
+  771:     printk("TCN_V6: initializing TFLM model\n");
+  772: 
+  773:     if (!model.Init(compute_buffer, model_buffer)) {
+  774:         printk("TCN_V6_ERROR: TFLM model initialization/AllocateTensors failed\n");
+  775:         return;
+  776:     }
+    ...
+  778:     if (model.GetNumInputs() != kInputCount ||
+  779:         model.GetNumOutputs() != 1U) {
+  780:         printk("TCN_V6_ERROR: model interface count mismatch inputs=%u outputs=%u\n",
+  781:                static_cast<unsigned int>(model.GetNumInputs()),
+  782:                static_cast<unsigned int>(model.GetNumOutputs()));
+    ...
+  788:     if (!ValidateAndPopulateInputs(interpreter) ||
+  789:         !ValidateOutput(interpreter)) {
+  790:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  791:         return;
+  792:     }
+  793: 
+  794:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  795:            model.ContainsEthosUOperator() ? 1U : 0U);
+  796: 
+  797:     printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  798:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  799:            static_cast<unsigned int>(sizeof(activationBuf)));
+    ...
+  802:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  803: 
+  804:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  805:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  806:            kTcnV6RepeatRuns);
+    ...
+  827:         const uint32_t run_number = pass + 1U;
+  828: 
+  829:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  830:                run_number, 1U + (pass * 16U));
+  831: 
+  832:         // Restore every original input tensor before each Invoke().
+  833:         if (!ValidateAndPopulateInputs(interpreter)) {
+  834:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  835:                    run_number);
+  836:             return;
+    ...
+  842:         const uint64_t elapsed_us = k_cyc_to_us_floor64(elapsed_cycles);
+  843: 
+  844:         printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  845:                "cycles=%llu elapsed_us=%llu\n",
+  846:                run_number,
+    ...
+  850: 
+  851:         if (!inference_ok) {
+  852:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=invoke_failed\n",
+  853:                    run_number);
+  854:             return;
+    ...
+  856: 
+  857:         if (!ValidateOutput(interpreter)) {
+  858:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  859:                    run_number);
+  860:             return;
+    ...
+  866:             static_cast<uint32_t>(repeat_output->bytes));
+  867: 
+  868:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  869:                run_number,
+  870:                static_cast<unsigned int>(repeat_output->bytes),
+    ...
+  873:         ++completed_runs;
+  874: 
+  875:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  876:                run_number, completed_runs);
+  877: 
+    ...
+  880:     }
+  881: 
+  882:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  883:     k_sleep(K_MSEC(500));
+  884:     tcn_v6_wrap_capture_emit_summary();
+    ...
+  887: 
+  888:     if (completed_runs != kTcnV6RepeatRuns) {
+  889:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  890:         return;
+  891:     }
+    ...
+  895: 
+  896: 
+  897:     printk("TCN_V6_ARENA_FINAL: used=%u capacity=%u bytes\n",
+  898:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  899:            static_cast<unsigned int>(sizeof(activationBuf)));
+  900: 
+  901:     printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+  902: }
+  903: 
+    ...
+ 1006:     const TcnV6RepeatTensorStats& s) {
+ 1007: 
+ 1008:   printk(
+ 1009:       "TCN_V6_REPEAT_PARTITION_%s: "
+ 1010:       "run=%u idx=%u seen=%u bytes=%u "
+    ...
+ 1251:           sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes);
+ 1252: 
+ 1253:   printk("TCN_V6_REPEAT_CVF5_STAGING_SUMMARY: "
+ 1254:          "buffered=YES crc32=IEEE runs=3\n");
+ 1255: 
+    ...
+ 1263:          r.crc32 == reference_crc) ? 1u : 0u;
+ 1264: 
+ 1265:     printk("TCN_V6_REPEAT_CVF5_STAGING_COPY: "
+ 1266:            "run=%u idx=%u seen=%u bytes=%u "
+ 1267:            "crc=%08x ref_crc=%08x match=%u "
+    ...
+ 1357:   static const uint32_t indices[3] = {3u, 18u, 33u};
+ 1358: 
+ 1359:   printk("TCN_V6_REPEAT_THIRD_CAPTURE_SUMMARY: "
+ 1360:          "buffered=YES crc32=IEEE runs=3\n");
+ 1361: 
+    ...
+ 1368:         g_tcn_v6_third_profile[run];
+ 1369: 
+ 1370:     printk("TCN_V6_REPEAT_THIRD_PARTITION_INPUT: "
+ 1371:            "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+ 1372:            "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+    ...
+ 1376:            ifm.ref_mismatch, ifm.min_value, ifm.max_value);
+ 1377: 
+ 1378:     printk("TCN_V6_REPEAT_THIRD_PARTITION_OUTPUT: "
+ 1379:            "run=%u idx=%u seen=%u bytes=%u crc=%08x "
+ 1380:            "ref_crc=%08x ref_mismatch=%u min=%d max=%d\n",
+    ...
+ 1384:            ofm.ref_mismatch, ofm.min_value, ofm.max_value);
+ 1385: 
+ 1386:     printk("TCN_V6_REPEAT_THIRD_PARTITION_PROFILE: "
+ 1387:            "run=%u idx=%u seen=%u status=%d drv_valid=%u "
+ 1388:            "invoke_ms=%u irq_delta=%u\n",
+    ...
+ 1397:   static const uint32_t indices[3] = {2u, 17u, 32u};
+ 1398: 
+ 1399:   printk(
+ 1400:       "TCN_V6_REPEAT_SECOND_CAPTURE_SUMMARY: "
+ 1401:       "buffered=YES crc32=IEEE runs=3\n"
+    ...
+ 1417:     );
+ 1418: 
+ 1419:     printk(
+ 1420:         "TCN_V6_REPEAT_SECOND_PARTITION_PROFILE: "
+ 1421:         "run=%u idx=%u seen=%u status=%d "
+    ...
+ 1436:   static const uint32_t indices[3] = {1u, 16u, 31u};
+ 1437: 
+ 1438:   printk(
+ 1439:       "TCN_V6_REPEAT_CAPTURE_SUMMARY: "
+ 1440:       "buffered=YES crc32=IEEE runs=3\n"
+    ...
+ 1456:     );
+ 1457: 
+ 1458:     printk(
+ 1459:         "TCN_V6_REPEAT_PARTITION_PROFILE: "
+ 1460:         "run=%u idx=%u seen=%u status=%d "
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc
+LINES: 142
+MATCHES: 6
+    ...
+   32:         const TfLiteStatus status = (expression);                       \
+   33:         if (status != kTfLiteOk) {                                      \
+   34:             printk("TCN_V6_RESOLVER: Add%s failed: %d\n",               \
+   35:                    label, static_cast<int>(status));                    \
+   36:             ok = false;                                                 \
+    ...
+   74:     if (native_ethos_registration == nullptr ||
+   75:         native_ethos_registration->invoke == nullptr) {
+   76:         printk("TCN_V6_RESOLVER: native Ethos-U registration/invoke missing\n");
+   77:         ok = false;
+   78:     } else {
+   79:         const TfLiteStatus status = m_resolver.AddEthosU();
+   80:         if (status != kTfLiteOk) {
+   81:             printk("TCN_V6_RESOLVER: AddEthosU failed: %d\n",
+   82:                    static_cast<int>(status));
+   83:             ok = false;
+    ...
+  117:         const TFLMRegistration* registration = m_resolver.FindOp(op);
+  118:         if (registration == nullptr || registration->invoke == nullptr) {
+  119:             printk("TCN_V6_RESOLVER: missing builtin registration %d\n",
+  120:                    static_cast<int>(op));
+  121:             ok = false;
+    ...
+  128: 
+  129:     if (ethos == nullptr || ethos->invoke == nullptr) {
+  130:         printk("TCN_V6_RESOLVER: custom ethos-u registration not found\n");
+  131:         ok = false;
+  132:     }
+    ...
+  134:     m_resolverOk = ok;
+  135: 
+  136:     printk("TCN_V6_RESOLVER: builtin_expected=25 custom=ethos-u status=%s\n",
+  137:            m_resolverOk ? "PASS" : "FAIL");
+  138: 
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+LINES: 882
+MATCHES: 10
+    ...
+  318:     const TensorRecord &record) {
+  319: 
+  320:     printk(
+  321:         "%s: run=%u name=%s slot=%u "
+  322:         "seen=%u valid=%u bytes=%u crc=%08x "
+    ...
+  713: 
+  714: extern "C" void tcn_v6_wrap_capture_emit_summary(void) {
+  715:     printk(
+  716:         "TCN_V6_WRAP_CAPTURE_SUMMARY: "
+  717:         "calls=%u target_partitions=6 runs=3 "
+    ...
+  738:         }
+  739: 
+  740:         printk(
+  741:             "TCN_V6_WRAP_FIRST4: run=%u seen_mask=%02x "
+  742:             "ifm_match_mask=%02x ofm_match_mask=%02x\n",
+    ...
+  771:         }
+  772: 
+  773:         printk(
+  774:             "TCN_V6_WRAP5_PROFILE: run=%u seen=%u "
+  775:             "base_count=%u prefix_ok=%u layout_ok=%u "
+    ...
+  790:             out_valid);
+  791: 
+  792:         printk(
+  793:             "TCN_V6_WRAP5_INPUT_CRC: run=%u "
+  794:             "%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+    ...
+  802:             g_ordinal5_inputs[run][6].crc);
+  803: 
+  804:         printk(
+  805:             "TCN_V6_WRAP5_OUTPUT_CRC: run=%u "
+  806:             "%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+    ...
+  825: 
+  826:     for (uint32_t i = 0U; i < kOrdinal5DescriptorCount; ++i) {
+  827:         printk(
+  828:             "TCN_V6_WRAP5_MAP: run=3 slot=%u driver_visible=%u "
+  829:             "address=%08x bytes=%u contained_by=%d\n",
+    ...
+  840:         const Ordinal6CallRecord &call = g_ordinal6_calls[run];
+  841: 
+  842:         printk(
+  843:             "TCN_V6_WRAP6_PROFILE: run=%u seen=%u "
+  844:             "base_count=%u layout_ok=%u status=%d invoke_ms=%u "
+    ...
+  854:             g_ordinal6_outputs[run][1].valid);
+  855: 
+  856:         printk(
+  857:             "TCN_V6_WRAP6_CRC: run=%u ifm=%08x "
+  858:             "ofm0=%08x ofm1=%08x\n",
+    ...
+  868: 
+  869:     for (uint32_t i = 0U; i < kOrdinal6DescriptorCount; ++i) {
+  870:         printk(
+  871:             "TCN_V6_WRAP6_MAP: run=3 slot=%u name=%s "
+  872:             "address=%08x bytes=%u contained_by=%d\n",
+
+Files with matches: 4
+
+==========================================================================================
+3. TFLM CONVOLUTION KERNEL CALL SITES
+==========================================================================================
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/activations_common.cc
+LINES: 154
+MATCHES: 1
+    ...
+   36: void ReluQuantized(const ReluOpData& data, const RuntimeShape& input_shape,
+   37:                    const RuntimeShape& output_shape, const int8_t* input_data,
+   38:                    int8_t* output_data) {
+   39:   const int flat_size = MatchingFlatSize(input_shape, output_shape);
+   40:   for (int i = 0; i < flat_size; ++i) {
+   41:     const int32_t val = static_cast<int32_t>(input_data[i]);
+   42:     int32_t clamped =
+   43:         data.params.output_offset +
+   44:         MultiplyByQuantizedMultiplier(val - data.params.input_offset,
+   45:                                       data.params.output_multiplier,
+   46:                                       data.params.output_shift);
+   47:     clamped = std::max(data.params.quantized_activation_min, clamped);
+   48:     clamped = std::min(data.params.quantized_activation_max, clamped);
+   49:     output_data[i] = static_cast<int8_t>(clamped);
+   50:   }
+   51: }
+   52: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/arc_mli/conv.cc
+LINES: 711
+MATCHES: 2
+    ...
+  564:   op_params.stride_width = params->stride_width;
+  565:   op_params.dilation_height_factor = params->dilation_height_factor;
+  566:   op_params.dilation_width_factor = params->dilation_width_factor;
+  567:   op_params.padding_values.height = data.padding.height;
+  568:   op_params.padding_values.width = data.padding.width;
+  569:   op_params.quantized_activation_min = data.output_activation_min;
+  570:   op_params.quantized_activation_max = data.output_activation_max;
+  571: 
+  572:   reference_integer_ops::ConvPerChannel(
+  573:       op_params, data.per_channel_output_multiplier,
+  574:       data.per_channel_output_shift, tflite::micro::GetTensorShape(input),
+  575:       tflite::micro::GetTensorData<int8_t>(input),
+  576:       tflite::micro::GetTensorShape(filter),
+  577:       tflite::micro::GetTensorData<int8_t>(filter),
+  578:       tflite::micro::GetTensorShape(bias),
+  579:       tflite::micro::GetTensorData<int32_t>(bias),
+  580:       tflite::micro::GetTensorShape(output),
+    ...
+  598:   op_params.stride_width = params->stride_width;
+  599:   op_params.dilation_height_factor = params->dilation_height_factor;
+  600:   op_params.dilation_width_factor = params->dilation_width_factor;
+  601:   op_params.padding_values.height = data.padding.height;
+  602:   op_params.padding_values.width = data.padding.width;
+  603:   op_params.quantized_activation_min = data.output_activation_min;
+  604:   op_params.quantized_activation_max = data.output_activation_max;
+  605: 
+  606:   reference_integer_ops::ConvPerChannel(
+  607:       op_params, data.per_channel_output_multiplier,
+  608:       data.per_channel_output_shift, tflite::micro::GetTensorShape(input),
+  609:       tflite::micro::GetTensorData<int16_t>(input),
+  610:       tflite::micro::GetTensorShape(filter),
+  611:       tflite::micro::GetTensorData<int8_t>(filter),
+  612:       tflite::micro::GetTensorShape(bias),
+  613:       tflite::micro::GetTensorData<std::int64_t>(bias),
+  614:       tflite::micro::GetTensorShape(output),
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/arc_mli/depthwise_conv.cc
+LINES: 701
+MATCHES: 2
+    ...
+  608:   op_params.dilation_height_factor = params->dilation_height_factor;
+  609:   op_params.depth_multiplier = params->depth_multiplier;
+  610:   op_params.input_offset = -data.input_zero_point;
+  611:   op_params.weights_offset = 0;
+  612:   op_params.output_offset = data.output_zero_point;
+  613:   op_params.quantized_activation_min = std::numeric_limits<int8_t>::min();
+  614:   op_params.quantized_activation_max = std::numeric_limits<int8_t>::max();
+  615: 
+  616:   reference_integer_ops::DepthwiseConvPerChannel(
+  617:       op_params, data.per_channel_output_multiplier,
+  618:       data.per_channel_output_shift, tflite::micro::GetTensorShape(input),
+  619:       tflite::micro::GetTensorData<int8_t>(input),
+  620:       tflite::micro::GetTensorShape(filter),
+  621:       tflite::micro::GetTensorData<int8_t>(filter),
+  622:       tflite::micro::GetTensorShape(bias),
+  623:       tflite::micro::GetTensorData<int32_t>(bias),
+  624:       tflite::micro::GetTensorShape(output),
+    ...
+  658:       } else {
+  659:         EvalQuantizedPerChannel(context, node, params, data, input, filter,
+  660:                                 bias, output);
+  661:       }
+  662:       break;
+  663:     case kTfLiteInt16: {
+  664:       switch (filter->type) {
+  665:         case kTfLiteInt8: {
+  666:           reference_integer_ops::DepthwiseConvPerChannel(
+  667:               DepthwiseConvParamsQuantized(params, data),
+  668:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  669:               tflite::micro::GetTensorShape(input),
+  670:               tflite::micro::GetTensorData<int16_t>(input),
+  671:               tflite::micro::GetTensorShape(filter),
+  672:               tflite::micro::GetTensorData<int8_t>(filter),
+  673:               tflite::micro::GetTensorShape(bias),
+  674:               tflite::micro::GetOptionalTensorData<int64_t>(bias),
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/ceva/depthwise_conv.cc
+LINES: 274
+MATCHES: 1
+    ...
+  222:       break;
+  223:     case kTfLiteInt8:
+  224:       EvalQuantizedPerChannel(context, node, params, data, input, filter, bias,
+  225:                               output);
+  226:       break;
+  227:     case kTfLiteInt16: {
+  228:       switch (filter->type) {
+  229:         case kTfLiteInt8: {
+  230:           reference_integer_ops::DepthwiseConvPerChannel(
+  231:               DepthwiseConvParamsQuantized(*params, data),
+  232:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  233:               tflite::micro::GetTensorShape(input),
+  234:               tflite::micro::GetTensorData<int16_t>(input),
+  235:               tflite::micro::GetTensorShape(filter),
+  236:               tflite::micro::GetTensorData<int8_t>(filter),
+  237:               tflite::micro::GetTensorShape(bias),
+  238:               tflite::micro::GetOptionalTensorData<int64_t>(bias),
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/conv.cc
+LINES: 197
+MATCHES: 4
+    ...
+   76: #endif  // USE_TFLM_COMPRESSION
+   77:           tflite::micro::GetTensorShape(output),
+   78:           tflite::micro::GetTensorData<float>(output),
+   79:           tflite::micro::GetTensorShape(nullptr), nullptr);
+   80:       break;
+   81:     }
+   82:     case kTfLiteInt16: {
+   83:       if (bias == nullptr || bias->type == kTfLiteInt32) {
+   84:         reference_integer_ops::ConvPerChannel(
+   85:             ConvParamsQuantized(params, data),
+   86:             data.per_channel_output_multiplier, data.per_channel_output_shift,
+   87:             tflite::micro::GetTensorShape(input),
+   88:             tflite::micro::GetTensorData<int16_t>(input),
+   89:             tflite::micro::GetTensorShape(filter),
+   90: #ifdef USE_TFLM_COMPRESSION
+   91:             tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+   92:                                                  weights_comp_td,
+    ...
+   97: #else   // USE_TFLM_COMPRESSION
+   98:             tflite::micro::GetTensorData<int8_t>(filter),
+   99:             tflite::micro::GetTensorShape(bias),
+  100:             tflite::micro::GetOptionalTensorData<std::int32_t>(bias),
+  101: #endif  // USE_TFLM_COMPRESSION
+  102:             tflite::micro::GetTensorShape(output),
+  103:             tflite::micro::GetTensorData<int16_t>(output));
+  104:       } else if (bias->type == kTfLiteInt64) {
+  105:         reference_integer_ops::ConvPerChannel(
+  106:             ConvParamsQuantized(params, data),
+  107:             data.per_channel_output_multiplier, data.per_channel_output_shift,
+  108:             tflite::micro::GetTensorShape(input),
+  109:             tflite::micro::GetTensorData<int16_t>(input),
+  110:             tflite::micro::GetTensorShape(filter),
+  111: #ifdef USE_TFLM_COMPRESSION
+  112:             tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+  113:                                                  weights_comp_td,
+    ...
+  133:       switch (filter->type) {
+  134:         case kTfLiteInt4: {
+  135:           int8_t* unpacked_filter_data = static_cast<int8_t*>(
+  136:               context->GetScratchBuffer(context, data.filter_buffer_index));
+  137:           tflite::tensor_utils::UnpackDenseInt4IntoInt8(
+  138:               tflite::micro::GetTensorData<int8_t>(filter),
+  139:               tflite::micro::GetTensorShape(filter).FlatSize(),
+  140:               unpacked_filter_data);
+  141:           reference_integer_ops::ConvPerChannel(
+  142:               ConvParamsQuantized(params, data),
+  143:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  144:               tflite::micro::GetTensorShape(input),
+  145:               tflite::micro::GetTensorData<int8_t>(input),
+  146:               tflite::micro::GetTensorShape(filter), unpacked_filter_data,
+  147:               tflite::micro::GetTensorShape(bias),
+  148:               tflite::micro::GetOptionalTensorData<int32_t>(bias),
+  149:               tflite::micro::GetTensorShape(output),
+  150:               tflite::micro::GetTensorData<int8_t>(output));
+  151:           break;
+  152:         }
+  153:         case kTfLiteInt8: {
+  154:           reference_integer_ops::ConvPerChannel(
+  155:               ConvParamsQuantized(params, data),
+  156:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  157:               tflite::micro::GetTensorShape(input),
+  158:               tflite::micro::GetTensorData<int8_t>(input),
+  159:               tflite::micro::GetTensorShape(filter),
+  160: #ifdef USE_TFLM_COMPRESSION
+  161:               tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+  162:                                                    weights_comp_td,
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/depthwise_conv.cc
+LINES: 190
+MATCHES: 3
+    ...
+   91:       switch (filter->type) {
+   92:         case kTfLiteInt4: {
+   93:           int8_t* unpacked_filter_data = static_cast<int8_t*>(
+   94:               context->GetScratchBuffer(context, data.filter_buffer_index));
+   95:           tflite::tensor_utils::UnpackDenseInt4IntoInt8(
+   96:               tflite::micro::GetTensorData<int8_t>(filter),
+   97:               tflite::micro::GetTensorShape(filter).FlatSize(),
+   98:               unpacked_filter_data);
+   99:           reference_integer_ops::DepthwiseConvPerChannel(
+  100:               DepthwiseConvParamsQuantized(params, data),
+  101:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  102:               tflite::micro::GetTensorShape(input),
+  103:               tflite::micro::GetTensorData<int8_t>(input),
+  104:               tflite::micro::GetTensorShape(filter), unpacked_filter_data,
+  105:               tflite::micro::GetTensorShape(bias),
+  106:               tflite::micro::GetOptionalTensorData<int32_t>(bias),
+  107:               tflite::micro::GetTensorShape(output),
+  108:               tflite::micro::GetTensorData<int8_t>(output));
+  109:           break;
+  110:         }
+  111:         case kTfLiteInt8: {
+  112:           reference_integer_ops::DepthwiseConvPerChannel(
+  113:               DepthwiseConvParamsQuantized(params, data),
+  114:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  115:               tflite::micro::GetTensorShape(input),
+  116:               tflite::micro::GetTensorData<int8_t>(input),
+  117:               tflite::micro::GetTensorShape(filter),
+  118: #ifdef USE_TFLM_COMPRESSION
+  119:               tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+  120:                                                    filter_comp_td,
+    ...
+  137:                       TfLiteTypeGetName(input->type));
+  138:           return kTfLiteError;
+  139:       }
+  140:       break;
+  141:     }
+  142:     case kTfLiteInt16: {
+  143:       switch (filter->type) {
+  144:         case kTfLiteInt8: {
+  145:           reference_integer_ops::DepthwiseConvPerChannel(
+  146:               DepthwiseConvParamsQuantized(params, data),
+  147:               data.per_channel_output_multiplier, data.per_channel_output_shift,
+  148:               tflite::micro::GetTensorShape(input),
+  149:               tflite::micro::GetTensorData<int16_t>(input),
+  150:               tflite::micro::GetTensorShape(filter),
+  151: #ifdef USE_TFLM_COMPRESSION
+  152:               tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+  153:                                                    filter_comp_td,
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/elementwise.cc
+LINES: 416
+MATCHES: 3
+    ...
+  239:   const int32_t value = std::abs(i - op_data->input_offset);
+  240:   if (!op_data->needs_rescale) {
+  241:     return static_cast<T>(
+  242:         std::min(std::max(static_cast<long int>(value + op_data->output_offset),
+  243:                           static_cast<long int>(kMin)),
+  244:                  static_cast<long int>(kMax)));
+  245:   }
+  246: 
+  247:   const int32_t output = tflite::MultiplyByQuantizedMultiplier(
+  248:                              value, op_data->multiplier, op_data->shift) +
+  249:                          op_data->output_offset;
+  250:   return static_cast<T>(std::min(
+  251:       std::max(static_cast<long int>(output), static_cast<long int>(kMin)),
+  252:       static_cast<long int>(kMax)));
+  253: }
+  254: 
+  255: template <typename T>
+    ...
+  263:   if (value == 0) {
+  264:     // Assume that any value close to 0 represents the max output value.
+  265:     return static_cast<T>(kMax);
+  266:   }
+  267:   int32_t inv_sqrt_multiplier;
+  268:   int inv_sqrt_shift;
+  269:   GetInvSqrtQuantizedMultiplierExp(value, kReverseShift, &inv_sqrt_multiplier,
+  270:                                    &inv_sqrt_shift);
+  271:   const int32_t data = tflite::MultiplyByQuantizedMultiplier(
+  272:       static_cast<int32_t>(1), inv_sqrt_multiplier, inv_sqrt_shift + kShift);
+  273:   const int32_t output =
+  274:       tflite::MultiplyByQuantizedMultiplier(data, op_data->multiplier,
+  275:                                             op_data->shift - kShift) +
+  276:       op_data->output_offset;
+  277:   return static_cast<T>(std::min(
+  278:       std::max(static_cast<long int>(output), static_cast<long int>(kMin)),
+  279:       static_cast<long int>(kMax)));
+  280: }
+  281: 
+  282: template <typename T>
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/squared_difference.cc
+LINES: 270
+MATCHES: 1
+    ...
+  165:   const int32_t scaled_input2_val =
+  166:       MultiplyByQuantizedMultiplierSmallerThanOneExp(
+  167:           shifted_input2_val, params.input2_multiplier, params.input2_shift);
+  168:   const int32_t raw_diff = scaled_input1_val - scaled_input2_val;
+  169: 
+  170:   // Max of this is 32767^2 * (1 << 0), so won't overflow 32 bits.
+  171:   const int32_t squared_raw_diff = raw_diff * raw_diff;
+  172:   const int32_t raw_output =
+  173:       MultiplyByQuantizedMultiplier(squared_raw_diff, params.output_multiplier,
+  174:                                     params.output_shift) +
+  175:       params.output_offset;
+  176:   const int32_t clamped_output =
+  177:       std::min(params.quantized_activation_max,
+  178:                std::max(params.quantized_activation_min, raw_output));
+  179:   return static_cast<T>(clamped_output);
+  180: }
+  181: 
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/svdf_common.cc
+LINES: 517
+MATCHES: 2
+    ...
+  101:       const int8_t* matrix_ptr = weight_feature;
+  102:       for (int r = 0; r < n_filter; r++) {
+  103:         int32_t dot_prod = 0;
+  104:         const int8_t* vector_in_batch = input + b * n_input;
+  105:         for (int c = 0; c < n_input; c++) {
+  106:           dot_prod +=
+  107:               *matrix_ptr++ * (*vector_in_batch++ - data.input_zero_point);
+  108:         }
+  109:         dot_prod = MultiplyByQuantizedMultiplier(
+  110:             dot_prod, data.effective_scale_1_a, data.effective_scale_1_b);
+  111:         dot_prod = std::min(std::max(output_min, dot_prod), output_max);
+  112:         // The int16 version of the op assumes a zero_point of 0.  This
+  113:         // code accounts for the potentially non-zero zero_point for the int8
+  114:         // version of the op.
+  115:         *result_in_batch = data.activation_state_zero_point + dot_prod;
+  116:         result_in_batch += n_memory;
+  117:       }
+    ...
+  176:       }
+  177:     }
+  178: 
+  179:     // Rescale.
+  180:     const int32_t output_max = std::numeric_limits<int8_t>::max();
+  181:     const int32_t output_min = std::numeric_limits<int8_t>::min();
+  182:     for (int i = 0; i < n_batch * n_unit; ++i) {
+  183:       int32_t x1 = scratch_output_tensor[i];
+  184:       int32_t x2 = MultiplyByQuantizedMultiplier(x1, data.effective_scale_2_a,
+  185:                                                  data.effective_scale_2_b);
+  186:       int32_t x3 = x2 + data.output_zero_point;
+  187:       int32_t x4 = std::min(std::max(output_min, x3), output_max);
+  188:       tflite::micro::GetTensorData<int8_t>(output_tensor)[i] =
+  189:           static_cast<int8_t>(x4);
+  190:     }
+  191:   }
+  192: }
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/conv_int16_reference.cc
+LINES: 110
+MATCHES: 2
+    ...
+   52:   const CompressionTensorData* weights_comp_td =
+   53:       micro_context->GetTensorCompressionData(node, kConvWeightsTensor);
+   54:   const CompressionTensorData* bias_comp_td =
+   55:       micro_context->GetTensorCompressionData(node, kConvBiasTensor);
+   56: 
+   57: #endif  // USE_TFLM_COMPRESSION
+   58: 
+   59:   if (bias == nullptr || bias->type == kTfLiteInt32) {
+   60:     reference_integer_ops::ConvPerChannel(
+   61:         ConvParamsQuantized(params, op_data),
+   62:         op_data.per_channel_output_multiplier, op_data.per_channel_output_shift,
+   63:         tflite::micro::GetTensorShape(input),
+   64:         tflite::micro::GetTensorData<int16_t>(input),
+   65:         tflite::micro::GetTensorShape(filter),
+   66: #ifdef USE_TFLM_COMPRESSION
+   67:         tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+   68:                                              weights_comp_td,
+    ...
+   73: #else   // USE_TFLM_COMPRESSION
+   74:         tflite::micro::GetTensorData<int8_t>(filter),
+   75:         tflite::micro::GetTensorShape(bias),
+   76:         tflite::micro::GetOptionalTensorData<std::int32_t>(bias),
+   77: #endif  // USE_TFLM_COMPRESSION
+   78:         tflite::micro::GetTensorShape(output),
+   79:         tflite::micro::GetTensorData<int16_t>(output));
+   80:   } else if (bias->type == kTfLiteInt64) {
+   81:     reference_integer_ops::ConvPerChannel(
+   82:         ConvParamsQuantized(params, op_data),
+   83:         op_data.per_channel_output_multiplier, op_data.per_channel_output_shift,
+   84:         tflite::micro::GetTensorShape(input),
+   85:         tflite::micro::GetTensorData<int16_t>(input),
+   86:         tflite::micro::GetTensorShape(filter),
+   87: #ifdef USE_TFLM_COMPRESSION
+   88:         tflite::micro::GetTensorData<int8_t>(micro_context, filter,
+   89:                                              weights_comp_td,
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/conv_int8_reference.cc
+LINES: 103
+MATCHES: 1
+    ...
+   68: #ifdef USE_TFLM_COMPRESSION
+   69:     filter_data = tflite::micro::GetTensorData<int8_t>(
+   70:         micro_context, filter, weights_comp_td, op_data.weights_scratch_index);
+   71: #else   // USE_TFLM_COMPRESSION
+   72:     filter_data = tflite::micro::GetTensorData<int8_t>(filter);
+   73: #endif  // USE_TFLM_COMPRESSION
+   74:   }
+   75: 
+   76:   reference_integer_ops::ConvPerChannel(
+   77:       ConvParamsQuantized(params, op_data),
+   78:       op_data.per_channel_output_multiplier, op_data.per_channel_output_shift,
+   79:       tflite::micro::GetTensorShape(input),
+   80:       tflite::micro::GetTensorData<int8_t>(input),
+   81:       tflite::micro::GetTensorShape(filter), filter_data,
+   82:       tflite::micro::GetTensorShape(bias),
+   83: #ifdef USE_TFLM_COMPRESSION
+   84:       tflite::micro::GetOptionalTensorData<int32_t>(
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/depthwise_conv.cc
+LINES: 200
+MATCHES: 2
+    ...
+  111:         case kTfLiteInt8: {
+  112: #if defined(HIFI3) || defined(HIFI4) || defined(HIFI5)
+  113:           DepthwiseConvEvalHifi(context, node, params, op_data, input,
+  114:                                 &filter_int8, bias, output);
+  115: #elif defined(VISION_P6)
+  116:           DepthwiseConvEvalVision(context, node, params, op_data, input,
+  117:                                   &filter_int8, bias, output);
+  118: #else
+  119:           reference_integer_ops::DepthwiseConvPerChannel(
+  120:               DepthwiseConvParamsQuantized(params, op_data.reference_op_data),
+  121:               op_data.reference_op_data.per_channel_output_multiplier,
+  122:               op_data.reference_op_data.per_channel_output_shift,
+  123:               tflite::micro::GetTensorShape(input),
+  124:               tflite::micro::GetTensorData<int8_t>(input),
+  125:               tflite::micro::GetTensorShape(filter),
+  126: #ifdef USE_TFLM_COMPRESSION
+  127:               tflite::micro::GetTensorData<int8_t>(
+    ...
+  146:                       TfLiteTypeGetName(filter->type), filter->type);
+  147:           return kTfLiteError;
+  148:       }
+  149:       break;
+  150:     }
+  151:     case kTfLiteInt16: {
+  152:       switch (filter->type) {
+  153:         case kTfLiteInt8: {
+  154:           reference_integer_ops::DepthwiseConvPerChannel(
+  155:               DepthwiseConvParamsQuantized(params, op_data.reference_op_data),
+  156:               op_data.reference_op_data.per_channel_output_multiplier,
+  157:               op_data.reference_op_data.per_channel_output_shift,
+  158:               tflite::micro::GetTensorShape(input),
+  159:               tflite::micro::GetTensorData<int16_t>(input),
+  160:               tflite::micro::GetTensorShape(filter),
+  161: #ifdef USE_TFLM_COMPRESSION
+  162:               tflite::micro::GetTensorData<int8_t>(
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/depthwise_conv_hifi.cc
+LINES: 221
+MATCHES: 1
+    ...
+  187:                       xa_nn_vec_activation_min_max_8_8(
+  188:                           output_data, output_data, output_activation_min,
+  189:                           output_activation_max, out_length),
+  190:                       0);
+  191: 
+  192:     return kTfLiteOk;
+  193:   }
+  194: 
+  195:   reference_integer_ops::DepthwiseConvPerChannel(
+  196:       DepthwiseConvParamsQuantized(params, data.reference_op_data),
+  197:       data.reference_op_data.per_channel_output_multiplier,
+  198:       data.reference_op_data.per_channel_output_shift,
+  199:       tflite::micro::GetTensorShape(input),
+  200:       tflite::micro::GetTensorData<int8_t>(input),
+  201:       tflite::micro::GetTensorShape(filter),
+  202: #ifdef USE_TFLM_COMPRESSION
+  203:       tflite::micro::GetTensorData<int8_t>(
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/hifimini/fixedpoint_utils.h
+LINES: 139
+MATCHES: 2
+    ...
+   29: namespace tflite {
+   30: 
+   31: // INT24 MIN/MAX
+   32: #define INT24_MIN -8388608
+   33: #define INT24_MAX 8388607
+   34: 
+   35: // Multiply 24bit value by a quantized multiplier (w/ shift) and returns a 48bit
+   36: // aligned value in the QR register.
+   37: inline ae_q56s MultiplyByQuantizedMultiplier(ae_p24x2s x_24x2,
+   38:                                              int32_t quantized_multiplier,
+   39:                                              int shift) {
+   40:   // A value with 1 sign bit, N integer bits and M fractional bits is
+   41:   // represented as QN+1.M since the sign bit is included in the integer bits.
+   42:   //
+   43:   // The Q notation in this method explains the values represented in each
+   44:   // variable, along with an implicit division since the quantized_multiplier
+   45:   // represents a value between 0.5 and 1.0 (Q1.X-1 where X is the bit precision
+    ...
+   84:   ae_p24x2s x_24x2;
+   85:   if (x > INT24_MIN && x < INT24_MAX) {
+   86:     x_24x2 = AE_MOVPA24(x);
+   87:   } else {
+   88:     x_24x2 = static_cast<ae_p24s>(*reinterpret_cast<ae_p24f*>(&x));
+   89:     shift += 8;
+   90:   }
+   91: 
+   92:   return MultiplyByQuantizedMultiplier(x_24x2, quantized_multiplier, shift);
+   93: }
+   94: 
+   95: // Calculate quantization params for 24bit runtimes.
+   96: inline void QuantizeMultiplierForInt24(float multiplier,
+   97:                                        int32_t* quantized_multiplier,
+   98:                                        int* shift) {
+   99:   if (multiplier == 0.0f) {
+  100:     *quantized_multiplier = 0;
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/hifimini/fully_connected.cc
+LINES: 118
+MATCHES: 1
+    ...
+   95:         sum_56 = AE_ADDQ56(sum_56, bias_56);
+   96:       }
+   97: 
+   98:       // Shift left into 24bit space and place back on PR register:
+   99:       sum_56 = AE_Q56S_SLAI(sum_56, 8);
+  100:       ae_p24x2s sum_24x2 = AE_TRUNCP24Q48(sum_56);
+  101: 
+  102:       // MultiplyByQuantizedMultiplier returns a 48bit aligned value
+  103:       sum_56 = MultiplyByQuantizedMultiplier(sum_24x2, output_multiplier,
+  104:                                              output_shift);
+  105: 
+  106:       // Add output_offset and cap min/max values:
+  107:       sum_56 = AE_ADDQ56(sum_56, output_offset_56);
+  108:       sum_56 = AE_MINQ56S(sum_56, output_activation_max_56);
+  109:       sum_56 = AE_MAXQ56S(sum_56, output_activation_min_56);
+  110: 
+  111:       output_data[out_c + output_depth * b] =
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/hifimini/svdf.cc
+LINES: 237
+MATCHES: 1
+    ...
+  122:           AE_MULAAP24S_HH_LL(dot_prod_56, weight_feature_ptr_24x2,
+  123:                              input_batch_ptr_24x2);
+  124:         }
+  125: 
+  126:         // Left shift 48bit value into 24bit space and place on the PR register:
+  127:         dot_prod_56 = AE_Q56S_SLAI(dot_prod_56, 24);
+  128:         ae_p24x2s dot_prod_24x2 = AE_TRUNCP24Q48(dot_prod_56);
+  129: 
+  130:         dot_prod_56 = MultiplyByQuantizedMultiplier(
+  131:             dot_prod_24x2, data.effective_scale_1_a, data.effective_scale_1_b);
+  132: 
+  133:         // Cap min/max and convert to int32_t:
+  134:         dot_prod_56 = AE_MAXQ56S(dot_prod_56, output_int16_min_56);
+  135:         dot_prod_56 = AE_MINQ56S(dot_prod_56, output_int16_max_56);
+  136:         // Truncate immediately since the QR register is already 32 bit aligned:
+  137:         // This assumes state is symmetrically quantized. Otherwise last bit of
+  138:         // state should be initialized to its zero point and accumulate the
+
+Files with matches: 16
+
+========== 4. RUNTIME COUNTER INSERTION CANDIDATES ==========
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+  826:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  827:         const uint32_t run_number = pass + 1U;
+  828: 
+  829:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  830:                run_number, 1U + (pass * 16U));
+  831: 
+  832:         // Restore every original input tensor before each Invoke().
+  833:         if (!ValidateAndPopulateInputs(interpreter)) {
+  834:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  835:                    run_number);
+  836:             return;
+  837:         }
+  838: 
+  839:         const uint64_t start_cycles = k_cycle_get_64();
+  840:         const bool inference_ok = model.RunInference();
+  841:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+
+========== INSPECTION COMPLETED ==========
+
+============================================================
+INSPECTION RETURN CODE: 0
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_quiet_uart_source_inspection_20261206_085912.log
+END: 2026-12-06 08:59:13 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
