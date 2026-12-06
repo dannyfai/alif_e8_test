@@ -1,0 +1,171 @@
+============================================================
+TCN V6 HOT DIV / MUL ACTUAL FLATBUFFER AUDIT
+START: 2026-12-06 17:32:24 +0800
+OSPI: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/ospi1.bin
+LOG:  /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_hot_div_mul_flatbuffer_audit_20261206_173224.log
+============================================================
+
+========== 1. MODEL IMAGE IDENTITY ==========
+SIZE:   9690576
+SHA256: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+EXPECT: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] Exact validated V7E OSPI image.
+
+========== 2. PARSE FLATBUFFER AND HOT OPERATORS ==========
+Python SHA256: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+Image bytes:   9690576
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796549545.067164  256583 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796549545.067339  256583 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+I0000 00:00:1796549545.096676  256583 cpu_feature_guard.cc:227] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1796549545.934900  256583 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1796549545.935125  256583 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+TFLite schema version: 3
+Subgraphs: 1
+Opcode table entries: 26
+Subgraph 0 operator count: 201
+Subgraph 0 tensor count:   312
+
+========== 3. PROFILE INDEX CROSS-CHECK ==========
+op[ 88] expected=DIV   actual=DIV                PASS
+op[ 89] expected=MUL   actual=MUL                PASS
+op[ 91] expected=MUL   actual=MUL                PASS
+op[ 95] expected=EXP   actual=EXP                PASS
+op[ 96] expected=MUL   actual=MUL                PASS
+op[ 99] expected=MUL   actual=MUL                PASS
+op[114] expected=MUL   actual=MUL                PASS
+[PASS] Profile indices match the OSPI FlatBuffer.
+
+========== 4. OPERATOR INDEX CONTEXT 80..120 ==========
+op[ 80] RESHAPE
+op[ 81] SUB
+op[ 82] MUL
+op[ 83] TRANSPOSE
+op[ 84] MEAN
+op[ 85] RESHAPE
+op[ 86] ADD
+op[ 87] SQRT
+op[ 88] DIV <== PROFILE TARGET
+op[ 89] MUL <== PROFILE TARGET
+op[ 90] ADD
+op[ 91] MUL <== PROFILE TARGET
+op[ 92] ABS
+op[ 93] MUL
+op[ 94] NEG
+op[ 95] EXP <== PROFILE TARGET
+op[ 96] MUL <== PROFILE TARGET
+op[ 97] ADD
+op[ 98] DIV
+op[ 99] MUL <== PROFILE TARGET
+op[100] SUB
+op[101] MUL
+op[102] ADD
+op[103] MUL
+op[104] SUB
+op[105] MUL
+op[106] ADD
+op[107] MUL
+op[108] MUL
+op[109] SUB
+op[110] NEG
+op[111] GREATER_EQUAL
+op[112] SELECT_V2
+op[113] ADD
+op[114] MUL <== PROFILE TARGET
+op[115] MUL
+op[116] MIRROR_PAD
+op[117] QUANTIZE
+op[118] CUSTOM:ethos-u
+op[119] DEQUANTIZE
+op[120] MUL
+
+========== 5. EXACT HOT OPERATOR TENSOR DETAILS ==========
+
+--------------------------------------------------------------------
+OPERATOR INDEX: 88
+BUILTIN:        DIV
+EXPECTED:       DIV
+INPUT IDS:      [136, 146]
+OUTPUT IDS:     [147]
+INPUT 0: tensor[136] name='/cvf/cvf.6/Sub_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+INPUT 1: tensor[146] name='/cvf/cvf.6/Sqrt_output_0' shape=[1, 1, 128] elements=128 type=FLOAT32 buffer=0 constant_bytes=0
+OUTPUT 0: tensor[147] name='/cvf/cvf.6/Div_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+CLASSIFICATION: NONSCALAR_BROADCAST
+
+--------------------------------------------------------------------
+OPERATOR INDEX: 89
+BUILTIN:        MUL
+EXPECTED:       MUL
+INPUT IDS:      [147, 148]
+OUTPUT IDS:     [149]
+INPUT 0: tensor[147] name='/cvf/cvf.6/Div_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+INPUT 1: tensor[148] name='model.cvf.6.weight0' shape=[1, 900, 1] elements=900 type=FLOAT32 buffer=55 constant_bytes=3600
+OUTPUT 0: tensor[149] name='/cvf/cvf.6/Mul_1_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+CLASSIFICATION: NONSCALAR_BROADCAST
+
+--------------------------------------------------------------------
+OPERATOR INDEX: 91
+BUILTIN:        MUL
+EXPECTED:       MUL
+INPUT IDS:      [151, 152]
+OUTPUT IDS:     [153]
+INPUT 0: tensor[151] name='/cvf/cvf.6/Add_1_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+INPUT 1: tensor[152] name='/cvf/cvf.7/Constant_output_00' shape=[1, 1, 1] elements=1 type=FLOAT32 buffer=57 constant_bytes=4 value=0.7071067690849304
+OUTPUT 0: tensor[153] name='/cvf/cvf.7/Mul_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+CLASSIFICATION: SCALAR_INPUT1
+
+--------------------------------------------------------------------
+OPERATOR INDEX: 95
+BUILTIN:        EXP
+EXPECTED:       EXP
+INPUT IDS:      [156]
+OUTPUT IDS:     [157]
+INPUT 0: tensor[156] name='/cvf/cvf.7/Neg_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+OUTPUT 0: tensor[157] name='/cvf/cvf.7/Exp_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+
+--------------------------------------------------------------------
+OPERATOR INDEX: 96
+BUILTIN:        MUL
+EXPECTED:       MUL
+INPUT IDS:      [154, 158]
+OUTPUT IDS:     [159]
+INPUT 0: tensor[154] name='/cvf/cvf.7/Abs_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+INPUT 1: tensor[158] name='/cvf/cvf.7/Constant_1_output_00' shape=[1, 1, 1] elements=1 type=FLOAT32 buffer=58 constant_bytes=4 value=0.32759109139442444
+OUTPUT 0: tensor[159] name='/cvf/cvf.7/Mul_1_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+CLASSIFICATION: SCALAR_INPUT1
+
+--------------------------------------------------------------------
+OPERATOR INDEX: 99
+BUILTIN:        MUL
+EXPECTED:       MUL
+INPUT IDS:      [163, 164]
+OUTPUT IDS:     [165]
+INPUT 0: tensor[163] name='/cvf/cvf.7/Mul_2_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+INPUT 1: tensor[164] name='/cvf/cvf.7/Constant_4_output_00' shape=[1, 1, 1] elements=1 type=FLOAT32 buffer=61 constant_bytes=4 value=1.0614054203033447
+OUTPUT 0: tensor[165] name='/cvf/cvf.7/Mul_3_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+CLASSIFICATION: SCALAR_INPUT1
+
+--------------------------------------------------------------------
+OPERATOR INDEX: 114
+BUILTIN:        MUL
+EXPECTED:       MUL
+INPUT IDS:      [151, 187]
+OUTPUT IDS:     [188]
+INPUT 0: tensor[151] name='/cvf/cvf.6/Add_1_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+INPUT 1: tensor[187] name='/cvf/cvf.7/Constant_11_output_00' shape=[1, 1, 1] elements=1 type=FLOAT32 buffer=69 constant_bytes=4 value=0.5
+OUTPUT 0: tensor[188] name='/cvf/cvf.7/Mul_10_output_0' shape=[1, 900, 128] elements=115200 type=FLOAT32 buffer=0 constant_bytes=0
+CLASSIFICATION: SCALAR_INPUT1
+
+========== 6. SUMMARY ==========
+Hot operator indices audited: [88, 89, 91, 95, 96, 99, 114]
+Profile-index mismatches: 0
+[PASS] FlatBuffer parsing completed.
+No model bytes or source files were modified.
+
+Python audit return code: 0
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_hot_div_mul_flatbuffer_audit_20261206_173224.log
+END: 2026-12-06 17:32:27 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
