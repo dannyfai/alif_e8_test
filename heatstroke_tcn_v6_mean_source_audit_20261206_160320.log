@@ -1,0 +1,470 @@
+============================================================
+TCN V6 FP32 MEAN SOURCE AUDIT
+START: 2026-12-06 16:03:20 +0800
+BUILD: /home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_mean_source_audit_20261206_160320.log
+============================================================
+
+========== 1. SOURCE ROOTS ==========
+/home/user/sdk-alif/optional/modules/lib/tflite-micro
+
+========== 2. REDUCE SOURCE FILES ==========
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/reduce.h
+SIZE: 19717 bytes
+SHA256: 15163a07de448c530e317a63935e987f25403326a13e7d84d67c95cda58f2927
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/reduce.h:205-336 ---
+  205:     return false;
+  206:   }
+  207: 
+  208:   return Reduce<T, T>(input_data, input_dims, output_dims, input_num_dims,
+  209:                       output_num_dims, resolved_axis, num_resolved_axis,
+  210:                       temp_index, reducer, output_data);
+  211: }
+  212: 
+  213: // Computes the mean of elements across dimensions given in axis.
+  214: // It does so in two stages, first calculates the sum of elements along the axis
+  215: // then divides it by the number of element in axis.
+  216: template <typename T, typename U>
+  217: inline bool Mean(const T* input_data, const int* input_dims,
+  218:                  const int input_num_dims, T* output_data,
+  219:                  const int* output_dims, const int output_num_dims,
+  220:                  const int* axis, const int num_axis_dimensions, bool keep_dims,
+  221:                  int* temp_index, int* resolved_axis, U* temp_sum) {
+  222:   ruy::profiler::ScopeLabel label("Mean");
+  223:   // Reset output data.
+  224:   size_t num_outputs = 1;
+  225:   for (int idx = 0; idx < output_num_dims; ++idx) {
+  226:     size_t current = static_cast<size_t>(output_dims[idx]);
+  227:     // Overflow prevention.
+  228:     if (num_outputs > std::numeric_limits<size_t>::max() / current) {
+  229:       return false;
+  230:     }
+  231:     num_outputs *= current;
+  232:   }
+  233:   for (size_t idx = 0; idx < num_outputs; ++idx) {
+  234:     output_data[idx] = T();
+  235:     temp_sum[idx] = U();
+  236:   }
+  237: 
+  238:   // Resolve axis.
+  239:   int num_resolved_axis = 0;
+  240:   if (!ResolveAxis(input_num_dims, axis, num_axis_dimensions, resolved_axis,
+  241:                    &num_resolved_axis)) {
+  242:     return false;
+  243:   }
+  244: 
+  245:   if (!ReduceSumImpl<T, U>(input_data, input_dims, output_dims, input_num_dims,
+  246:                            output_num_dims, resolved_axis, num_resolved_axis,
+  247:                            temp_index, temp_sum)) {
+  248:     return false;
+  249:   }
+  250: 
+  251:   // Calculate mean by dividing output_data by num of aggregated element.
+  252:   size_t num_elements_in_axis = 1;
+  253:   for (int idx = 0; idx < num_resolved_axis; ++idx) {
+  254:     size_t current = static_cast<size_t>(input_dims[resolved_axis[idx]]);
+  255:     // Overflow prevention.
+  256:     if (current > (std::numeric_limits<size_t>::max() / num_elements_in_axis)) {
+  257:       return false;
+  258:     }
+  259:     num_elements_in_axis *= current;
+  260:   }
+  261: 
+  262:   if (num_elements_in_axis > 0) {
+  263:     for (size_t idx = 0; idx < num_outputs; ++idx) {
+  264:       output_data[idx] =
+  265:           static_cast<T>(temp_sum[idx] / static_cast<U>(num_elements_in_axis));
+  266:     }
+  267:   }
+  268:   return true;
+  269: }
+  270: 
+  271: inline void Mean(const tflite::MeanParams& op_params,
+  272:                  const RuntimeShape& unextended_input_shape,
+  273:                  const float* input_data,
+  274:                  const RuntimeShape& unextended_output_shape,
+  275:                  float* output_data) {
+  276:   ruy::profiler::ScopeLabel label("Mean4D");
+  277: 
+  278:   // Current implementation only supports dimension equals 4 and simultaneous
+  279:   // reduction over width and height.
+  280:   TFLITE_CHECK_EQ(unextended_input_shape.DimensionsCount(), 4);
+  281:   TFLITE_CHECK_LE(unextended_output_shape.DimensionsCount(), 4);
+  282:   const RuntimeShape input_shape =
+  283:       RuntimeShape::ExtendedShape(4, unextended_input_shape);
+  284:   const RuntimeShape output_shape =
+  285:       RuntimeShape::ExtendedShape(4, unextended_output_shape);
+  286: 
+  287:   const int output_batch = output_shape.Dims(0);
+  288:   const int output_height = output_shape.Dims(1);
+  289:   const int output_width = output_shape.Dims(2);
+  290:   const int output_depth = output_shape.Dims(3);
+  291: 
+  292:   const int input_height = input_shape.Dims(1);
+  293:   const int input_width = input_shape.Dims(2);
+  294: 
+  295:   TFLITE_CHECK_EQ(op_params.axis_count, 2);
+  296:   TFLITE_CHECK((op_params.axis[0] == 1 && op_params.axis[1] == 2) ||
+  297:                (op_params.axis[0] == 2 && op_params.axis[1] == 1));
+  298:   TFLITE_CHECK_EQ(output_height, 1);
+  299:   TFLITE_CHECK_EQ(output_width, 1);
+  300: 
+  301:   for (int out_b = 0; out_b < output_batch; ++out_b) {
+  302:     for (int out_d = 0; out_d < output_depth; ++out_d) {
+  303:       float value = 0;
+  304:       for (int in_h = 0; in_h < input_height; ++in_h) {
+  305:         for (int in_w = 0; in_w < input_width; ++in_w) {
+  306:           value += input_data[Offset(input_shape, out_b, in_h, in_w, out_d)];
+  307:         }
+  308:       }
+  309:       output_data[Offset(output_shape, out_b, 0, 0, out_d)] =
+  310:           value / (input_width * input_height);
+  311:     }
+  312:   }
+  313: }
+  314: 
+  315: // Computes the mean of elements across dimensions given in axis.
+  316: // It does so in two stages, first calculates the sum of elements along the axis
+  317: // then divides it by the number of element in axis for quantized values.
+  318: template <typename T, typename U>
+  319: inline bool QuantizedMeanOrSum(const T* input_data, int32_t input_zero_point,
+  320:                                const int* input_dims, const int input_num_dims,
+  321:                                T* output_data, int32_t output_multiplier,
+  322:                                int output_shift, int32_t output_zero_point,
+  323:                                const int* output_dims,
+  324:                                const int output_num_dims, const int* axis,
+  325:                                const int num_axis_dimensions, bool keep_dims,
+  326:                                int* temp_index, int* resolved_axis, U* temp_sum,
+  327:                                bool compute_sum) {
+  328:   const int32_t kMinValue = std::numeric_limits<T>::min();
+  329:   const int32_t kMaxValue = std::numeric_limits<T>::max();
+  330:   const bool uint8_case = std::is_same<T, uint8_t>::value;
+  331:   const bool int16_case = std::is_same<T, int16_t>::value;
+  332:   if (uint8_case) {
+  333:     ruy::profiler::ScopeLabel label(compute_sum ? "Sum/Uint8" : "Mean/Uint8");
+  334:   } else if (int16_case) {
+  335:     ruy::profiler::ScopeLabel label(compute_sum ? "Sum/Int16" : "Mean/Int16");
+  336:   } else {
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc
+SIZE: 2788 bytes
+SHA256: 5f9f063329c1581f7934f65edeb6efd80a843575cb539a41a7f4374034369f7f
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc:25-74 ---
+   25: #include "tensorflow/lite/micro/kernels/kernel_util.h"
+   26: #include "tensorflow/lite/micro/kernels/reduce.h"
+   27: #include "tensorflow/lite/micro/micro_utils.h"
+   28: 
+   29: namespace tflite {
+   30: 
+   31: void* InitReduce(TfLiteContext* context, const char* buffer, size_t length) {
+   32:   void* op_data =
+   33:       context->AllocatePersistentBuffer(context, sizeof(OpDataReduce));
+   34:   return new (op_data) OpDataReduce();
+   35: }
+   36: 
+   37: TfLiteStatus PrepareMax(TfLiteContext* context, TfLiteNode* node) {
+   38:   return PrepareMaxHelper(context, node,
+   39:                           static_cast<OpDataReduce*>(node->user_data));
+   40: }
+   41: 
+   42: TfLiteStatus PrepareMeanOrSum(TfLiteContext* context, TfLiteNode* node) {
+   43:   return PrepareMeanOrSumHelper(context, node,
+   44:                                 static_cast<OpDataReduce*>(node->user_data));
+   45: }
+   46: 
+   47: TfLiteStatus EvalMean(TfLiteContext* context, TfLiteNode* node) {
+   48:   return EvalMeanHelper(context, node,
+   49:                         static_cast<OpDataReduce*>(node->user_data));
+   50: }
+   51: 
+   52: TfLiteStatus EvalMax(TfLiteContext* context, TfLiteNode* node) {
+   53:   OpDataReduce* op_data = static_cast<OpDataReduce*>(node->user_data);
+   54:   return EvalMaxHelper(context, node, op_data);
+   55: }
+   56: 
+   57: TfLiteStatus EvalSum(TfLiteContext* context, TfLiteNode* node) {
+   58:   return EvalSumHelper(context, node,
+   59:                        static_cast<OpDataReduce*>(node->user_data));
+   60: }
+   61: 
+   62: TFLMRegistration Register_MEAN() {
+   63:   return tflite::micro::RegisterOp(InitReduce, PrepareMeanOrSum, EvalMean);
+   64: }
+   65: 
+   66: TFLMRegistration Register_REDUCE_MAX() {
+   67:   return tflite::micro::RegisterOp(InitReduce, PrepareMax, EvalMax);
+   68: }
+   69: 
+   70: TFLMRegistration Register_SUM() {
+   71:   return tflite::micro::RegisterOp(InitReduce, PrepareMeanOrSum, EvalSum);
+   72: }
+   73: 
+   74: }  // namespace tflite
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.h
+SIZE: 2182 bytes
+SHA256: 60b3caaaa4edb909faf327d14cfc170286c717200a8473e11871932b3a8ac192
+[INFO] No matching lines.
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc
+SIZE: 15008 bytes
+SHA256: 8878f6cd7e7072db3d0b1a8479f2fa4fc87de00bea3e1298b6dbd975da320a33
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc:148-277 ---
+  148:   TfLiteEvalTensor* output = tflite::micro::GetEvalOutput(context, node, 0);
+  149:   TfLiteReducerParams* params =
+  150:       static_cast<TfLiteReducerParams*>(node->builtin_data);
+  151: 
+  152:   bool result = reference_ops::QuantizedMeanOrSumExtraArgs<T, int32_t>(
+  153:       tflite::micro::GetTensorData<T>(input), op_data->input_zp,
+  154:       op_data->input_scale, &input->dims->data[0], input->dims->size,
+  155:       tflite::micro::GetTensorData<T>(output), op_data->output_scale,
+  156:       op_data->multiplier, op_data->shift, op_data->output_zp,
+  157:       &output->dims->data[0], output->dims->size,
+  158:       tflite::micro::GetTensorData<int>(axis), op_data->num_axis,
+  159:       params->keep_dims, temp_index, resolved_axis, temp_sum, compute_sum);
+  160:   TF_LITE_ENSURE(context, result);
+  161: 
+  162:   return kTfLiteOk;
+  163: }
+  164: 
+  165: template <typename integer_type>
+  166: TfLiteStatus EvalIntegerMean(TfLiteContext* context, TfLiteNode* node,
+  167:                              int num_axis, OpDataReduce* op_data,
+  168:                              int* temp_index, int* resolved_axis) {
+  169:   int32_t* temp_sum = static_cast<int32_t*>(
+  170:       context->GetScratchBuffer(context, op_data->temp_buffer_idx));
+  171: 
+  172:   QuantizedMeanOrSum<integer_type>(context, node, temp_index, resolved_axis,
+  173:                                    temp_sum, op_data, /*compute_sum=*/false);
+  174: 
+  175:   return kTfLiteOk;
+  176: }
+  177: 
+  178: TfLiteStatus EvalMeanHelper(TfLiteContext* context, TfLiteNode* node,
+  179:                             OpDataReduce* op_data) {
+  180:   const TfLiteEvalTensor* input = tflite::micro::GetEvalInput(context, node, 0);
+  181:   const TfLiteEvalTensor* axis = tflite::micro::GetEvalInput(context, node, 1);
+  182:   TfLiteEvalTensor* output = tflite::micro::GetEvalOutput(context, node, 0);
+  183:   TfLiteReducerParams* params =
+  184:       reinterpret_cast<TfLiteReducerParams*>(node->builtin_data);
+  185: 
+  186:   int num_axis = static_cast<int>(ElementCount(*axis->dims));
+  187:   int temp_index[kMaxNumberOfAxis];
+  188:   int resolved_axis[kMaxNumberOfReducedAxis];
+  189: 
+  190:   switch (input->type) {
+  191:     case kTfLiteFloat32: {
+  192:       tflite::MeanParams op_params;
+  193:       ResolveAxis(tflite::micro::GetTensorData<int>(axis), num_axis,
+  194:                   &op_params);
+  195: 
+  196:       // Special case mean implementation exists for 4D mean across axes 1
+  197:       // and 2.
+  198:       bool special_case_4d_axes_1_and_2 =
+  199:           input->dims->size == 4 && op_params.axis_count == 2 &&
+  200:           ((op_params.axis[0] == 1 && op_params.axis[1] == 2) ||
+  201:            (op_params.axis[0] == 2 && op_params.axis[1] == 1));
+  202: 
+  203:       // Defer to specialized implementation for 4D Mean across axes 1 & 2.
+  204:       if (params->keep_dims && special_case_4d_axes_1_and_2) {
+  205:         reference_ops::Mean(op_params, tflite::micro::GetTensorShape(input),
+  206:                             tflite::micro::GetTensorData<float>(input),
+  207:                             tflite::micro::GetTensorShape(output),
+  208:                             tflite::micro::GetTensorData<float>(output));
+  209:       } else {
+  210:         TF_LITE_ENSURE(
+  211:             context,
+  212:             reference_ops::Mean(
+  213:                 tflite::micro::GetTensorData<float>(input), input->dims->data,
+  214:                 input->dims->size, tflite::micro::GetTensorData<float>(output),
+  215:                 output->dims->data, output->dims->size,
+  216:                 tflite::micro::GetTensorData<int>(axis), num_axis,
+  217:                 params->keep_dims, temp_index, resolved_axis,
+  218:                 tflite::micro::GetTensorData<float>(output)));
+  219:       }
+  220:     } break;
+  221:     case kTfLiteInt8: {
+  222:       TF_LITE_ENSURE_OK(
+  223:           context, EvalIntegerMean<int8_t>(context, node, num_axis, op_data,
+  224:                                            temp_index, resolved_axis));
+  225:     } break;
+  226:     case kTfLiteInt16: {
+  227:       TF_LITE_ENSURE_OK(
+  228:           context, EvalIntegerMean<int16_t>(context, node, num_axis, op_data,
+  229:                                             temp_index, resolved_axis));
+  230:     } break;
+  231:     default:
+  232:       TF_LITE_ENSURE_MSG(context, false,
+  233:                          "Currently, only float32, int8 or int16 input type "
+  234:                          "is supported.");
+  235:   }
+  236:   return kTfLiteOk;
+  237: }
+  238: 
+  239: TfLiteStatus EvalMaxHelper(TfLiteContext* context, TfLiteNode* node,
+  240:                            OpDataReduce* op_data) {
+  241:   const TfLiteEvalTensor* input = tflite::micro::GetEvalInput(context, node, 0);
+  242:   const TfLiteEvalTensor* axis = tflite::micro::GetEvalInput(context, node, 1);
+  243:   TfLiteEvalTensor* output = tflite::micro::GetEvalOutput(context, node, 0);
+  244:   TF_LITE_ENSURE_TYPES_EQ(context, input->type, output->type);
+  245:   TfLiteReducerParams* params =
+  246:       static_cast<TfLiteReducerParams*>(node->builtin_data);
+  247: 
+  248:   // Interpret an axis tensor with null dimensions as a scalar
+  249:   int num_axis = static_cast<int>(ElementCount(*axis->dims));
+  250:   int* temp_buffer = static_cast<int*>(
+  251:       context->GetScratchBuffer(context, op_data->temp_buffer_idx));
+  252:   int* resolved_axis = static_cast<int*>(
+  253:       context->GetScratchBuffer(context, op_data->resolved_axis_idx));
+  254:   switch (input->type) {
+  255:     case kTfLiteFloat32:
+  256:       TF_LITE_ENSURE(
+  257:           context,
+  258:           reference_ops::ReduceGeneric<float>(
+  259:               tflite::micro::GetTensorData<float>(input), input->dims->data,
+  260:               input->dims->size, tflite::micro::GetTensorData<float>(output),
+  261:               output->dims->data, output->dims->size,
+  262:               tflite::micro::GetTensorData<int>(axis), num_axis,
+  263:               params->keep_dims, temp_buffer, resolved_axis,
+  264:               std::numeric_limits<float>::lowest(),
+  265:               [](const float current, const float in) -> float {
+  266:                 return (in > current) ? in : current;
+  267:               }));
+  268:       break;
+  269:     case kTfLiteInt8:
+  270:       TF_LITE_ENSURE_EQ(context, static_cast<double>(op_data->input_scale),
+  271:                         static_cast<double>(op_data->output_scale));
+  272:       TF_LITE_ENSURE_EQ(context, op_data->input_zp, op_data->output_zp);
+  273:       TF_LITE_ENSURE(
+  274:           context,
+  275:           reference_ops::ReduceGeneric<int8_t>(
+  276:               tflite::micro::GetTensorData<int8_t>(input), input->dims->data,
+  277:               input->dims->size, tflite::micro::GetTensorData<int8_t>(output),
+
+FILE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/reduce.cc
+SIZE: 4373 bytes
+SHA256: 8dda72531ac00bbced445039ab14e8aad8ca9e157d403a66fb5b336b5891e2b6
+
+--- /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/xtensa/reduce.cc:34-118 ---
+   34:   TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+   35:   void* data =
+   36:       context->AllocatePersistentBuffer(context, sizeof(XtensaReduceOpData));
+   37: 
+   38: #if defined(VISION_P6)
+   39:   if (InitXtensaContext() != 0) {
+   40:     return nullptr;
+   41:   }
+   42: #endif
+   43:   return data;
+   44: }
+   45: 
+   46: TfLiteStatus XtensaPrepareMax(TfLiteContext* context, TfLiteNode* node) {
+   47:   OpDataReduce* op_data =
+   48:       &(static_cast<XtensaReduceOpData*>(node->user_data)->reference_op_data);
+   49:   TF_LITE_ENSURE_OK(context, PrepareMaxHelper(context, node, op_data));
+   50: #if defined(VISION_P6)
+   51:   TF_LITE_ENSURE_OK(context, ReducePrepareVision(context, node));
+   52: #endif  // VISION_P6
+   53:   return kTfLiteOk;
+   54: }
+   55: 
+   56: TfLiteStatus XtensaPrepareMeanOrSum(TfLiteContext* context, TfLiteNode* node) {
+   57:   OpDataReduce* op_data =
+   58:       &(static_cast<XtensaReduceOpData*>(node->user_data)->reference_op_data);
+   59:   return PrepareMeanOrSumHelper(context, node, op_data);
+   60: }
+   61: 
+   62: TfLiteStatus XtensaEvalMean(TfLiteContext* context, TfLiteNode* node) {
+   63:   OpDataReduce* op_data =
+   64:       &(static_cast<XtensaReduceOpData*>(node->user_data)->reference_op_data);
+   65:   return EvalMeanHelper(context, node, op_data);
+   66: }
+   67: 
+   68: TfLiteStatus XtensaEvalMax(TfLiteContext* context, TfLiteNode* node) {
+   69:   XtensaReduceOpData* op_data_xtensa =
+   70:       static_cast<XtensaReduceOpData*>(node->user_data);
+   71:   OpDataReduce* op_data = &(op_data_xtensa->reference_op_data);
+   72: 
+   73: #if defined(VISION_P6)
+   74:   const TfLiteEvalTensor* input = tflite::micro::GetEvalInput(context, node, 0);
+   75:   TfLiteEvalTensor* output = tflite::micro::GetEvalOutput(context, node, 0);
+   76:   TF_LITE_ENSURE_TYPES_EQ(context, input->type, output->type);
+   77: 
+   78:   switch (input->type) {
+   79:     case kTfLiteInt8: {
+   80:       TF_LITE_ENSURE_EQ(context, static_cast<double>(op_data->input_scale),
+   81:                         static_cast<double>(op_data->output_scale));
+   82:       TF_LITE_ENSURE_EQ(context, op_data->input_zp, op_data->output_zp);
+   83:       ReduceEvalVision(*op_data_xtensa, input, output);
+   84:       break;
+   85:     }
+   86:     default: {
+   87:       // Use the reference EvalMax for all other cases.
+   88:       return EvalMaxHelper(context, node, op_data);
+   89:     }
+   90:   }
+   91:   return kTfLiteOk;
+   92: #else
+   93:   return EvalMaxHelper(context, node, op_data);
+   94: #endif
+   95: }
+   96: 
+   97: TfLiteStatus XtensaEvalSum(TfLiteContext* context, TfLiteNode* node) {
+   98:   OpDataReduce* op_data =
+   99:       &(static_cast<XtensaReduceOpData*>(node->user_data)->reference_op_data);
+  100:   return EvalSumHelper(context, node, op_data);
+  101: }
+  102: 
+  103: TFLMRegistration Register_MEAN() {
+  104:   return tflite::micro::RegisterOp(XtensaInitReduce, XtensaPrepareMeanOrSum,
+  105:                                    XtensaEvalMean);
+  106: }
+  107: 
+  108: TFLMRegistration Register_REDUCE_MAX() {
+  109:   return tflite::micro::RegisterOp(XtensaInitReduce, XtensaPrepareMax,
+  110:                                    XtensaEvalMax);
+  111: }
+  112: 
+  113: TFLMRegistration Register_SUM() {
+  114:   return tflite::micro::RegisterOp(XtensaInitReduce, XtensaPrepareMeanOrSum,
+  115:                                    XtensaEvalSum);
+  116: }
+  117: 
+  118: }  // namespace tflite
+
+========== 3. COMPILER COMMAND FOR REDUCE_COMMON ==========
+
+DATABASE: /home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401/compile_commands.json
+
+SOURCE: /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc
+DIRECTORY: /home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401
+COMMAND:
+/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/arm-zephyr-eabi-g++ -DAXI_LIMIT0_MAX_BEATS_BYTES=1 -DAXI_LIMIT0_MEM_TYPE=2 -DAXI_LIMIT1_MAX_BEATS_BYTES=1 -DAXI_LIMIT1_MEM_TYPE=2 -DAXI_LIMIT2_MAX_BEATS_BYTES=1 -DAXI_LIMIT2_MEM_TYPE=2 -DAXI_LIMIT3_MAX_BEATS_BYTES=1 -DAXI_LIMIT3_MEM_TYPE=2 -DETHOSU -DETHOSU55 -DETHOSU_ARCH=u55 -DETHOSU_MACS=128 -DKERNEL -DK_HEAP_MEM_POOL_SIZE=65536 -DPICOLIBC_DOUBLE_PRINTF_SCANF -D__LINUX_ERRNO_EXTENSIONS__ -D__PROGRAM_START -D__ZEPHYR__=1 -I/home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401/zephyr/include/generated/zephyr -I/home/user/sdk-alif/zephyr/include -I/home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401/zephyr/include/generated -I/home/user/sdk-alif/zephyr/soc/alif/ensemble -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/e8/. -I/home/user/sdk-alif/zephyr/soc/alif/common/. -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/common -I/home/user/sdk-alif/alif/subsys/. -I/home/user/sdk-alif/alif/subsys/modules/ethosu/. -I/home/user/sdk-alif/alif/subsys/modules/testcommands/. -I/home/user/sdk-alif/alif/include -I/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include -I/home/user/sdk-alif/zephyr/modules/cmsis/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/gemmlowp -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/flatbuffers/include -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/ruy -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/kissfft -I/home/user/sdk-alif/modules/lib/cmsis-dsp/Include -I/home/user/sdk-alif/modules/hal/alif/common/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ospi/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/include -I/home/user/sdk-alif/modules/hal/alif/se_services/include -I/home/user/sdk-alif/modules/hal/alif/se_services/zephyr/include -I/home/user/sdk-alif/modules/hal/ethos_u/include -isystem /home/user/sdk-alif/zephyr/lib/libc/common/include -O3 -DNDEBUG -fno-strict-aliasing -Os -fcheck-new -std=c++17 -Wno-register -fno-exceptions -fno-rtti -imacros /home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401/zephyr/include/generated/zephyr/autoconf.h -fno-common -g -gdwarf-4 -fdiagnostics-color=always -mcpu=cortex-m55 -mthumb -mabi=aapcs -mfpu=auto -mfloat-abi=hard -mfp16-format=ieee -mtp=soft --sysroot=/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/arm-zephyr-eabi -imacros /home/user/sdk-alif/zephyr/include/zephyr/toolchain/zephyr_stdint.h -Wall -Wformat -Wformat-security -Wno-format-zero-length -Wdouble-promotion -Wpointer-arith -Wexpansion-to-defined -Wno-unused-but-set-variable -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ftls-model=local-exec -fno-reorder-functions --param=min-pagesize=0 -fno-defer-pop -fmacro-prefix-map=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237=CMAKE_SOURCE_DIR -fmacro-prefix-map=/home/user/sdk-alif/zephyr=ZEPHYR_BASE -fmacro-prefix-map=/home/user/sdk-alif=WEST_TOPDIR -ffunction-sections -fdata-sections -specs=picolibc.specs -o modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc.obj -c /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc
+
+========== 4. CMSIS-DSP MEAN REFERENCES ==========
+[INFO] No arm_mean reference found in the TFLite Micro source tree.
+
+========== 5. BUILD OUTPUT REFERENCES ==========
+/home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401/zephyr/zephyr.elf
+SIZE: 29351996
+SHA256: 05bff33f719c2e3dbb36aa6c107e69a9bbc1d0321d0174606b57336e29add15c
+/home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401/zephyr/zephyr.bin
+SIZE: 257128
+SHA256: daf18b70284ec6e641cd5c00f51e05bb7454311023b51a04001f836895f41434
+/home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_quiet_uart_v3_20261206_155401/zephyr/ospi1.bin
+SIZE: 9690576
+SHA256: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+========== AUDIT COMPLETE ==========
+
+Python audit return code: 0
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_mean_source_audit_20261206_160320.log
+No source files were modified.
+No build was started.
+END: 2026-12-06 16:03:20 +0800
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
