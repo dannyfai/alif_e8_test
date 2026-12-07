@@ -1,0 +1,87 @@
+============================================================
+V14 PATCH RECOVERY AUDIT — READ ONLY
+START: Mon Dec  7 02:10:43 PM HKT 2026
+============================================================
+
+========== 1. VERIFY RESTORED V22 BASELINE ==========
+b80039c51ba22d1c2e476a263eadc08cfdb17856f0d7bc37b9766e840b13a582  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc
+bbb452df927143f72cb258c872f22db9d1214a9b19d734b0918c85e112879147  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc.obj
+64f9715f9a700043c8640ca275bb7872cfe478bad58cc6ec16a4d25fbd853b48  /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_relink_verified_20261207_140619/zephyr/zephyr.bin
+[PASS] Clean source verified.
+[PASS] V22 DIV object verified.
+[PASS] Verified V22 firmware snapshot intact.
+
+========== 2. SEARCH FOR V14 PATCH SCRIPTS / PATCH FILES ==========
+/tmp/heatstroke_v14_patch_recovery_audit.sh
+
+========== 3. SEARCH FOR THE V14 MARKER IN LOCAL FILES ==========
+/tmp/heatstroke_v14_patch_recovery_audit.sh:73:    "TCN_V14_DIV_DIRECT_BROADCAST_FASTPATHS" \
+/tmp/heatstroke_v14_patch_recovery_audit.sh:84:        'TCN_V14_DIV_DIRECT_BROADCAST_FASTPATHS|Patched source SHA|APPLY V14 PATCH|APPLY V14 EXACT' \
+
+========== 4. INSPECT RECOVERED CANDIDATE SCRIPTS ==========
+
+----- /tmp/heatstroke_v14_patch_recovery_audit.sh -----
+61-
+62-if [ -s "$CANDIDATES" ]; then
+63-    cat "$CANDIDATES"
+64-else
+65-    echo "[INFO] No matching script/patch filenames found."
+66-fi
+67-
+68-echo
+69-echo "========== 3. SEARCH FOR THE V14 MARKER IN LOCAL FILES =========="
+70-grep -R -n -I \
+71-    --include='*.sh' --include='*.py' --include='*.patch' \
+72-    --include='*.diff' --include='*.txt' \
+73:    "TCN_V14_DIV_DIRECT_BROADCAST_FASTPATHS" \
+74-    /tmp "$LOGDIR" "$SDK/beeinventor" 2>/dev/null |
+75-    head -200
+76-
+77-echo
+78-echo "========== 4. INSPECT RECOVERED CANDIDATE SCRIPTS =========="
+79-while IFS= read -r F; do
+80-    [ -f "$F" ] || continue
+81-    echo
+82-    echo "----- $F -----"
+83-    grep -n -E -B 12 -A 100 \
+84:        'TCN_V14_DIV_DIRECT_BROADCAST_FASTPATHS|Patched source SHA|APPLY V14 PATCH|APPLY V14 EXACT' \
+85-        "$F" 2>/dev/null | head -180
+86-done < "$CANDIDATES"
+87-
+88-echo
+89-echo "========== 5. CHECK KNOWN V14 PATCH SOURCE HASHES =========="
+90-echo "Initial V14 patched source: 49fb07574e7f0f125e1b80ef4f4d0d370b14c68c851d3980f59ea1b2638e07f7"
+91-echo "V14 retry2 patched source:  f3993056385761b286a956e348eecfd808a796eebdf5943d6e3c5e16f36e9e2d"
+92-
+93-echo
+94-echo "========== 6. CURRENT V23 MARKER CHECK =========="
+95-if grep -q "TCN_V23_DIV_CHANNEL_RECIPROCAL_FMA_FASTPATH" "$SRC"; then
+96-    echo "[WARNING] V23 marker found in source."
+97-else
+98-    echo "[PASS] No V23 source patch is present."
+99-fi
+100-
+101-echo
+102-echo "============================================================"
+103-echo "READ-ONLY AUDIT COMPLETE"
+104-echo "No source, object, ELF, or firmware file was modified."
+105-echo "Candidate list: $CANDIDATES"
+106-echo "Log: $OUT"
+107-echo "============================================================"
+108-
+109-exec bash -i
+
+========== 5. CHECK KNOWN V14 PATCH SOURCE HASHES ==========
+Initial V14 patched source: 49fb07574e7f0f125e1b80ef4f4d0d370b14c68c851d3980f59ea1b2638e07f7
+V14 retry2 patched source:  f3993056385761b286a956e348eecfd808a796eebdf5943d6e3c5e16f36e9e2d
+
+========== 6. CURRENT V23 MARKER CHECK ==========
+[PASS] No V23 source patch is present.
+
+============================================================
+READ-ONLY AUDIT COMPLETE
+No source, object, ELF, or firmware file was modified.
+Candidate list: /home/user/sdk-alif/beeinventor/test_heatstroke/log/v14_patch_candidates_20261207_141043.txt
+Log: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_v14_patch_recovery_audit_20261207_141043.log
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
