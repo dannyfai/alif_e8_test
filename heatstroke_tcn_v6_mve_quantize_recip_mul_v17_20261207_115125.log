@@ -1,0 +1,140 @@
+============================================================
+TCN V6 V17 MVE QUANTIZE RECIPROCAL FASTPATH
+START: 2026-12-07 11:51:25 +0800
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_mve_quantize_recip_mul_v17_20261207_115125.log
+============================================================
+
+========== 1. ENVIRONMENT ==========
+Available disk: 126 GB
+Python: Python 3.12.16
+APP:    /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+BUILD:  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+
+========== 2. VERIFY V16 FALLBACK ==========
+V16 firmware SHA: 6d0cacf8ffde714c38b4c2515be73a2b56e0b19f3037304f535d764ec31fa812
+V16 OSPI1 SHA:    0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] V16 firmware and OSPI1 verified.
+
+========== 3. CREATE V16 FALLBACK COPY ==========
+Immutable V16 fallback:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v16_fallback_before_v17_20261207_115125/zephyr/zephyr.bin
+SHA256: 6d0cacf8ffde714c38b4c2515be73a2b56e0b19f3037304f535d764ec31fa812
+[PASS] V16 fallback preserved.
+
+========== 4. VERIFY CLEAN SOURCE ==========
+Original source SHA: 3f40db7c25a97b8df306bc703bd8e80eec5c5f33d543e00add15cdcc3918f275
+Backup: /home/user/sdk-alif/beeinventor/test_heatstroke/log/quantize_common_cc_before_v17_20261207_115125.bak
+[PASS] Original source backed up.
+
+========== 5. APPLY V17 MVE PATCH ==========
+[PASS] V17 MVE QUANTIZE patch applied.
+[PASS] MVE FP32 conversion and packed INT8 store intrinsics present.
+Patched source SHA: 5dfaba76b2ac341a3c9574e6c19c6706643f0ed6d2ced75bd96e20dec4e373e3
+106:    // TCN_V17_MVE_QUANTIZE_FASTPATH
+107-    //
+108-    // Exact target: operator 117
+109-    // Input:  FP32 [1,910,128]
+110-    // Output: INT8 [1,910,128]
+111-    // Scale: 0.04851965978741646f
+112-    // Zero point: 0
+113-    //
+114-    // Four FP32 elements are processed per MVE vector.
+115-    // VCVTA performs round-to-nearest, ties-away-from-zero.
+116-    // VSTRB writes the low byte of each of four clamped int32 lanes.
+117-    //
+118-    // A conservative 0.002 guard around half-integer boundaries
+
+========== 6. EXACT NINJA DRY RUN ==========
+ninja: Entering directory `/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518'
+[1/7] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj
+[2/7] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[3/7] Linking CXX executable zephyr/zephyr_pre0.elf
+[4/7] Generating linker.cmd
+[5/7] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[6/7] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[7/7] Linking CXX executable zephyr/zephyr.elf
+quantize_common compile entries: 1
+ISR compile entries:             1
+Unexpected compile entries:
+
+[PASS] Only quantize_common.cc and generated ISR table scheduled.
+
+========== 7. BUILD V17 ==========
+ninja: Entering directory `/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518'
+[1/7] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj
+[2/7] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[3/7] Linking CXX executable zephyr/zephyr_pre0.elf
+[4/7] Generating linker.cmd
+[5/7] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[6/7] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[7/7] Linking CXX executable zephyr/zephyr.elf
+Memory region         Used Size  Region Size  %age Used
+           FLASH:      261960 B      5632 KB      4.54%
+             RAM:       21024 B       256 KB      8.02%
+           SRAM0:       2624 KB         4 MB     64.06%
+ HOST_PERIPHERAL:          0 GB        16 MB      0.00%
+           SRAM1:          0 GB         4 MB      0.00%
+           OSPI1:     9690576 B        64 MB     14.44%
+        IDT_LIST:          0 GB        32 KB      0.00%
+Generating files from /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/zephyr.elf for board: alif_e8_dk
+[PASS] V17 build completed.
+
+========== 8. RESTORE ORIGINAL SOURCE ==========
+
+Restoring original quantize_common.cc...
+Restored source SHA: 3f40db7c25a97b8df306bc703bd8e80eec5c5f33d543e00add15cdcc3918f275
+Backup source SHA:   3f40db7c25a97b8df306bc703bd8e80eec5c5f33d543e00add15cdcc3918f275
+[PASS] Original source restored.
+[PASS] Original quantize_common.cc restored.
+
+========== 9. VERIFY MVE OBJECT CODE ==========
+Object: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj
+Object SHA: 0ea614eed4f73b66603d2a2950358763cdea00f35fadd4db8bfe13c5a35b4551
+Disassembly: /home/user/sdk-alif/beeinventor/test_heatstroke/log/v17_quantize_kernel_20261207_115125.disasm.txt
+
+MVE instruction evidence:
+344:  d4:	ee3d ce6e 	vmul.f32	q6, q6, lr
+345:  d8:	ffbb 404c 	vcvta.s32.f32	q2, q6
+350:  ec:	ed82 ef00 	vstrb.32	q7, [r2, #0]
+Vector VMUL count:  1
+Vector VCVTA count: 1
+Vector VSTRB count: 1
+[PASS] MVE multiply, ties-away conversion, and packed byte store verified.
+
+========== 10. VERIFY OSPI1 ==========
+OSPI1 SHA: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] OSPI1 model image unchanged.
+
+========== 11. SAVE V17 ARTIFACTS ==========
+V17 alias: /home/user/sdk-alif/build_heatstroke_tcn_v6_mve_quantize_recip_mul_fastpath_quiet_uart_v17_20261207_115125
+V17 snapshot: /home/user/sdk-alif/build_heatstroke_tcn_v6_mve_quantize_recip_mul_v17_snapshot_20261207_115125
+
+V17 firmware:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_mve_quantize_recip_mul_fastpath_quiet_uart_v17_20261207_115125/zephyr/zephyr.bin
+
+V17 firmware SHA256:
+910346c701c6550c18e4af293a4f23f1174d5d292433347294052db69ac7f4a3
+
+V17 ELF SHA256:
+104c8e9023c1727642c3c6852a183487d267420e49e1cf7f64c5475cbbe0dc3e
+
+V17 OSPI1 SHA256:
+0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+V16 fallback:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v16_fallback_before_v17_20261207_115125/zephyr/zephyr.bin
+V16 fallback SHA256: 6d0cacf8ffde714c38b4c2515be73a2b56e0b19f3037304f535d764ec31fa812
+
+============================================================
+V17 BUILD RESULT: PASS
+MVE INSTRUCTIONS: VERIFIED
+SOURCE RESTORATION: PASS
+V16 FALLBACK: PRESERVED
+OSPI1 REPROGRAM REQUIRED: NO
+RUNTIME VALIDATION: PENDING
+============================================================
+
+V17 build script completed successfully.
+Full log: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_mve_quantize_recip_mul_v17_20261207_115125.log
+
+]0;user@user-Swift-SFL14-52M: ~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237user@user-Swift-SFL14-52M:~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237$ exit
