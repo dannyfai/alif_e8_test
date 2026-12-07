@@ -1,0 +1,269 @@
+============================================================
+TCN V6 V11 CMSIS MVE EXP FASTPATH BUILD
+START: 2026-12-07T09:58:12+08:00
+V10 baseline: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cmsis_mve_exp_fastpath_v11_20261207_095812.log
+============================================================
+
+========== 1. DISK SPACE ==========
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p5  275G  134G  128G  52% /
+Available disk space: 128 GB
+
+========== 2. VERIFY V10 BASELINE ==========
+V10 firmware SHA256: 805d7160e4fe7a92892409bd6bfdb3ad996bc2e280abce95eac277f1fbe238c9
+Expected:            805d7160e4fe7a92892409bd6bfdb3ad996bc2e280abce95eac277f1fbe238c9
+OSPI1 SHA256:        0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+Expected:            0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+========== 3. PRESERVE V10 FALLBACK ==========
+V10 fallback preserved:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_rowwise_mul_fastpath_quiet_uart_v10_fallback_before_v11_20261207_095812/zephyr/zephyr.bin
+V10 fallback SHA256 verified.
+
+========== 4. VERIFY SOURCE BASELINE ==========
+exp.cc SHA256: 1a16a19a8a5ecbd05acc5e5d10e5c8464db36a5f22e16739331cbef4357ea456
+Expected:      1a16a19a8a5ecbd05acc5e5d10e5c8464db36a5f22e16739331cbef4357ea456
+exp.h SHA256:  f167b366a0fa1eedfcb8a21ee276a8b2b997e5dea522a98816669bfe0a6fb077
+Expected:      f167b366a0fa1eedfcb8a21ee276a8b2b997e5dea522a98816669bfe0a6fb077
+
+CMSIS source:
+29ad7f49673ada0a3633d9a4b75d12c2e929661d31bcab5c39afe83a8a85d0e0  /home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_vexp_f32.c
+4c9d51edb7a495bfdd26e824cf53e441d645a21365fe6a74864b5b1440e141d3  /home/user/sdk-alif/modules/lib/cmsis-dsp/Include/dsp/fast_math_functions.h
+cf11303ea218d98a412f9d1f47d929d99237fd37ce46ee877f27fa9ebff2a109  /home/user/sdk-alif/modules/lib/cmsis-dsp/Include/arm_vec_math.h
+180:  void arm_vexp_f32(
+73:      dst = vexpq_f32(src);
+93:      dst = vexpq_f32(src);
+
+========== 5. VERIFY MVE COMPILER SUPPORT ==========
+#define __ARM_FEATURE_MVE 3
+#define ARM_MATH_MVEF 
+MVE floating-point macro: PASS
+CMSIS autovectorize override: absent
+
+========== 6. VERIFY CMSIS OBJECT AND LIBRARY ==========
+CMSIS object: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/cmsis-dsp/CMakeFiles/modules__cmsis-dsp.dir/home/user/sdk-alif/modules/lib/cmsis-dsp/Source/FastMathFunctions/arm_vexp_f32.c.obj
+CMSIS library: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/cmsis-dsp/libmodules__cmsis-dsp.a
+00000000 T arm_vexp_f32
+arm_vexp_f32.c.obj:
+00000000 T arm_vexp_f32
+
+MVE instructions in compiled arm_vexp_f32:
+  34:	ed84 7f00 	vstrw.32	q3, [r4, #0]
+  44:	ed84 7f00 	vstrw.32	q3, [r4, #0]
+  52:	ed82 7f00 	vstrw.32	q3, [r2, #0]
+  66:	ecb2 5f04 	vldrw.u32	q2, [r2], #16
+  6a:	ee35 2e6a 	vmul.f32	q1, q2, sl
+  70:	ffbb 2742 	vcvt.s32.f32	q1, q1
+  74:	ed93 1f00 	vldrw.u32	q0, [r3, #0]
+  78:	ffbb 6642 	vcvt.f32.s32	q3, q1
+  80:	ef26 4c50 	vfms.f32	q2, q3, q0
+  88:	ff04 0d54 	vmul.f32	q0, q2, q2
+  9a:	ed91 9f00 	vldrw.u32	q4, [r1, #0]
+  a0:	ed91 bf00 	vldrw.u32	q5, [r1, #0]
+  b4:	ff00 0d50 	vmul.f32	q0, q0, q0
+  d6:	ecac 7f04 	vstrw.32	q3, [ip], #16
+Compiled CMSIS MVE vector path: PASS
+
+========== 7. BACK UP EXP SOURCE ==========
+Backup: /home/user/sdk-alif/beeinventor/test_heatstroke/log/exp_cc_before_v11_20261207_095812.bak
+
+========== 8. APPLY EXACT-SHAPE V11 PATCH ==========
+V11 exact-shape CMSIS MVE EXP patch applied.
+Marker: TCN_V11_EXP_CMSIS_MVE_FASTPATH
+e5390f411a03e0e64d6b51bdcb9c698a1d51559f30dd1e816934094763788dc4  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/exp.cc
+77-        output_shape.Dims(0) == 1 &&
+78-        output_shape.Dims(1) == 900 &&
+79-        output_shape.Dims(2) == 128;
+80-
+81-    if (use_v11_cmsis_mve_exp) {
+82:      // TCN_V11_EXP_CMSIS_MVE_FASTPATH
+83-      arm_vexp_f32(input_data, output_data,
+84-                   static_cast<uint32_t>(flat_size));
+85-    } else {
+86-      reference_ops::Exp(input_data, static_cast<size_t>(flat_size),
+87-                         output_data);
+88-    }
+89-  } else {
+90-    MicroPrintf("Type %s (%d) currently not supported by Exp.",
+91-                TfLiteTypeGetName(input->type), input->type);
+92-    return kTfLiteError;
+93-  }
+94-  return kTfLiteOk;
+95-}
+96-}  // namespace
+97-
+98-TFLMRegistration Register_EXP() {
+99-  return tflite::micro::RegisterOp(nullptr, ExpPrepare, ExpEval);
+100-}
+101-
+102-}  // namespace tflite
+
+========== 9. NINJA DRY-RUN PREFLIGHT ==========
+Compile commands scheduled: 0
+Expected exactly one exp.cc compilation; got 0
+
+[STOP] Ninja planned unexpected compilation(s).
+
+Restoring original exp.cc...
+1a16a19a8a5ecbd05acc5e5d10e5c8464db36a5f22e16739331cbef4357ea456  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/exp.cc
+Log: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_cmsis_mve_exp_fastpath_v11_20261207_095812.log
+]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "========== 10. BUILD V11 ==========" [A[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[K"
+========== 10. BUILD V11 ==========
+]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ source ~/zephyrproject/.py3.12_venv/bin/activate
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ cd "$APP" || stop_here "Cannot enter application directory."
+bash: cd: null directory
+stop_here: command not found
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "Build directory: $BUILD"
+Build directory: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "Expected changed kernel: exp.cc only"
+Expected changed kernel: exp.cc only
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ west build -d "$BUILD"
+ERROR: source directory "." does not contain a CMakeLists.txt; is this really what you want to build? (Use -s SOURCE_DIR to specify the application source directory)
+FATAL ERROR: refusing to proceed without --force due to above error
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ WEST_RC=$?
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "West build return code: $WEST_RC"
+West build return code: 1
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "========== 11. RESTORE ORIGINAL SOURCE =========="
+========== 11. RESTORE ORIGINAL SOURCE ==========
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ restore_source
+restore_source: command not found
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ RESTORED_SHA="$(sha256sum "$EXP_CC" | awk '{print $1}')"
+sha256sum: '': No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ REF_SHA_AFTER="$(sha256sum "$EXP_REF" | awk '{print $1}')"
+sha256sum: '': No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "Restored exp.cc SHA256: $RESTORED_SHA"
+Restored exp.cc SHA256: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "Expected exp.cc SHA256: $EXP_CC_SHA"
+Expected exp.cc SHA256: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "Reference exp.h SHA256: $REF_SHA_AFTER"
+Reference exp.h SHA256: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [ "$RESTORED_SHA" = "$EXP_CC_SHA" ] \
+>     || stop_here "exp.cc restoration hash mismatch."
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [ "$REF_SHA_AFTER" = "$EXP_REF_SHA" ] \
+>     || stop_here "Reference exp.h changed unexpectedly."
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [ "$WEST_RC" -eq 0 ] || stop_here "West build failed. V10 fallback is preserved."
+stop_here: command not found
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "========== 12. VERIFY V11 ARTIFACTS =========="
+========== 12. VERIFY V11 ARTIFACTS ==========
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ V11_BIN="$BUILD/zephyr/zephyr.bin"
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ V11_ELF="$BUILD/zephyr/zephyr.elf"
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ V11_OSPI="$BUILD/zephyr/ospi1.bin"
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [ -f "$V11_BIN" ] || stop_here "V11 zephyr.bin missing."
+stop_here: command not found
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [ -f "$V11_ELF" ] || stop_here "V11 zephyr.elf missing."
+stop_here: command not found
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [ -f "$V11_OSPI" ] || stop_here "V11 ospi1.bin missing."
+stop_here: command not found
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ V11_SHA="$(sha256sum "$V11_BIN" | awk '{print $1}')"
+sha256sum: /zephyr/zephyr.bin: No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ V11_OSPI_SHA="$(sha256sum "$V11_OSPI" | awk '{print $1}')"
+sha256sum: /zephyr/ospi1.bin: No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V11 firmware:"
+V11 firmware:
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ ls -lh "$V11_BIN"
+ls: cannot access '/zephyr/zephyr.bin': No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "SHA256: $V11_SHA"
+SHA256: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V11 OSPI1:"
+V11 OSPI1:
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ ls -lh "$V11_OSPI"
+ls: cannot access '/zephyr/ospi1.bin': No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "SHA256: $V11_OSPI_SHA"
+SHA256: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ [ "$V11_OSPI_SHA" = "$OSPI_SHA" ] \
+>     || stop_here "OSPI1 image changed unexpectedly."
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ ln -s "$BUILD" "$V11_ALIAS" [A[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[K"
+ln: failed to create symbolic link '': No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V11 descriptive build alias:"
+V11 descriptive build alias:
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "$V11_ALIAS"
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "Alias target:"
+Alias target:
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ readlink -f "$V11_ALIAS"
+/home/user/sdk-alif
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "========== 13. FINAL SOURCE AND FALLBACK CHECK =========="
+========== 13. FINAL SOURCE AND FALLBACK CHECK ==========
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ sha256sum "$EXP_CC" "$EXP_REF"
+sha256sum: '': No such file or directory
+sha256sum: '': No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ sha256sum "$SNAPSHOT_BIN" "$SNAPSHOT_OSPI"
+sha256sum: '': No such file or directory
+sha256sum: '': No such file or directory
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V10 runtime fallback:"
+V10 runtime fallback:
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "$SNAPSHOT_BIN"
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V10 fallback SHA256: $(sha256sum "$SNAPSHOT_BIN" | awk '{print $1}')"
+sha256sum: '': No such file or directory
+V10 fallback SHA256: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V11 firmware:"
+V11 firmware:
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "$V11_BIN"
+/zephyr/zephyr.bin
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V11 firmware SHA256: $V11_SHA"
+V11 firmware SHA256: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "OSPI1 unchanged: PASS"
+OSPI1 unchanged: PASS
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "Source restored: PASS"
+Source restored: PASS
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V10 fallback preserved: PASS"
+V10 fallback preserved: PASS
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V11 build return code: $WEST_RC"
+V11 build return code: 1
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo
+
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "============================================================"
+============================================================
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "V11 CMSIS MVE EXP BUILD COMPLETE"
+V11 CMSIS MVE EXP BUILD COMPLETE
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "END: $(date -Is)"
+END: 2026-12-07T09:58:13+08:00
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "LOG: $LOG"
+LOG: 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ echo "============================================================"
+============================================================
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ trap - EXIT INT TERM
+(.py3.12_venv) ]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ exec bash -i
+]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ exit
