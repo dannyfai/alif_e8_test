@@ -1,0 +1,336 @@
+============================================================
+V22 DIV CHANNEL RECIPROCAL-REUSE READ-ONLY AUDIT
+START: Mon Dec  7 01:45:35 PM HKT 2026
+============================================================
+
+========== 1. VERIFY V22 BASELINE ==========
+V22 firmware SHA256: 64f9715f9a700043c8640ca275bb7872cfe478bad58cc6ec16a4d25fbd853b48
+[PASS] V22 firmware verified.
+V22 OSPI1 SHA256: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] V22 OSPI1 verified.
+
+========== 2. VERIFY ORIGINAL SOURCES ==========
+div.cc source SHA256: b80039c51ba22d1c2e476a263eadc08cfdb17856f0d7bc37b9766e840b13a582
+[PASS] div.cc source verified.
+reference div.h SHA256: 66d9af231a783c49c52504f1e08c27baaed44ede100a636aaeb63e256d7e3dd4
+[PASS] reference div.h verified.
+quantize_common.cc source SHA256: 3f40db7c25a97b8df306bc703bd8e80eec5c5f33d543e00add15cdcc3918f275
+[PASS] quantize_common.cc source verified.
+
+========== 3. VERIFY COMPILED OBJECTS ==========
+V22 DIV object SHA256: bbb452df927143f72cb258c872f22db9d1214a9b19d734b0918c85e112879147
+[PASS] V22 DIV object verified.
+V22 QUANTIZE object SHA256: 0ea614eed4f73b66603d2a2950358763cdea00f35fadd4db8bfe13c5a35b4551
+[PASS] V22 QUANTIZE object verified.
+
+========== 4. DIV SOURCE: EVAL AND DISPATCH ==========
+    95	    // Only support int32 unquantized DIV for now.
+    96	    TF_LITE_ENSURE_EQ(context, input1->quantization.type,
+    97	                      kTfLiteNoQuantization);
+    98	    TF_LITE_ENSURE_EQ(context, input2->quantization.type,
+    99	                      kTfLiteNoQuantization);
+   100	  }
+   101	
+   102	  micro_context->DeallocateTempTfLiteTensor(input1);
+   103	  micro_context->DeallocateTempTfLiteTensor(input2);
+   104	  micro_context->DeallocateTempTfLiteTensor(output);
+   105	  return kTfLiteOk;
+   106	}
+   107	
+   108	template <typename T>
+   109	void EvalDiv(TfLiteContext* context, TfLiteNode* node, TfLiteDivParams* params,
+   110	             const OpDataDiv* data, const TfLiteEvalTensor* input1,
+   111	             const TfLiteEvalTensor* input2, TfLiteEvalTensor* output) {
+   112	  tflite::ArithmeticParams op_params = {};
+   113	
+   114	#define TF_LITE_DIV(type, opname, data_type)                           \
+   115	  data_type output_activation_min, output_activation_max;              \
+   116	  CalculateActivationRange(params->activation, &output_activation_min, \
+   117	                           &output_activation_max);                    \
+   118	  SetActivationParams(output_activation_min, output_activation_max,    \
+   119	                      &op_params);                                     \
+   120	  type::opname(op_params, tflite::micro::GetTensorShape(input1),       \
+   121	               tflite::micro::GetTensorData<data_type>(input1),        \
+   122	               tflite::micro::GetTensorShape(input2),                  \
+   123	               tflite::micro::GetTensorData<data_type>(input2),        \
+   124	               tflite::micro::GetTensorShape(output),                  \
+   125	               tflite::micro::GetTensorData<data_type>(output))
+   126	
+   127	  bool requires_broadcast = reference_ops::ProcessBroadcastShapes(
+   128	      tflite::micro::GetTensorShape(input1),
+   129	      tflite::micro::GetTensorShape(input2), &op_params);
+   130	
+   131	  if (requires_broadcast) {
+   132	    TF_LITE_DIV(reference_ops, BroadcastDivSlow, T);
+   133	  } else {
+   134	    TF_LITE_DIV(reference_ops, Div, T);
+   135	  }
+   136	#undef TF_LITE_DIV
+   137	}
+   138	
+   139	TfLiteStatus EvalQuantized(TfLiteContext* context, TfLiteNode* node,
+   140	                           TfLiteDivParams* params, const OpDataDiv* data,
+   141	                           const TfLiteEvalTensor* input1,
+   142	                           const TfLiteEvalTensor* input2,
+   143	                           TfLiteEvalTensor* output) {
+   144	  tflite::ArithmeticParams op_params = {};
+   145	
+   146	#define TF_LITE_DIV(type, opname, dtype)                         \
+   147	  type::opname(op_params, tflite::micro::GetTensorShape(input1), \
+   148	               tflite::micro::GetTensorData<dtype>(input1),      \
+   149	               tflite::micro::GetTensorShape(input2),            \
+   150	               tflite::micro::GetTensorData<dtype>(input2),      \
+   151	               tflite::micro::GetTensorShape(output),            \
+   152	               tflite::micro::GetTensorData<dtype>(output))
+   153	
+   154	  if (input1->type == kTfLiteInt8 && input2->type == kTfLiteInt8 &&
+   155	      output->type == kTfLiteInt8) {
+   156	    SetActivationParams(data->output_activation_min,
+   157	                        data->output_activation_max, &op_params);
+   158	    op_params.input1_offset = -data->input1_zero_point;
+   159	    op_params.input2_offset = -data->input2_zero_point;
+   160	    op_params.output_offset = data->output_zero_point;
+   161	    op_params.output_multiplier = data->output_multiplier;
+   162	    op_params.output_shift = data->output_shift;
+   163	
+   164	    bool requires_broadcast = reference_ops::ProcessBroadcastShapes(
+   165	        tflite::micro::GetTensorShape(input1),
+   166	        tflite::micro::GetTensorShape(input2), &op_params);
+   167	
+   168	    if (requires_broadcast) {
+   169	      TF_LITE_DIV(reference_ops, BroadcastDivSlow, int8_t);
+   170	    } else {
+   171	      TF_LITE_DIV(reference_ops, Div, int8_t);
+   172	    }
+   173	#undef TF_LITE_DIV
+   174	  } else {
+   175	    MicroPrintf("Unsupported combination of input and output types in DIV.");
+   176	    return kTfLiteError;
+   177	  }
+   178	
+   179	  return kTfLiteOk;
+   180	}
+   181	
+   182	TfLiteStatus DivEval(TfLiteContext* context, TfLiteNode* node) {
+   183	  TFLITE_DCHECK(node->builtin_data != nullptr);
+   184	  auto* params = static_cast<TfLiteDivParams*>(node->builtin_data);
+   185	  TFLITE_DCHECK(node->user_data != nullptr);
+   186	  auto* data = static_cast<OpDataDiv*>(node->user_data);
+   187	
+   188	  const TfLiteEvalTensor* input1 =
+   189	      tflite::micro::GetEvalInput(context, node, kInputTensor1);
+   190	  const TfLiteEvalTensor* input2 =
+   191	      tflite::micro::GetEvalInput(context, node, kInputTensor2);
+   192	  TfLiteEvalTensor* output =
+   193	      tflite::micro::GetEvalOutput(context, node, kOutputTensor);
+   194	
+   195	  if (output->type == kTfLiteFloat32) {
+   196	    EvalDiv<float>(context, node, params, data, input1, input2, output);
+   197	  } else if (output->type == kTfLiteInt32) {
+   198	    EvalDiv<int32_t>(context, node, params, data, input1, input2, output);
+   199	  } else if (output->type == kTfLiteInt8) {
+   200	    TF_LITE_ENSURE_OK(context, EvalQuantized(context, node, params, data,
+   201	                                             input1, input2, output));
+   202	  } else {
+   203	    MicroPrintf(
+   204	        "DIV only supports FLOAT32, INT32, quantized INT8 "
+   205	        "now, got type %s (%d).",
+   206	        TfLiteTypeGetName(output->type), output->type);
+   207	    return kTfLiteError;
+   208	  }
+   209	
+   210	  return kTfLiteOk;
+   211	}
+   212	
+   213	}  // namespace
+   214	
+   215	TFLMRegistration Register_DIV() {
+   216	  return tflite::micro::RegisterOp(DivInit, DivPrepare, DivEval);
+   217	}
+   218	
+   219	}  // namespace tflite
+
+========== 5. REFERENCE BROADCAST DIV SOURCE ==========
+   175	  BroadcastDivSlowQuantized<int8_t, N>(
+   176	      params, unextended_input1_shape, input1_data, unextended_input2_shape,
+   177	      input2_data, unextended_output_shape, output_data);
+   178	}
+   179	
+   180	// TODO(jiawen): We can implement BroadcastDiv on buffers of arbitrary
+   181	// dimensionality if the runtime code does a single loop over one dimension
+   182	// that handles broadcasting as the base case. The code generator would then
+   183	// generate max(D1, D2) nested for loops.
+   184	template <typename T, int N = 5>
+   185	void BroadcastDivSlow(const ArithmeticParams& params,
+   186	                      const RuntimeShape& unextended_input1_shape,
+   187	                      const T* input1_data,
+   188	                      const RuntimeShape& unextended_input2_shape,
+   189	                      const T* input2_data,
+   190	                      const RuntimeShape& unextended_output_shape,
+   191	                      T* output_data) {
+   192	  T output_activation_min;
+   193	  T output_activation_max;
+   194	  GetActivationParams(params, &output_activation_min, &output_activation_max);
+   195	
+   196	  TFLITE_DCHECK_LE(unextended_input1_shape.DimensionsCount(), N);
+   197	  TFLITE_DCHECK_LE(unextended_input2_shape.DimensionsCount(), N);
+   198	  TFLITE_DCHECK_LE(unextended_output_shape.DimensionsCount(), N);
+   199	
+   200	  NdArrayDesc<N> desc1;
+   201	  NdArrayDesc<N> desc2;
+   202	  NdArrayDesc<N> output_desc;
+   203	  NdArrayDescsForElementwiseBroadcast(unextended_input1_shape,
+   204	                                      unextended_input2_shape, &desc1, &desc2);
+   205	  CopyDimsToDesc(RuntimeShape::ExtendedShape(N, unextended_output_shape),
+   206	                 &output_desc);
+   207	
+   208	  // In Tensorflow, the dimensions are canonically named (batch_number, row,
+   209	  // col, channel), with extents (batches, height, width, depth), with the
+   210	  // trailing dimension changing most rapidly (channels has the smallest
+   211	  // stride, typically 1 element).
+   212	  //
+   213	  // In generated C code, we store arrays with the dimensions reversed. The
+   214	  // first dimension has smallest stride.
+   215	
+   216	  auto div_func = [&](int indexes[N]) {
+   217	    output_data[SubscriptToIndex(output_desc, indexes)] =
+   218	        ActivationFunctionWithMinMax(
+   219	            input1_data[SubscriptToIndex(desc1, indexes)] /
+   220	                input2_data[SubscriptToIndex(desc2, indexes)],
+   221	            output_activation_min, output_activation_max);
+   222	  };
+   223	  NDOpsHelper<N>(output_desc, div_func);
+   224	}
+   225	
+   226	template <typename T>
+   227	inline void Div(const ArithmeticParams& params,
+   228	                const RuntimeShape& input1_shape, const T* input1_data,
+   229	                const RuntimeShape& input2_shape, const T* input2_data,
+   230	                const RuntimeShape& output_shape, T* output_data) {
+   231	  T output_activation_min;
+   232	  T output_activation_max;
+   233	  GetActivationParams(params, &output_activation_min, &output_activation_max);
+   234	
+   235	  const int flat_size =
+   236	      MatchingElementsSize(input1_shape, input2_shape, output_shape);
+   237	  for (int i = 0; i < flat_size; ++i) {
+   238	    output_data[i] = ActivationFunctionWithMinMax(
+   239	        input1_data[i] / input2_data[i], output_activation_min,
+   240	        output_activation_max);
+   241	  }
+   242	}
+   243	
+   244	}  // namespace reference_ops
+   245	}  // namespace tflite
+
+========== 6. DIV OBJECT SYMBOLS ==========
+00000000 0000007a W std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<int, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, int const*, tflite::RuntimeShape const&, int const*, tflite::RuntimeShape const&, int*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<int, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, int const*, tflite::RuntimeShape const&, int const*, tflite::RuntimeShape const&, int*)::{lambda(int*)#1} const&, int*)
+00000000 0000009a W std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)
+00000000 0000009c W tflite::reference_ops::BroadcastDivSlowQuantized<signed char, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, signed char const*, tflite::RuntimeShape const&, signed char const*, tflite::RuntimeShape const&, signed char*)::{lambda(int*)#1}::operator()(int*) const
+00000000 000000a8 W void tflite::reference_ops::BroadcastDivSlowQuantized<signed char, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, signed char const*, tflite::RuntimeShape const&, signed char const*, tflite::RuntimeShape const&, signed char*)
+00000000 000006f0 t tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)
+
+========== 7. DIV MACHINE CODE ==========
+[PASS] DIV disassembly saved:
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/v22_div_object_20261207_134535.disasm.txt
+531:			20: R_ARM_ABS32	tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)
+887:00000000 <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)>:
+897:  14:	dc3f      	bgt.n	96 <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)+0x96>
+904:  24:	f7ff fffe 	bl	0 <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)>
+912:  38:	f7ff fffe 	bl	0 <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)>
+933:  78:	f7ff fffe 	bl	0 <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)>
+942:  8e:	dcc5      	bgt.n	1c <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)+0x1c>
+945:  94:	e7bb      	b.n	e <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)+0xe>
+947:  98:	e7f6      	b.n	88 <std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)+0x88>
+1006:Disassembly of section .text._ZN6tflite12_GLOBAL__N_17DivEvalEP13TfLiteContextP10TfLiteNode:
+1008:00000000 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>:
+1035:  3a:	f040 81de 	bne.w	3fa <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x3fa>
+1050:  5a:	d12d      	bne.n	b8 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0xb8>
+1053:  60:	d12a      	bne.n	b8 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0xb8>
+1056:  68:	d126      	bne.n	b8 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0xb8>
+1067:  8a:	d176      	bne.n	17a <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x17a>
+1070:  90:	d173      	bne.n	17a <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x17a>
+1073:  96:	d114      	bne.n	c2 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0xc2>
+1083:  b6:	e017      	b.n	e8 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0xe8>
+1086:  c0:	e7e1      	b.n	86 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x86>
+1088:  c6:	d154      	bne.n	172 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x172>
+1100:  ec:	d149      	bne.n	182 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x182>
+1103:  f2:	d146      	bne.n	182 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x182>
+1106:  fa:	d142      	bne.n	182 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x182>
+1116: 11a:	d137      	bne.n	18c <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x18c>
+1127: 130:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1133: 13e:	d001      	beq.n	144 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x144>
+1135: 142:	bb2b      	cbnz	r3, 190 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x190>
+1137: 146:	b113      	cbz	r3, 14e <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x14e>
+1139: 14c:	d158      	bne.n	200 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x200>
+1142: 152:	f000 8095 	beq.w	280 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x280>
+1143: 156:	b347      	cbz	r7, 1aa <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x1aa>
+1145: 15c:	f040 80f6 	bne.w	34c <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x34c>
+1147: 164:	f000 808c 	beq.w	280 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x280>
+1150: 170:	e025      	b.n	1be <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x1be>
+1153: 178:	e79b      	b.n	b2 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0xb2>
+1157: 180:	e798      	b.n	b4 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0xb4>
+1160: 18a:	e7c5      	b.n	118 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x118>
+1162: 18e:	e7c9      	b.n	124 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x124>
+1164: 192:	b113      	cbz	r3, 19a <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x19a>
+1166: 198:	d12f      	bne.n	1fa <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x1fa>
+1169: 1a2:	d131      	bne.n	208 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x208>
+1172: 1a8:	d06a      	beq.n	280 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x280>
+1174: 1ae:	d067      	beq.n	280 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x280>
+1177: 1b4:	d064      	beq.n	280 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x280>
+1197: 1f6:	d1ea      	bne.n	1ce <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x1ce>
+1198: 1f8:	e033      	b.n	262 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x262>
+1200: 1fe:	d137      	bne.n	270 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x270>
+1202: 202:	b3c3      	cbz	r3, 276 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x276>
+1228: 25a:	d1e8      	bne.n	22e <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x22e>
+1231: 260:	d1db      	bne.n	21a <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x21a>
+1237: 274:	e7c8      	b.n	208 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x208>
+1239: 278:	b113      	cbz	r3, 280 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x280>
+1241: 27c:	f47f af70 	bne.w	160 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x160>
+1260: 2a6:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1267: 2b6:	d065      	beq.n	384 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x384>
+1270: 2bc:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1304: 300:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1310: 30c:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1314: 314:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1333: 346:	da8c      	bge.n	262 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x262>
+1335: 34a:	e011      	b.n	370 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x370>
+1337: 350:	f47f af0a 	bne.w	168 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x168>
+1338: 354:	e72c      	b.n	1b0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x1b0>
+1342: 35c:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1343:			35c: R_ARM_THM_CALL	std::enable_if<(3)!=((5)-(1)), void>::type tflite::NDOpsHelperImpl<5, 3, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1}>(tflite::NdArrayDesc<5> const&, tflite::reference_ops::BroadcastDivSlow<float, 5>(tflite::ArithmeticParams const&, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float const*, tflite::RuntimeShape const&, float*)::{lambda(int*)#1} const&, int*)
+1349: 36a:	dcf4      	bgt.n	356 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x356>
+1355: 376:	dc03      	bgt.n	380 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x380>
+1359: 37e:	e7df      	b.n	340 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x340>
+1361: 382:	e7ef      	b.n	364 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x364>
+1364: 388:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1385: 3b6:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1394: 3ca:	f43f af4a 	beq.w	262 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x262>
+1406: 3f8:	e7e6      	b.n	3c8 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x3c8>
+1408: 3fc:	f040 80cf 	bne.w	59e <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x59e>
+1427: 428:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+1434: 438:	d06d      	beq.n	516 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x516>
+1436: 43c:	d04e      	beq.n	4dc <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x4dc>
+1438: 440:	d050      	beq.n	4e4 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)+0x4e4>
+1475: 490:	f7ff fffe 	bl	0 <tflite::(anonymous namespace)::DivEval(TfLiteContext*, TfLiteNode*)>
+
+========== 8. V22 RELATED OBJECT HASHES ==========
+bbb452df927143f72cb258c872f22db9d1214a9b19d734b0918c85e112879147  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/div.cc.obj
+0ea614eed4f73b66603d2a2950358763cdea00f35fadd4db8bfe13c5a35b4551  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj
+cee41c2d54a000ab10bc6dda7722240314d4e37f403c3b56accf20628d9e50fc  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc.obj
+0eece86d597305d693379c66422d1f84d6038172ccf926fd7688ba261f24d5b5  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+fcabeb45da000b617ef4a07133869e38a7e046becdbadd8ab8478b18d59ce7b4  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/exp.cc.obj
+b03a6484c50e84330939b6fba9e18ca38def2a1ad6d245c775416f87a2f54dcd  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc.obj
+
+========== 9. FINAL RESULT ==========
+[PASS] V22 baseline and DIV source/object provenance verified.
+[PASS] Read-only inspection completed.
+
+Audit log:
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_v22_div_reuse_readonly_audit_20261207_134535.log
+DIV disassembly:
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/v22_div_object_20261207_134535.disasm.txt
+
+No source files, firmware, or build objects were modified.
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alif/beeinventor/test_heatstroke/loguser@user-Swift-SFL14-52M:~/sdk-alif/beeinventor/test_heatstroke/log$ 
