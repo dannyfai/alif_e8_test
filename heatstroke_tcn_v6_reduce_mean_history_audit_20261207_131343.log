@@ -1,0 +1,440 @@
+============================================================
+HISTORICAL TFLM MEAN IMPLEMENTATION AUDIT
+START: Mon Dec  7 01:13:43 PM HKT 2026
+============================================================
+
+========== 1. VERIFY SOURCE AND REPOSITORY ==========
+reduce_common.cc: 8878f6cd7e7072db3d0b1a8479f2fa4fc87de00bea3e1298b6dbd975da320a33
+/home/user/sdk-alif/optional/modules/lib/tflite-micro
+Current HEAD:
+8d404de73acf7687831e16d88e86e4f73cfddf8e
+2025-02-10T22:16:59-08:00
+third_party_static: exported
+
+========== 2. HISTORY OF REDUCE HEADER ==========
+6bc110cedc7b18767d5f14a9ae78bb0679abb7a8 | 2023-03-01T19:55:49Z | Automated sync from github.com/tensorflow/tensorflow (#1785)
+8e86d4035e29e8740e53359800a06c345d6237fc | 2023-01-05T19:42:08Z | Automated sync from github.com/tensorflow/tensorflow
+22baefb111aad28f8e96c841d2ad92efae7b7020 | 2022-06-24T18:08:34Z | Automated sync from github.com/tensorflow/tensorflow (#1200)
+6ab99123f450dcb15e80df7b42601ad6f160f3ec | 2022-06-09T00:00:05Z | Sync from upstream TF. (#1193)
+2710e3f8c6397cda0ce246d8e653ba95927dee16 | 2022-06-08T20:24:12Z | Revert "Manual changes needed to fix the automated TF --> TFLM sync. (#1164)" (#1191)
+9b2acc95e96649694f077e0c30758408261303f3 | 2022-06-08T14:38:32Z | Sync from upstream TF. (#1137)
+ff246bcc03730d3cd5ee23f8af96dc047fb58d7b | 2022-06-06T17:45:40Z | Manual changes needed to fix the automated TF --> TFLM sync. (#1164)
+1e8dc2645404529652cbcb13d6954abd7e0e5ff1 | 2022-04-19T17:24:52Z | Sync from upstream TF. (#1059)
+a41d2ecb5af8554cbaa3690329e5d15e1d7af1f0 | 2021-07-28T16:13:42Z | Automated sync from github.com/tensorflow/tensorflow (#328)
+5ebe8afc2440afbdf7bdad47e417aadb80f628e7 | 2021-07-23T20:17:53Z | Automated sync from github.com/tensorflow/tensorflow (#313)
+e6c0c1d3574e3d984b1dee2a6dae85ef1fc25073 | 2021-04-09T13:28:11-07:00 | Add script to sync code from upstream TF repo. (#4)
+a37043ff7a42e9d46345b4a6b33abda2fd1081f5 | 2021-04-09T11:17:58-07:00 | Manually sync'd code from upstream TF. (#2)
+
+========== 3. CURRENT MEAN/REDUCE IMPLEMENTATION ==========
+55:inline bool Reduce(const In* input_data, const int* input_dims,
+80:inline bool Reduce(const In* input_data, const int* input_dims,
+144:inline bool ReduceSumImpl(const In* input_data, const int* input_dims,
+159:inline bool InitTensorDataForReduce(const int* dims, const int num_dims,
+180:inline bool ReduceGeneric(const T* input_data, const int* input_dims,
+188:  if (!InitTensorDataForReduce(output_dims, output_num_dims, init_value,
+217:inline bool Mean(const T* input_data, const int* input_dims,
+222:  ruy::profiler::ScopeLabel label("Mean");
+245:  if (!ReduceSumImpl<T, U>(input_data, input_dims, output_dims, input_num_dims,
+271:inline void Mean(const tflite::MeanParams& op_params,
+276:  ruy::profiler::ScopeLabel label("Mean4D");
+319:inline bool QuantizedMeanOrSum(const T* input_data, int32_t input_zero_point,
+333:    ruy::profiler::ScopeLabel label(compute_sum ? "Sum/Uint8" : "Mean/Uint8");
+335:    ruy::profiler::ScopeLabel label(compute_sum ? "Sum/Int16" : "Mean/Int16");
+337:    ruy::profiler::ScopeLabel label(compute_sum ? "Sum/Int8" : "Mean/Int8");
+369:  if (!ReduceSumImpl<T, U>(input_data, input_dims, output_dims, input_num_dims,
+421:inline bool QuantizedMeanOrSumExtraArgs(
+429:  return QuantizedMeanOrSum<T, U>(
+
+Relevant current source context:
+205-    return false;
+206-  }
+207-
+208-  return Reduce<T, T>(input_data, input_dims, output_dims, input_num_dims,
+209-                      output_num_dims, resolved_axis, num_resolved_axis,
+210-                      temp_index, reducer, output_data);
+211-}
+212-
+213-// Computes the mean of elements across dimensions given in axis.
+214-// It does so in two stages, first calculates the sum of elements along the axis
+215-// then divides it by the number of element in axis.
+216-template <typename T, typename U>
+217:inline bool Mean(const T* input_data, const int* input_dims,
+218-                 const int input_num_dims, T* output_data,
+219-                 const int* output_dims, const int output_num_dims,
+220-                 const int* axis, const int num_axis_dimensions, bool keep_dims,
+221-                 int* temp_index, int* resolved_axis, U* temp_sum) {
+222-  ruy::profiler::ScopeLabel label("Mean");
+223-  // Reset output data.
+224-  size_t num_outputs = 1;
+225-  for (int idx = 0; idx < output_num_dims; ++idx) {
+226-    size_t current = static_cast<size_t>(output_dims[idx]);
+227-    // Overflow prevention.
+228-    if (num_outputs > std::numeric_limits<size_t>::max() / current) {
+229-      return false;
+230-    }
+231-    num_outputs *= current;
+232-  }
+233-  for (size_t idx = 0; idx < num_outputs; ++idx) {
+234-    output_data[idx] = T();
+235-    temp_sum[idx] = U();
+236-  }
+237-
+238-  // Resolve axis.
+239-  int num_resolved_axis = 0;
+240-  if (!ResolveAxis(input_num_dims, axis, num_axis_dimensions, resolved_axis,
+241-                   &num_resolved_axis)) {
+242-    return false;
+243-  }
+244-
+245-  if (!ReduceSumImpl<T, U>(input_data, input_dims, output_dims, input_num_dims,
+246-                           output_num_dims, resolved_axis, num_resolved_axis,
+247-                           temp_index, temp_sum)) {
+248-    return false;
+249-  }
+250-
+251-  // Calculate mean by dividing output_data by num of aggregated element.
+252-  size_t num_elements_in_axis = 1;
+253-  for (int idx = 0; idx < num_resolved_axis; ++idx) {
+254-    size_t current = static_cast<size_t>(input_dims[resolved_axis[idx]]);
+255-    // Overflow prevention.
+256-    if (current > (std::numeric_limits<size_t>::max() / num_elements_in_axis)) {
+257-      return false;
+258-    }
+259-    num_elements_in_axis *= current;
+260-  }
+261-
+262-  if (num_elements_in_axis > 0) {
+263-    for (size_t idx = 0; idx < num_outputs; ++idx) {
+264-      output_data[idx] =
+265-          static_cast<T>(temp_sum[idx] / static_cast<U>(num_elements_in_axis));
+266-    }
+267-  }
+268-  return true;
+269-}
+270-
+271:inline void Mean(const tflite::MeanParams& op_params,
+272-                 const RuntimeShape& unextended_input_shape,
+273-                 const float* input_data,
+274-                 const RuntimeShape& unextended_output_shape,
+275-                 float* output_data) {
+276-  ruy::profiler::ScopeLabel label("Mean4D");
+277-
+278-  // Current implementation only supports dimension equals 4 and simultaneous
+279-  // reduction over width and height.
+280-  TFLITE_CHECK_EQ(unextended_input_shape.DimensionsCount(), 4);
+281-  TFLITE_CHECK_LE(unextended_output_shape.DimensionsCount(), 4);
+282-  const RuntimeShape input_shape =
+283-      RuntimeShape::ExtendedShape(4, unextended_input_shape);
+284-  const RuntimeShape output_shape =
+285-      RuntimeShape::ExtendedShape(4, unextended_output_shape);
+286-
+287-  const int output_batch = output_shape.Dims(0);
+288-  const int output_height = output_shape.Dims(1);
+289-  const int output_width = output_shape.Dims(2);
+290-  const int output_depth = output_shape.Dims(3);
+291-
+292-  const int input_height = input_shape.Dims(1);
+293-  const int input_width = input_shape.Dims(2);
+294-
+295-  TFLITE_CHECK_EQ(op_params.axis_count, 2);
+296-  TFLITE_CHECK((op_params.axis[0] == 1 && op_params.axis[1] == 2) ||
+297-               (op_params.axis[0] == 2 && op_params.axis[1] == 1));
+298-  TFLITE_CHECK_EQ(output_height, 1);
+299-  TFLITE_CHECK_EQ(output_width, 1);
+300-
+301-  for (int out_b = 0; out_b < output_batch; ++out_b) {
+302-    for (int out_d = 0; out_d < output_depth; ++out_d) {
+303-      float value = 0;
+304-      for (int in_h = 0; in_h < input_height; ++in_h) {
+305-        for (int in_w = 0; in_w < input_width; ++in_w) {
+306-          value += input_data[Offset(input_shape, out_b, in_h, in_w, out_d)];
+307-        }
+308-      }
+309-      output_data[Offset(output_shape, out_b, 0, 0, out_d)] =
+310-          value / (input_width * input_height);
+311-    }
+312-  }
+313-}
+314-
+315-// Computes the mean of elements across dimensions given in axis.
+316-// It does so in two stages, first calculates the sum of elements along the axis
+
+========== 4. HISTORICAL HEADER IMPLEMENTATIONS ==========
+Header revisions found: 12
+reduce_h_revision_00_6bc110cedc7b.txt matches: 5
+reduce_h_revision_01_8e86d4035e29.txt matches: 6
+reduce_h_revision_02_22baefb111aa.txt matches: 6
+reduce_h_revision_03_6ab99123f450.txt matches: 6
+reduce_h_revision_04_2710e3f8c639.txt matches: 6
+reduce_h_revision_05_9b2acc95e966.txt matches: 6
+reduce_h_revision_06_ff246bcc0373.txt matches: 6
+reduce_h_revision_07_1e8dc2645404.txt matches: 6
+reduce_h_revision_08_a41d2ecb5af8.txt matches: 6
+reduce_h_revision_09_5ebe8afc2440.txt matches: 6
+reduce_h_revision_10_e6c0c1d3574e.txt matches: 6
+reduce_h_revision_11_a37043ff7a42.txt matches: 6
+
+========== 5. SHOW LATEST HEADER COMMIT PATCH ==========
+Commit: 6bc110cedc7b18767d5f14a9ae78bb0679abb7a8
+6bc110ce Automated sync from github.com/tensorflow/tensorflow (#1785)
+ .../lite/kernels/internal/reference/reduce.h       | 135 +++++++--------------
+ 1 file changed, 42 insertions(+), 93 deletions(-)
+commit 6bc110cedc7b18767d5f14a9ae78bb0679abb7a8
+Author:     TFLM-bot <tflm-github-bot@google.com>
+AuthorDate: Wed Mar 1 11:55:49 2023 -0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Wed Mar 1 19:55:49 2023 +0000
+
+    Automated sync from github.com/tensorflow/tensorflow (#1785)
+    
+    BUG=automated sync from upstream
+    NO_CHECK_TFLITE_FILES=automated sync from upstream
+
+diff --git a/tensorflow/lite/kernels/internal/reference/reduce.h b/tensorflow/lite/kernels/internal/reference/reduce.h
+index adc435f9..5b795ea8 100644
+--- a/tensorflow/lite/kernels/internal/reference/reduce.h
++++ b/tensorflow/lite/kernels/internal/reference/reduce.h
+@@ -268,11 +268,11 @@ inline bool Mean(const T* input_data, const int* input_dims,
+   return true;
+ }
+ 
+-template <typename T>
+ inline void Mean(const tflite::MeanParams& op_params,
+                  const RuntimeShape& unextended_input_shape,
+-                 const T* input_data,
+-                 const RuntimeShape& unextended_output_shape, T* output_data) {
++                 const float* input_data,
++                 const RuntimeShape& unextended_output_shape,
++                 float* output_data) {
+   ruy::profiler::ScopeLabel label("Mean4D");
+ 
+   // Current implementation only supports dimension equals 4 and simultaneous
+@@ -312,78 +312,21 @@ inline void Mean(const tflite::MeanParams& op_params,
+   }
+ }
+ 
+-inline void Mean(const tflite::MeanParams& op_params,
+-                 const RuntimeShape& unextended_input_shape,
+-                 const uint8_t* input_data, int32_t input_zero_point,
+-                 float input_scale, const RuntimeShape& unextended_output_shape,
+-                 uint8_t* output_data, int32_t output_zero_point,
+-                 float output_scale) {
+-  ruy::profiler::ScopeLabel label("Mean4D/Uint8");
+-
+-  // Current implementation only supports dimension equals 4 and simultaneous
+-  // reduction over width and height.
+-  TFLITE_CHECK_EQ(unextended_input_shape.DimensionsCount(), 4);
+-  TFLITE_CHECK_LE(unextended_output_shape.DimensionsCount(), 4);
+-  const RuntimeShape input_shape =
+-      RuntimeShape::ExtendedShape(4, unextended_input_shape);
+-  const RuntimeShape output_shape =
+-      RuntimeShape::ExtendedShape(4, unextended_output_shape);
+-  const int output_batch = output_shape.Dims(0);
+-  const int output_height = output_shape.Dims(1);
+-  const int output_width = output_shape.Dims(2);
+-  const int output_depth = output_shape.Dims(3);
+-  const int input_height = input_shape.Dims(1);
+-  const int input_width = input_shape.Dims(2);
+-  const float num_elements_in_axis = input_width * input_height;
+-
+-  TFLITE_CHECK_EQ(op_params.axis_count, 2);
+-  TFLITE_CHECK((op_params.axis[0] == 1 && op_params.axis[1] == 2) ||
+-               (op_params.axis[0] == 2 && op_params.axis[1] == 1));
+-  TFLITE_CHECK_EQ(output_height, 1);
+-  TFLITE_CHECK_EQ(output_width, 1);
+-
+-  constexpr int32_t kMinValue = std::numeric_limits<uint8_t>::min();
+-  constexpr int32_t kMaxValue = std::numeric_limits<uint8_t>::max();
+-
+-  float temp = input_zero_point * input_scale / output_scale;
+-  temp = temp > 0 ? temp + 0.5f : temp - 0.5f;
+-  int32_t bias = output_zero_point - static_cast<int32_t>(temp);
+-  double real_scale =
+-      static_cast<double>(input_scale / (num_elements_in_axis * output_scale));
+-
+-  int32_t multiplier;
+-  int shift;
+-  QuantizeMultiplier(real_scale, &multiplier, &shift);
+-  for (int out_b = 0; out_b < output_batch; ++out_b) {
+-    for (int out_d = 0; out_d < output_depth; ++out_d) {
+-      int32_t acc = 0;
+-      for (int in_h = 0; in_h < input_height; ++in_h) {
+-        for (int in_w = 0; in_w < input_width; ++in_w) {
+-          acc += input_data[Offset(input_shape, out_b, in_h, in_w, out_d)];
+-        }
+-      }
+-      acc = MultiplyByQuantizedMultiplier(acc, multiplier, shift);
+-      acc += bias;
+-      acc = std::min(std::max(acc, kMinValue), kMaxValue);
+-      output_data[Offset(output_shape, out_b, 0, 0, out_d)] =
+-          static_cast<uint8_t>(acc);
+-    }
+-  }
+-}
+-
+ // Computes the mean of elements across dimensions given in axis.
+ // It does so in two stages, first calculates the sum of elements along the axis
+ // then divides it by the number of element in axis for quantized values.
+ template <typename T, typename U>
+ inline bool QuantizedMeanOrSum(const T* input_data, int32_t input_zero_point,
+-                               float input_scale, const int* input_dims,
+-                               const int input_num_dims, T* output_data,
+-                               int32_t output_zero_point, float output_scale,
++                               const int* input_dims, const int input_num_dims,
++                               T* output_data, int32_t output_multiplier,
++                               int output_shift, int32_t output_zero_point,
+                                const int* output_dims,
+                                const int output_num_dims, const int* axis,
+                                const int num_axis_dimensions, bool keep_dims,
+                                int* temp_index, int* resolved_axis, U* temp_sum,
+                                bool compute_sum) {
++  const int32_t kMinValue = std::numeric_limits<T>::min();
++  const int32_t kMaxValue = std::numeric_limits<T>::max();
+   const bool uint8_case = std::is_same<T, uint8_t>::value;
+   const bool int16_case = std::is_same<T, int16_t>::value;
+   if (uint8_case) {
+@@ -430,40 +373,46 @@ inline bool QuantizedMeanOrSum(const T* input_data, int32_t input_zero_point,
+   }
+ 
+   // Calculate mean by dividing output_data by num of aggregated element.
+-  size_t num_elements_in_axis = 1;
++  int64_t num_elements_in_axis = 1;
+   for (int idx = 0; idx < num_resolved_axis; ++idx) {
+     size_t current = static_cast<size_t>(input_dims[resolved_axis[idx]]);
+     // Overflow prevention.
+-    if (current > (std::numeric_limits<size_t>::max() / num_elements_in_axis)) {
++    if (current > static_cast<size_t>(std::numeric_limits<int64_t>::max() /
++                                      num_elements_in_axis)) {
+       return false;
+     }
+     num_elements_in_axis *= current;
+   }
+ 
+-  if (num_elements_in_axis > 0) {
+-    const float scale = input_scale / output_scale;
+-    if (compute_sum) {
+-      // TODO(b/116341117): Eliminate float and do this completely in 8bit.
+-      const float bias = -input_zero_point * scale * num_elements_in_axis;
+-      for (size_t idx = 0; idx < num_outputs; ++idx) {
+-        const U value =
+-            static_cast<U>(TfLiteRound(temp_sum[idx] * scale + bias)) +
+-            output_zero_point;
+-        output_data[idx] = static_cast<T>(value);
+-      }
+-    } else {
+-      const float bias = -input_zero_point * scale;
+-      for (size_t idx = 0; idx < num_outputs; ++idx) {
+-        float float_mean = static_cast<float>(temp_sum[idx]) /
+-                           static_cast<float>(num_elements_in_axis);
+-        float result = TfLiteMin(
+-            TfLiteRound(float_mean * scale + bias) + output_zero_point,
+-            static_cast<float>(std::numeric_limits<T>::max()));
+-        result = TfLiteMax(result,
+-                           static_cast<float>(std::numeric_limits<T>::min()));
+-        output_data[idx] = static_cast<T>(result);
+-      }
+-    }
++  if (num_elements_in_axis == 0) {
++    return true;
++  }
++
++  // Readapt output rescaling when calculating the mean to integrate a
++  // 1/num_elements_in_axis multiplier.
++  if (!compute_sum) {
++    TFLITE_DCHECK_GE(num_elements_in_axis, 0);
++    int shift =
++        63 - CountLeadingZeros(static_cast<uint64_t>(num_elements_in_axis));
++    // To avoid any overflow risk 'shift' should be <= 32 and to satisfy
++    // 'MultiplyByQuantizedMultiplier' pre-conditions 'output_shift - shift'
++    // should be >= -31. Clamp the value at the price of some precision loss.
++    shift = std::min(shift, 32);
++    shift = std::min(shift, 31 + output_shift);
++    output_multiplier = static_cast<int32_t>(
++        (static_cast<int64_t>(output_multiplier) << shift) /
++        num_elements_in_axis);
++    output_shift = output_shift - shift;
++  }
++
++  for (size_t idx = 0; idx < num_outputs; ++idx) {
++    const U shifted_sum =
++        static_cast<U>(temp_sum[idx] - input_zero_point * num_elements_in_axis);
++    int32_t output = MultiplyByQuantizedMultiplier(
++                         shifted_sum, output_multiplier, output_shift) +
++                     output_zero_point;
++    output = std::min(std::max(output, kMinValue), kMaxValue);
++    output_data[idx] = static_cast<T>(output);
+   }
+   return true;
+ }
+@@ -478,8 +427,8 @@ inline bool QuantizedMeanOrSumExtraArgs(
+     bool keep_dims, int* temp_index, int* resolved_axis, U* temp_sum,
+     bool compute_sum) {
+   return QuantizedMeanOrSum<T, U>(
+-      input_data, input_zero_point, input_scale, input_dims, input_num_dims,
+-      output_data, output_zero_point, output_scale, output_dims,
++      input_data, input_zero_point, input_dims, input_num_dims, output_data,
++      output_multiplier, output_shift, output_zero_point, output_dims,
+       output_num_dims, axis, num_axis_dimensions, keep_dims, temp_index,
+       resolved_axis, temp_sum, compute_sum);
+ }
+
+========== 6. REDUCE_COMMON SOURCE HISTORY ==========
+2f97d82192974e1129d6b2352dea17ad7bf27712 | 2023-11-30T22:21:00Z | Initialize ArithmeticParams & OpDataReduce (#2337)
+b7a857ea79420baeafefb5584d88618b17a84a68 | 2023-04-18T05:09:57Z | Align mean kernel to TFL (#1908)
+fecdd5d550301653bf5b3650962b719bf9796883 | 2023-01-06T19:01:43Z | Use QuantizedMeanOrSum with additional arguments in preparation for migration to new internal interface
+79b493ae27a13f232f70880d9f27aa70ae540cbf | 2022-11-17T01:43:11Z | Update MEAN to be compliant with TFL
+6fdade1aed4882b33975039484352058d1524229 | 2022-09-20T20:46:26Z | Update TFLM examples, kernels and integration tests to clean-up the usage of ErrorReporter
+2c297111256963e1c4a2e5d12a56a59f7a52d993 | 2022-08-10T02:27:44Z | Increase kMaxNumberOfAxis to support SUM operation for conformers.
+ed4d97a825b67a517a027b0e96ff809949d3cb0b | 2022-07-18T16:29:21Z | Port the SUM operator from lite (#1229)
+2710e3f8c6397cda0ce246d8e653ba95927dee16 | 2022-06-08T20:24:12Z | Revert "Manual changes needed to fix the automated TF --> TFLM sync. (#1164)" (#1191)
+ff246bcc03730d3cd5ee23f8af96dc047fb58d7b | 2022-06-06T17:45:40Z | Manual changes needed to fix the automated TF --> TFLM sync. (#1164)
+059fde534583432698aba2a67abe03293f98e5ce | 2022-05-25T18:13:48Z | Refactor to share code between reference and optimized kernels. (#1150)
+
+========== 7. CURRENT BUILD COMPILER FLAGS ==========
+Optimization flags:
+  -O3
+  -Os
+
+Floating-point and IPA flags:
+
+Full command saved to: /home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_mean_history_audit_20261207_131343/current_compile_command.txt
+
+========== 8. BUILD CONFIGURATION TIMESTAMPS ==========
+2026-12-06 17:15:24.580104447 +0800 | 3910733 bytes | /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/build.ninja
+2026-12-06 17:15:24.452107518 +0800 | 32743 bytes | /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/CMakeCache.txt
+2026-12-06 17:15:22.228009099 +0800 | 18743 bytes | /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr/autoconf.h
+2026-12-06 17:15:23.000000000 +0800 | 19717 bytes | /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/reduce.h
+2026-12-07 12:29:47.000000000 +0800 | 15008 bytes | /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc
+
+========== 9. REPOSITORY STATUS ==========
+ M tensorflow/lite/micro/kernels/broadcast_to.cc
+ M tensorflow/lite/micro/kernels/ethos_u/ethosu.cc
+ M tensorflow/lite/micro/kernels/gather.cc
+ M tensorflow/lite/micro/kernels/micro_ops.h
+ M tensorflow/lite/micro/micro_interpreter_graph.cc
+ M tensorflow/lite/micro/micro_mutable_op_resolver.h
+?? tensorflow/lite/micro/kernels/micro_ops.h.bak_topk_int8
+?? tensorflow/lite/micro/kernels/topk_int8.cc
+?? tensorflow/lite/micro/kernels/topk_int8.h
+?? tensorflow/lite/micro/micro_mutable_op_resolver.h.bak_topk_int8
+
+========== 10. OUTPUT ==========
+Audit directory:
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_mean_history_audit_20261207_131343
+
+Main log:
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_reduce_mean_history_audit_20261207_131343.log
+
+Important files:
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_mean_history_audit_20261207_131343/reduce_header_history.txt
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_mean_history_audit_20261207_131343/current_mean_context.txt
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_mean_history_audit_20261207_131343/latest_reduce_header_commit.diff
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_mean_history_audit_20261207_131343/reduce_common_source_history.txt
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_mean_history_audit_20261207_131343/current_compile_command.txt
+
+============================================================
+READ-ONLY HISTORICAL AUDIT COMPLETE
+No source files, objects or firmware were modified.
+END: Mon Dec  7 01:13:44 PM HKT 2026
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
