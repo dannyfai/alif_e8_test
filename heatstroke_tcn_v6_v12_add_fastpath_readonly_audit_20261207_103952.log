@@ -1,0 +1,529 @@
+============================================================
+V12 ADD FASTPATH READ-ONLY AUDIT
+START: 2026-12-07T10:39:52+08:00
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_v12_add_fastpath_readonly_audit_20261207_103952.log
+============================================================
+
+========== 1. VALIDATED FIRMWARE ==========
+ebb610f48c1ecac2edd41dce26e3f42b48ab254a44dda4f5aa54e371aee14425  /home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/zephyr.bin
+0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681  /home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/ospi1.bin
+/home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/zephyr.bin  260888 bytes
+/home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/ospi1.bin  9690576 bytes
+
+========== 2. SOURCE AND OBJECT HASHES ==========
+b87ae4e629a1efbaa8aaf71631a6149b41979f368613da4c2b48c70d95c9f764  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc
+68337bb8c8c93d9223a2efdb675bc768897695bb34123734931fa2b6e7342906  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj
+
+Expected clean ADD source:
+b87ae4e629a1efbaa8aaf71631a6149b41979f368613da4c2b48c70d95c9f764
+Expected V12 ADD object:
+68337bb8c8c93d9223a2efdb675bc768897695bb34123734931fa2b6e7342906
+
+========== 3. ADD EVALUATION SOURCE ==========
+15-
+16-#include "tensorflow/lite/kernels/internal/reference/add.h"
+17-
+18-#include <limits>
+19-
+20-#include "tensorflow/lite/c/builtin_op_data.h"
+21-#include "tensorflow/lite/c/common.h"
+22-#include "tensorflow/lite/kernels/internal/quantization_util.h"
+23-#include "tensorflow/lite/kernels/internal/reference/integer_ops/add.h"
+24-#include "tensorflow/lite/kernels/internal/reference/process_broadcast_shapes.h"
+25-#include "tensorflow/lite/kernels/internal/tensor_ctypes.h"
+26-#include "tensorflow/lite/kernels/kernel_util.h"
+27-#include "tensorflow/lite/kernels/op_macros.h"
+28-#include "tensorflow/lite/micro/kernels/add.h"
+29-#include "tensorflow/lite/micro/kernels/kernel_util.h"
+30-#include "tensorflow/lite/micro/memory_helpers.h"
+31-#include "tensorflow/lite/micro/micro_log.h"
+32-
+33-namespace tflite {
+34-
+35:TfLiteStatus EvalAdd(TfLiteContext* context, TfLiteNode* node,
+36-                     TfLiteAddParams* params, const OpDataAdd* data,
+37-                     const TfLiteEvalTensor* input1,
+38-                     const TfLiteEvalTensor* input2, TfLiteEvalTensor* output) {
+39-  switch (output->type) {
+40-    case kTfLiteFloat32: {
+41-      tflite::ArithmeticParams op_params = {};
+42-      SetActivationParams(data->output_activation_min_f32,
+43-                          data->output_activation_max_f32, &op_params);
+44-      if (data->requires_broadcast) {
+45-        reference_ops::BroadcastAdd4DSlow(
+46-            op_params, tflite::micro::GetTensorShape(input1),
+47-            tflite::micro::GetTensorData<float>(input1),
+48-            tflite::micro::GetTensorShape(input2),
+49-            tflite::micro::GetTensorData<float>(input2),
+50-            tflite::micro::GetTensorShape(output),
+51-            tflite::micro::GetTensorData<float>(output));
+52-      } else {
+53-        reference_ops::Add(op_params, tflite::micro::GetTensorShape(input1),
+54-                           tflite::micro::GetTensorData<float>(input1),
+55-                           tflite::micro::GetTensorShape(input2),
+56-                           tflite::micro::GetTensorData<float>(input2),
+57-                           tflite::micro::GetTensorShape(output),
+58-                           tflite::micro::GetTensorData<float>(output));
+59-      }
+60-    } break;
+61-    case kTfLiteInt32: {
+62-      tflite::ArithmeticParams op_params = {};
+63-      SetActivationParams(std::numeric_limits<int32_t>::lowest(),
+64-                          std::numeric_limits<int32_t>::max(), &op_params);
+65-      if (data->requires_broadcast) {
+66-        reference_ops::BroadcastAdd4DSlow(
+67-            op_params, tflite::micro::GetTensorShape(input1),
+68-            tflite::micro::GetTensorData<int32_t>(input1),
+69-            tflite::micro::GetTensorShape(input2),
+70-            tflite::micro::GetTensorData<int32_t>(input2),
+71-            tflite::micro::GetTensorShape(output),
+72-            tflite::micro::GetTensorData<int32_t>(output));
+73-      } else {
+74-        reference_ops::Add(op_params, tflite::micro::GetTensorShape(input1),
+75-                           tflite::micro::GetTensorData<int32_t>(input1),
+76-                           tflite::micro::GetTensorShape(input2),
+77-                           tflite::micro::GetTensorData<int32_t>(input2),
+78-                           tflite::micro::GetTensorShape(output),
+79-                           tflite::micro::GetTensorData<int32_t>(output));
+80-      }
+81-    } break;
+82-    default:
+83-      MicroPrintf("Type %s (%d) not supported.",
+84-                  TfLiteTypeGetName(output->type), output->type);
+85-      return kTfLiteError;
+86-  }
+87-
+88-  return kTfLiteOk;
+89-}
+90-
+91:TfLiteStatus EvalAddQuantized(TfLiteContext* context, TfLiteNode* node,
+92-                              TfLiteAddParams* params, const OpDataAdd* data,
+93-                              const TfLiteEvalTensor* input1,
+94-                              const TfLiteEvalTensor* input2,
+95-                              TfLiteEvalTensor* output) {
+96-  tflite::ArithmeticParams op_params = {};
+97-  op_params.left_shift = data->left_shift;
+98-  op_params.input1_offset = data->input1_offset;
+99-  op_params.input1_multiplier = data->input1_multiplier;
+100-  op_params.input1_shift = data->input1_shift;
+101-  op_params.input2_offset = data->input2_offset;
+102-  op_params.input2_multiplier = data->input2_multiplier;
+103-  op_params.input2_shift = data->input2_shift;
+104-  op_params.output_offset = data->output_offset;
+105-  op_params.output_multiplier = data->output_multiplier;
+106-  op_params.output_shift = data->output_shift;
+107-  SetActivationParams(data->output_activation_min, data->output_activation_max,
+108-                      &op_params);
+109-  bool need_broadcast = reference_ops::ProcessBroadcastShapes(
+110-      tflite::micro::GetTensorShape(input1),
+111-      tflite::micro::GetTensorShape(input2), &op_params);
+112-
+113-  switch (output->type) {
+114-    case kTfLiteInt8: {
+115-      if (need_broadcast) {
+116-        reference_integer_ops::BroadcastAdd4DSlow(
+117-            op_params, tflite::micro::GetTensorShape(input1),
+118-            tflite::micro::GetTensorData<int8_t>(input1),
+119-            tflite::micro::GetTensorShape(input2),
+120-            tflite::micro::GetTensorData<int8_t>(input2),
+121-            tflite::micro::GetTensorShape(output),
+122-            tflite::micro::GetTensorData<int8_t>(output));
+123-      } else {
+124-        reference_integer_ops::Add(
+125-            op_params, tflite::micro::GetTensorShape(input1),
+126-            tflite::micro::GetTensorData<int8_t>(input1),
+127-            tflite::micro::GetTensorShape(input2),
+128-            tflite::micro::GetTensorData<int8_t>(input2),
+129-            tflite::micro::GetTensorShape(output),
+130-            tflite::micro::GetTensorData<int8_t>(output));
+131-      }
+132-      break;
+133-    }
+134-    case kTfLiteInt16: {
+135-      if (need_broadcast) {
+136-        reference_ops::BroadcastAdd4DSlow(
+137-            op_params, tflite::micro::GetTensorShape(input1),
+138-            tflite::micro::GetTensorData<int16_t>(input1),
+139-            tflite::micro::GetTensorShape(input2),
+140-            tflite::micro::GetTensorData<int16_t>(input2),
+141-            tflite::micro::GetTensorShape(output),
+142-            tflite::micro::GetTensorData<int16_t>(output));
+143-      } else {
+144-        reference_ops::Add(op_params, tflite::micro::GetTensorShape(input1),
+145-                           tflite::micro::GetTensorData<int16_t>(input1),
+146-                           tflite::micro::GetTensorShape(input2),
+147-                           tflite::micro::GetTensorData<int16_t>(input2),
+148-                           tflite::micro::GetTensorShape(output),
+149-                           tflite::micro::GetTensorData<int16_t>(output),
+150-                           false);
+151-      }
+152-      break;
+153-    }
+154-    default:
+155-      MicroPrintf("Type %s (%d) not supported.",
+156-                  TfLiteTypeGetName(output->type), output->type);
+157-      return kTfLiteError;
+158-  }
+159-
+160-  return kTfLiteOk;
+161-}
+162-
+163-void* AddInit(TfLiteContext* context, const char* buffer, size_t length) {
+164-  TFLITE_DCHECK(context->AllocatePersistentBuffer != nullptr);
+165-  return context->AllocatePersistentBuffer(context, sizeof(OpDataAdd));
+166-}
+167-
+168-TfLiteStatus AddEval(TfLiteContext* context, TfLiteNode* node) {
+169-  auto* params = reinterpret_cast<TfLiteAddParams*>(node->builtin_data);
+170-
+171-  TFLITE_DCHECK(node->user_data != nullptr);
+172-  const OpDataAdd* data = static_cast<const OpDataAdd*>(node->user_data);
+173-
+174-  const TfLiteEvalTensor* input1 =
+175-      tflite::micro::GetEvalInput(context, node, kAddInputTensor1);
+176-  const TfLiteEvalTensor* input2 =
+177-      tflite::micro::GetEvalInput(context, node, kAddInputTensor2);
+178-  TfLiteEvalTensor* output =
+179-      tflite::micro::GetEvalOutput(context, node, kAddOutputTensor);
+180-
+181-  if (output->type == kTfLiteFloat32 || output->type == kTfLiteInt32) {
+182-    TF_LITE_ENSURE_OK(
+183-        context, EvalAdd(context, node, params, data, input1, input2, output));
+184-  } else if (output->type == kTfLiteInt8 || output->type == kTfLiteInt16) {
+185-    TF_LITE_ENSURE_OK(context, EvalAddQuantized(context, node, params, data,
+186-                                                input1, input2, output));
+187-  } else {
+188-    MicroPrintf("Type %s (%d) not supported.", TfLiteTypeGetName(output->type),
+189-                output->type);
+190-    return kTfLiteError;
+191-  }
+192-
+193-  return kTfLiteOk;
+194-}
+195-
+196-TFLMRegistration Register_ADD() {
+197-  return tflite::micro::RegisterOp(AddInit, AddPrepare, AddEval);
+198-}
+199-
+200-}  // namespace tflite
+
+========== 4. AddBroadcast IMPLEMENTATION ==========
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-193-    const int16_t raw_output = result.raw();
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-194-    const int16_t clamped_output = std::min(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-195-        output_activation_max, std::max(output_activation_min, raw_output));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-196-    output_data[i] = clamped_output;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-197-  }
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-198-}
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-199-
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-200-template <typename T>
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:201:inline void AddBroadcast(const T* input_data, const T* broadcast_data,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-202-                         T* output_data, size_t size, T activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-203-                         T activation_max) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-204-  for (size_t c = 0; c < size; ++c) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-205-    output_data[c] = ActivationFunctionWithMinMax<T>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-206-        input_data[c] + broadcast_data[0], activation_min, activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-207-  }
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-208-}
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-209-
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-210-template <>
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:211:inline void AddBroadcast<int32_t>(const int32_t* input_data,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-212-                                  const int32_t* broadcast_data,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-213-                                  int32_t* output_data, size_t size,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-214-                                  int32_t activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-215-                                  int32_t activation_max) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-216-  size_t c = 0;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-217-#ifdef USE_NEON
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-218-  const int32x4_t vmax = vdupq_n_s32(activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-219-  const int32x4_t vmin = vdupq_n_s32(activation_min);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-220-  const int32x4_t vb = vdupq_n_s32(broadcast_data[0]);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-221-  for (; c + 4 <= size; c += 4) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-222-    const int32x4_t va = vld1q_s32(&input_data[c]);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-223-    int32x4_t vres = vaddq_s32(va, vb);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-224-    vres = vmaxq_s32(vmin, vres);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-225-    vres = vminq_s32(vmax, vres);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-226-    vst1q_s32(&output_data[c], vres);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-227-  }
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-228-#endif
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-229-  for (; c < size; ++c) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-230-    output_data[c] = ActivationFunctionWithMinMax<int32_t>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-231-        input_data[c] + broadcast_data[0], activation_min, activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-232-  }
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-233-}
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-234-
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-235-template <typename T>
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-236-void AddElementwise(const T* input1_data, const T* input2_data, T* output_data,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-237-                    size_t size, T activation_min, T activation_max) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-238-  for (size_t c = 0; c < size; ++c) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-239-    output_data[c] = ActivationFunctionWithMinMax<T>(
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-240-        input1_data[c] + input2_data[c], activation_min, activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-241-  }
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-242-}
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-243-
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-244-template <>
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-245-inline void AddElementwise<int32_t>(const int32_t* input1_data,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-246-                                    const int32_t* input2_data,
+--
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-290-    bool input1_is_broadcast = compressed_input1_stride[dimension] == 0;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-291-    bool input2_is_broadcast = compressed_input2_stride[dimension] == 0;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-292-    TFLITE_DCHECK(!(input1_is_broadcast && input2_is_broadcast));
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-293-    const T* input1_data_ptr = input1_data + *input1_offset_p;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-294-    const T* input2_data_ptr = input2_data + *input2_offset_p;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-295-    T* output_data_ptr = output_data + *output_offset;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-296-    if (input1_is_broadcast) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-297-      // input1 is broadcast.
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:298:      AddBroadcast<T>(input2_data_ptr, input1_data_ptr, output_data_ptr,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-299-                      compressed_output_shape[dimension], activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-300-                      activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-301-      *input2_offset_p += compressed_output_shape[dimension];
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-302-    } else if (input2_is_broadcast) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-303-      // input2 is broadcast.
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h:304:      AddBroadcast<T>(input1_data_ptr, input2_data_ptr, output_data_ptr,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-305-                      compressed_output_shape[dimension], activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-306-                      activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-307-      *input1_offset_p += compressed_output_shape[dimension];
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-308-    } else {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-309-      // Add element-wise.
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-310-      AddElementwise<T>(input1_data_ptr, input2_data_ptr, output_data_ptr,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-311-                        compressed_output_shape[dimension], activation_min,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-312-                        activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-313-      *input1_offset_p += compressed_output_shape[dimension];
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-314-      *input2_offset_p += compressed_output_shape[dimension];
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-315-    }
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-316-    *output_offset += compressed_output_shape[dimension];
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-317-  }
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-318-}
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-319-
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-320-template <typename T,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-321-          // For unquantized add for small integers, explicitly set to true.
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-322-          bool dummy = false>
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-323-inline typename std::enable_if<!is_small_integer<T>::value || dummy, void>::type
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-324-BroadcastAdd6DSlow(const ArithmeticParams& params,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-325-                   const RuntimeShape& input1_shape, const T* input1_data,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-326-                   const RuntimeShape& input2_shape, const T* input2_data,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-327-                   const RuntimeShape& output_shape, T* output_data) {
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-328-  constexpr int kMaxBroadcastDim = 6;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-329-  T activation_min, activation_max;
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-330-  GetActivationParams(params, &activation_min, &activation_max);
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-331-
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-332-  // In Tensorflow, the dimensions are canonically named (batch_number, row,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-333-  // col, channel), with extents (batches, height, width, depth), with the
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-334-  // trailing dimension changing most rapidly (channels has the smallest stride,
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-335-  // typically 1 element).
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-336-  //
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-337-  // In generated C code, we store arrays with the dimensions reversed. The
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-338-  // first dimension has smallest stride.
+/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/kernels/internal/reference/add.h-339-  //
+
+========== 5. CMSIS-DSP VECTOR FUNCTION AVAILABILITY ==========
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Include/dsp/statistics_functions.h:523:  void arm_min_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Include/dsp/statistics_functions.h:711:  void arm_max_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Include/dsp/basic_math_functions.h:125:  void arm_add_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Include/dsp/basic_math_functions.h:538:  void arm_offset_f32(
+/home/user/sdk-alif/modules/lib/cmsis-dsp/Include/dsp/basic_math_functions.h:808:void arm_clip_f32(const float32_t * pSrc, 
+
+========== 6. ADD OBJECT SYMBOLS ==========
+00000000 r .rodata._ZN6tflite7EvalAddEP13TfLiteContextP10TfLiteNodeP15TfLiteAddParamsPKNS_9OpDataAddEPK16TfLiteEvalTensorSB_PS9_.str1.1
+00000000 t .text._ZN6tflite13reference_ops12AddBroadcastIfEEvPKT_S4_PS2_jS2_S2_
+00000000 t .text._ZN6tflite13reference_ops12AddBroadcastIiEEvPKT_S4_PS2_jS2_S2_
+00000000 t .text._ZN6tflite13reference_ops31BroadcastAddRecursiveDimensionsIfEEviPjS2_S2_S2_S2_S2_T_S3_PKS3_S5_PS3_
+00000000 t .text._ZN6tflite13reference_ops31BroadcastAddRecursiveDimensionsIiEEviPjS2_S2_S2_S2_S2_T_S3_PKS3_S5_PS3_
+00000000 t .text._ZN6tflite13reference_ops31BroadcastAddRecursiveDimensionsIsEEvRKNS_16ArithmeticParamsEiPjS5_S5_S5_S5_S5_PKT_S8_PS6_
+00000000 t .text._ZN6tflite16EvalAddQuantizedEP13TfLiteContextP10TfLiteNodeP15TfLiteAddParamsPKNS_9OpDataAddEPK16TfLiteEvalTensorSB_PS9_
+00000000 t .text._ZN6tflite21reference_integer_ops31BroadcastAddRecursiveDimensionsIaEEvRKNS_16ArithmeticParamsEiPjS5_S5_S5_S5_S5_PKT_S8_PS6_PFvS4_EPFS6_S6_S6_S4_E.isra.0
+00000000 t .text._ZN6tflite7EvalAddEP13TfLiteContextP10TfLiteNodeP15TfLiteAddParamsPKNS_9OpDataAddEPK16TfLiteEvalTensorSB_PS9_
+00000000 W void tflite::reference_ops::AddBroadcast<float>(float const*, float const*, float*, unsigned int, float, float)
+00000000 W void tflite::reference_ops::AddBroadcast<int>(int const*, int const*, int*, unsigned int, int, int)
+00000000 W void tflite::reference_ops::BroadcastAddRecursiveDimensions<float>(int, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, float, float, float const*, float const*, float*)
+00000000 W void tflite::reference_ops::BroadcastAddRecursiveDimensions<int>(int, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, int, int, int const*, int const*, int*)
+00000000 W void tflite::reference_ops::BroadcastAddRecursiveDimensions<short>(tflite::ArithmeticParams const&, int, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, short const*, short const*, short*)
+00000000 T tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)
+00000000 t void tflite::reference_integer_ops::BroadcastAddRecursiveDimensions<signed char>(tflite::ArithmeticParams const&, int, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*, signed char const*, signed char const*, signed char*, void (*)(tflite::ArithmeticParams const&), signed char (*)(signed char, signed char, tflite::ArithmeticParams const&)) [clone .isra.0]
+00000000 T tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)
+
+========== 7. ADD OBJECT UNDEFINED REFERENCES ==========
+         U abort
+         U memcmp
+         U memcpy
+         U memset
+         U TfLiteTypeGetName
+         U MicroPrintf(char const*, ...)
+         U tflite::AddPrepare(TfLiteContext*, TfLiteNode*)
+         U tflite::kAddInputTensor1
+         U tflite::kAddInputTensor2
+         U tflite::kAddOutputTensor
+         U tflite::micro::RegisterOp(void* (*)(TfLiteContext*, char const*, unsigned int), TfLiteStatus (*)(TfLiteContext*, TfLiteNode*), TfLiteStatus (*)(TfLiteContext*, TfLiteNode*), void (*)(TfLiteContext*, void*), void (*)(TfLiteContext*, void*))
+         U tflite::micro::GetEvalInput(TfLiteContext const*, TfLiteNode const*, int)
+         U tflite::micro::GetEvalOutput(TfLiteContext const*, TfLiteNode const*, int)
+         U tflite::micro::GetTensorShape(TfLiteEvalTensor const*)
+
+========== 8. DISASSEMBLE V12 ADD OBJECT ==========
+Disassembly saved: /home/user/sdk-alif/beeinventor/test_heatstroke/log/v12_add_object_disassembly_20261207_103952.txt
+
+441:Disassembly of section .text._ZN6tflite13reference_ops12AddBroadcastIiEEvPKT_S4_PS2_jS2_S2_:
+443:00000000 <void tflite::reference_ops::AddBroadcast<int>(int const*, int const*, int*, unsigned int, int, int)>:
+444:void tflite::reference_ops::AddBroadcast<int>(int const*, int const*, int*, unsigned int, int, int):
+455:   a:	d100      	bne.n	e <void tflite::reference_ops::AddBroadcast<int>(int const*, int const*, int*, unsigned int, int, int)+0xe>
+472:  2c:	e7ec      	b.n	8 <void tflite::reference_ops::AddBroadcast<int>(int const*, int const*, int*, unsigned int, int, int)+0x8>
+748:Disassembly of section .text._ZN6tflite13reference_ops12AddBroadcastIfEEvPKT_S4_PS2_jS2_S2_:
+750:00000000 <void tflite::reference_ops::AddBroadcast<float>(float const*, float const*, float*, unsigned int, float, float)>:
+751:void tflite::reference_ops::AddBroadcast<float>(float const*, float const*, float*, unsigned int, float, float):
+757:   8:	d100      	bne.n	c <void tflite::reference_ops::AddBroadcast<float>(float const*, float const*, float*, unsigned int, float, float)+0xc>
+761:   c:	ecf0 7a01 	vldmia	r0!, {s15}
+763:  10:	ed91 7a00 	vldr	s14, [r1]
+764:  14:	ee77 7a87 	vadd.f32	s15, s15, s14
+777:void tflite::reference_ops::AddBroadcast<float>(float const*, float const*, float*, unsigned int, float, float):
+779:  34:	ece2 7a01 	vstmia	r2!, {s15}
+781:  38:	e7e5      	b.n	6 <void tflite::reference_ops::AddBroadcast<float>(float const*, float const*, float*, unsigned int, float, float)+0x6>
+1258: 116:	ecfc 7a01 	vldmia	ip!, {s15}
+1259: 11a:	ecb0 7a01 	vldmia	r0!, {s14}
+1261: 11e:	ee77 7a87 	vadd.f32	s15, s15, s14
+1275: 13c:	ece2 7a01 	vstmia	r2!, {s15}
+1453:Disassembly of section .text._ZN6tflite7EvalAddEP13TfLiteContextP10TfLiteNodeP15TfLiteAddParamsPKNS_9OpDataAddEPK16TfLiteEvalTensorSB_PS9_:
+1455:00000000 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>:
+1456:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1466:  18:	d00d      	beq.n	36 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x36>
+1468:  1e:	f000 8141 	beq.w	2a4 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x2a4>
+1474:  2c:	489c      	ldr	r0, [pc, #624]	; (2a0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x2a0>)
+1478:  34:	e0e1      	b.n	1fa <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1fa>
+1482:  38:	ed93 8a0d 	vldr	s16, [r3, #52]	; 0x34
+1484:  3c:	edd3 8a0e 	vldr	s17, [r3, #56]	; 0x38
+1490:  46:	f000 80f9 	beq.w	23c <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x23c>
+1504:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1507:  62:	d11b      	bne.n	9c <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x9c>
+1511:  68:	d118      	bne.n	9c <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x9c>
+1515:  70:	d114      	bne.n	9c <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x9c>
+1525:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1528:  8a:	d00a      	beq.n	a2 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xa2>
+1531:  8e:	d102      	bne.n	96 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x96>
+1535:  94:	d073      	beq.n	17e <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x17e>
+1540:  9a:	e07d      	b.n	198 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x198>
+1543:  a0:	e7ee      	b.n	80 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x80>
+1547:  a6:	d055      	beq.n	154 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x154>
+1550:  aa:	d066      	beq.n	17a <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x17a>
+1557:  b4:	d07a      	beq.n	1ac <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1ac>
+1560:  b8:	f040 8088 	bne.w	1cc <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1cc>
+1566:  c2:	f040 8084 	bne.w	1ce <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1ce>
+1570:  ca:	d17d      	bne.n	1c8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1c8>
+1578:  de:	d162      	bne.n	1a6 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1a6>
+1582:  e4:	d15f      	bne.n	1a6 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1a6>
+1586:  ea:	d15c      	bne.n	1a6 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1a6>
+1599:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1601:  fe:	b132      	cbz	r2, 10e <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x10e>
+1604: 104:	d165      	bne.n	1d2 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1d2>
+1606: 106:	b113      	cbz	r3, 10e <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x10e>
+1609: 10a:	f040 8085 	bne.w	218 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x218>
+1620: 122:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1623: 128:	d066      	beq.n	1f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1f8>
+1641: 14e:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1643: 152:	e051      	b.n	1f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1f8>
+1644:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1648: 15a:	d1a5      	bne.n	a8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xa8>
+1652: 160:	d1a2      	bne.n	a8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xa8>
+1658: 166:	d106      	bne.n	176 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x176>
+1662: 16c:	d103      	bne.n	176 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x176>
+1666: 174:	d008      	beq.n	188 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x188>
+1669: 178:	e79a      	b.n	b0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xb0>
+1672: 17c:	e7f4      	b.n	168 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x168>
+1676: 184:	d187      	bne.n	96 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x96>
+1686: 196:	d08b      	beq.n	b0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xb0>
+1689: 19a:	d102      	bne.n	1a2 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1a2>
+1693: 1a0:	d010      	beq.n	1c4 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1c4>
+1700: 1aa:	e7a5      	b.n	f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xf8>
+1704: 1b2:	d180      	bne.n	b6 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xb6>
+1708: 1b8:	f47f af7d 	bne.w	b6 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xb6>
+1711: 1be:	d106      	bne.n	1ce <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1ce>
+1714: 1c2:	e77d      	b.n	c0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xc0>
+1717: 1c6:	e77e      	b.n	c6 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xc6>
+1720: 1ca:	e786      	b.n	da <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xda>
+1723: 1d0:	e786      	b.n	e0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xe0>
+1725: 1d2:	b1bc      	cbz	r4, 204 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x204>
+1738: 1ee:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1741: 1f6:	d1ee      	bne.n	1d6 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1d6>
+1750: 208:	d112      	bne.n	230 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x230>
+1753: 20c:	f43f af7f 	beq.w	10e <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x10e>
+1756: 212:	f43f af7c 	beq.w	10e <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x10e>
+1766: 22a:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1768: 22e:	e7e3      	b.n	1f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1f8>
+1771: 232:	d1f0      	bne.n	216 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x216>
+1776: 23a:	e7ed      	b.n	218 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x218>
+1785:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1794:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1802: 25a:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1815: 270:	d0c2      	beq.n	1f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1f8>
+1817: 272:	ecf2 7a01 	vldmia	r2!, {s15}
+1818: 276:	ecb1 7a01 	vldmia	r1!, {s14}
+1820: 27a:	ee77 7a87 	vadd.f32	s15, s15, s14
+1834: 298:	ece5 7a01 	vstmia	r5!, {s15}
+1836: 29c:	e7e7      	b.n	26e <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x26e>
+1839:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1847: 2ac:	d031      	beq.n	312 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x312>
+1856:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1868:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1885: 2dc:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1888: 2e2:	d089      	beq.n	1f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1f8>
+1909: 30c:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1911: 310:	e772      	b.n	1f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1f8>
+1912:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1921:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1930:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+1938: 330:	f7ff fffe 	bl	0 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+1951: 344:	f43f af58 	beq.w	1f8 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1f8>
+1959: 358:	e7f3      	b.n	342 <tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x342>
+1960:tflite::EvalAdd(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2099:Disassembly of section .text._ZN6tflite16EvalAddQuantizedEP13TfLiteContextP10TfLiteNodeP15TfLiteAddParamsPKNS_9OpDataAddEPK16TfLiteEvalTensorSB_PS9_:
+2101:00000000 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>:
+2102:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2159:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2170:  5e:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2175:  68:	d057      	beq.n	11a <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x11a>
+2177:  6c:	f040 80c5 	bne.w	1fa <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1fa>
+2183:  76:	d031      	beq.n	dc <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xdc>
+2192:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2204:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2221:  a6:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2223:  aa:	b198      	cbz	r0, d4 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xd4>
+2227:  ae:	4b57      	ldr	r3, [pc, #348]	; (20c <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x20c>)
+2244:  d0:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2245:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2259:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2268:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2276:  fa:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2286: 106:	dde5      	ble.n	d4 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xd4>
+2291: 10e:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2295: 118:	e7f4      	b.n	104 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x104>
+2296:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2301: 11e:	b36c      	cbz	r4, 17c <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x17c>
+2310:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2322:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2339: 14e:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2342: 154:	d0be      	beq.n	d4 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xd4>
+2360: 176:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2362: 17a:	e7ab      	b.n	d4 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xd4>
+2363:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2372:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2381:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2389: 19a:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2397: 1a4:	dd96      	ble.n	d4 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xd4>
+2416: 1c4:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2423: 1d0:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2427: 1da:	f7ff fffe 	bl	0 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)>
+2445: 1f8:	e7d3      	b.n	1a2 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x1a2>
+2446:tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*):
+2451: 202:	4803      	ldr	r0, [pc, #12]	; (210 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0x210>)
+2455: 20a:	e764      	b.n	d6 <tflite::EvalAddQuantized(TfLiteContext*, TfLiteNode*, TfLiteAddParams*, tflite::OpDataAdd const*, TfLiteEvalTensor const*, TfLiteEvalTensor const*, TfLiteEvalTensor*)+0xd6>
+
+========== 9. BUILD CACHE AND ALIAS ==========
+/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+-rwxrwxr-x 1 user user   260888 Dec  7 10:31 /home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/zephyr.bin
+-rwxrwxr-x 1 user user 29404364 Dec  7 10:31 /home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/zephyr.elf
+
+========== 10. AUDIT RESULT ==========
+READ-ONLY AUDIT COMPLETE
+No source files changed.
+No build was started.
+No firmware or OSPI image was modified.
+Disassembly: /home/user/sdk-alif/beeinventor/test_heatstroke/log/v12_add_object_disassembly_20261207_103952.txt
+Log: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_v12_add_fastpath_readonly_audit_20261207_103952.log
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237user@user-Swift-SFL14-52M:~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237$ 
