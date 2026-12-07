@@ -1,0 +1,309 @@
+============================================================
+TCN V6 V12 ADD/SUB SPECIALIZED FASTPATH BUILD
+START: 2026-12-07T10:31:49+08:00
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_add_sub_fastpaths_v12_20261207_103149.log
+============================================================
+
+========== 1. ENVIRONMENT AND DISK ==========
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p5  275G  134G  127G  52% /
+APP: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+BUILD: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+Python 3.12.16
+West version: v1.5.0
+
+========== 2. VERIFY V11 BUILD CACHE AND FALLBACK ==========
+V11 alias resolves to: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+Expected build cache:  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+V11 firmware SHA: 2780f176a0dd4a656484c54923403e1e24e5eeed632af4989e38ed08dca0deea
+V11 OSPI1 SHA:    0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] V10 and V11 fallback images verified.
+
+========== 3. SNAPSHOT V11 BEFORE REUSING BUILD CACHE ==========
+Snapshot firmware SHA: 2780f176a0dd4a656484c54923403e1e24e5eeed632af4989e38ed08dca0deea
+Snapshot OSPI1 SHA:    0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] V11 alias now points to immutable fallback snapshot.
+V11 fallback: /home/user/sdk-alif/build_heatstroke_tcn_v6_cmsis_mve_exp_fastpath_quiet_uart_v11_20261207_101822/zephyr/zephyr.bin
+
+========== 4. VERIFY CLEAN SOURCE AND OBJECT BASELINES ==========
+add.cc:     b87ae4e629a1efbaa8aaf71631a6149b41979f368613da4c2b48c70d95c9f764
+sub.cc:     21c058be7b947832ad94baa8b5cfca12a390c5d1feac7aa99f15892a509482ee
+add.cc.obj: 3152a1a1d22e075e83b2a4d7708fc601f968f3b63b836fa08ec79228721b2c31
+sub.cc.obj: a50a3826053ebdb4453181c9e22ae241ec25f996cacd3318c23f963929b3476a
+[PASS] Both source and object baselines verified.
+
+========== 5. BACK UP ORIGINAL ADD/SUB SOURCES ==========
+ADD backup: /home/user/sdk-alif/beeinventor/test_heatstroke/log/add_cc_before_v12_20261207_103149.bak
+SUB backup: /home/user/sdk-alif/beeinventor/test_heatstroke/log/sub_cc_before_v12_20261207_103149.bak
+
+========== 6. APPLY V12 PATCHES ==========
+ADD patch SHA256: 52a6ec3135a9a63ac1248c3b6258ec4c80d2294d5b27d0fe638aae241740de2c
+SUB patch SHA256: 12e3b253cc95f7d987315d1655c4c3b266b4f80e23f14e6d2d874c5af386a9c3
+ADD row-bias fastpath: [1,900,128] + [1,900,1]
+ADD scalar fastpath:   [1,900,128] + [1,1,1]
+SUB scalar fastpath:   both operand orders
+Generic reference fallbacks retained.
+Both source transformations completed.
+
+========== 7. VERIFY PATCHED SOURCE ==========
+91-
+92-        const float activation_min = op_params.float_activation_min;
+93-        const float activation_max = op_params.float_activation_max;
+94-
+95-        if (output_is_tcn && input1_is_tcn && input2_is_row_bias) {
+96:          // TCN_V12_ADD_ROW_BIAS_FASTPATH
+97-          constexpr int kRows = 900;
+98-          constexpr int kChannels = 128;
+99-
+100-          for (int row = 0; row < kRows; ++row) {
+101-            reference_ops::AddBroadcast<float>(
+102-                input1_data + row * kChannels,
+103-                input2_data + row,
+104-                output_data + row * kChannels,
+105-                kChannels,
+106-                activation_min,
+107-                activation_max);
+108-          }
+109-        } else if (
+110-            output_is_tcn &&
+111-            ((input1_is_tcn && input2_is_scalar) ||
+112-             (input1_is_scalar && input2_is_tcn))) {
+113-          // TCN_V12_ADD_SCALAR_FASTPATH
+114-          constexpr int kElements = 115200;
+115-
+116-          const float* vector_data =
+117-              input1_is_tcn ? input1_data : input2_data;
+118-          const float* scalar_data =
+119-              input1_is_scalar ? input1_data : input2_data;
+120-
+121-          reference_ops::AddBroadcast<float>(
+122-              vector_data,
+123-              scalar_data,
+124-              output_data,
+125-              kElements,
+126-              activation_min,
+127-              activation_max);
+128-        } else {
+129-          reference_ops::BroadcastAdd4DSlow(
+130-              op_params, input1_shape, input1_data,
+131-              input2_shape, input2_data,
+132-              output_shape, output_data);
+133-        }
+134-      } else {
+135-        reference_ops::Add(op_params, tflite::micro::GetTensorShape(input1),
+136-                           tflite::micro::GetTensorData<float>(input1),
+137-                           tflite::micro::GetTensorShape(input2),
+138-                           tflite::micro::GetTensorData<float>(input2),
+139-                           tflite::micro::GetTensorShape(output),
+140-                           tflite::micro::GetTensorData<float>(output));
+141-      }
+142-    } break;
+143-    case kTfLiteInt32: {
+144-      tflite::ArithmeticParams op_params = {};
+145-      SetActivationParams(std::numeric_limits<int32_t>::lowest(),
+146-                          std::numeric_limits<int32_t>::max(), &op_params);
+147-      if (data->requires_broadcast) {
+148-        reference_ops::BroadcastAdd4DSlow(
+149-            op_params, tflite::micro::GetTensorShape(input1),
+150-            tflite::micro::GetTensorData<int32_t>(input1),
+151-            tflite::micro::GetTensorShape(input2),
+152-            tflite::micro::GetTensorData<int32_t>(input2),
+153-            tflite::micro::GetTensorShape(output),
+154-            tflite::micro::GetTensorData<int32_t>(output));
+155-      } else {
+156-        reference_ops::Add(op_params, tflite::micro::GetTensorShape(input1),
+157-                           tflite::micro::GetTensorData<int32_t>(input1),
+158-                           tflite::micro::GetTensorShape(input2),
+159-                           tflite::micro::GetTensorData<int32_t>(input2),
+160-                           tflite::micro::GetTensorShape(output),
+161-                           tflite::micro::GetTensorData<int32_t>(output));
+162-      }
+163-    } break;
+164-    default:
+165-      MicroPrintf("Type %s (%d) not supported.",
+166-                  TfLiteTypeGetName(output->type), output->type);
+79-        input2_shape.DimensionsCount() == 3 &&
+80-        input2_shape.Dims(0) == 1 &&
+81-        input2_shape.Dims(1) == 1 &&
+82-        input2_shape.Dims(2) == 1;
+83-
+84-    if (output_is_tcn &&
+85-        ((input1_is_scalar && input2_is_tcn) ||
+86-         (input1_is_tcn && input2_is_scalar))) {
+87:      // TCN_V12_SUB_SCALAR_FASTPATH
+88-      constexpr int kElements = 115200;
+89-
+90-      const float* input1_data =
+91-          tflite::micro::GetTensorData<float>(input1);
+92-      const float* input2_data =
+93-          tflite::micro::GetTensorData<float>(input2);
+94-      float* output_data =
+95-          tflite::micro::GetTensorData<float>(output);
+96-
+97-      const bool scalar_is_input1 = input1_is_scalar;
+98-
+99-      const float scalar =
+100-          scalar_is_input1 ? input1_data[0] : input2_data[0];
+101-
+102-      const float* vector_data =
+103-          scalar_is_input1 ? input2_data : input1_data;
+104-
+105-      const float activation_min = output_activation_min;
+106-      const float activation_max = output_activation_max;
+107-
+108-      for (int i = 0; i < kElements; ++i) {
+109-        const float value = scalar_is_input1
+110-            ? scalar - vector_data[i]
+111-            : vector_data[i] - scalar;
+112-
+113-        output_data[i] =
+114-            std::min(std::max(value, activation_min), activation_max);
+115-      }
+116-    } else {
+117-      tflite::reference_ops::BroadcastSubSlow(
+118-          op_params, input1_shape,
+119-          tflite::micro::GetTensorData<float>(input1),
+120-          input2_shape,
+121-          tflite::micro::GetTensorData<float>(input2),
+122-          output_shape,
+123-          tflite::micro::GetTensorData<float>(output));
+124-    }
+125-  } else {
+126-    tflite::reference_ops::SubWithActivation(
+127-        op_params, tflite::micro::GetTensorShape(input1),
+128-        tflite::micro::GetTensorData<float>(input1),
+129-        tflite::micro::GetTensorShape(input2),
+130-        tflite::micro::GetTensorData<float>(input2),
+131-        tflite::micro::GetTensorShape(output),
+132-        tflite::micro::GetTensorData<float>(output));
+133-  }
+134-}
+135-
+136-TfLiteStatus EvalSubQuantized(TfLiteContext* context, TfLiteNode* node,
+137-                              TfLiteSubParams* params, const OpDataSub* data,
+138-                              const TfLiteEvalTensor* input1,
+139-                              const TfLiteEvalTensor* input2,
+140-                              TfLiteEvalTensor* output) {
+141-  tflite::ArithmeticParams op_params;
+142-  op_params.left_shift = data->left_shift;
+143-  op_params.input1_offset = data->input1_offset;
+144-  op_params.input1_multiplier = data->input1_multiplier;
+145-  op_params.input1_shift = data->input1_shift;
+146-  op_params.input2_offset = data->input2_offset;
+147-  op_params.input2_multiplier = data->input2_multiplier;
+148-  op_params.input2_shift = data->input2_shift;
+149-  op_params.output_offset = data->output_offset;
+150-  op_params.output_multiplier = data->output_multiplier;
+151-  op_params.output_shift = data->output_shift;
+152-  SetActivationParams(data->output_activation_min, data->output_activation_max,
+
+ADD patched SHA: 52a6ec3135a9a63ac1248c3b6258ec4c80d2294d5b27d0fe638aae241740de2c
+SUB patched SHA: 12e3b253cc95f7d987315d1655c4c3b266b4f80e23f14e6d2d874c5af386a9c3
+
+========== 8. NINJA EXACT-TARGET DRY-RUN ==========
+ninja: Entering directory `/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518'
+[1/2] /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/arm-zephyr-eabi-g++ -DAXI_LIMIT0_MAX_BEATS_BYTES=1 -DAXI_LIMIT0_MEM_TYPE=2 -DAXI_LIMIT1_MAX_BEATS_BYTES=1 -DAXI_LIMIT1_MEM_TYPE=2 -DAXI_LIMIT2_MAX_BEATS_BYTES=1 -DAXI_LIMIT2_MEM_TYPE=2 -DAXI_LIMIT3_MAX_BEATS_BYTES=1 -DAXI_LIMIT3_MEM_TYPE=2 -DETHOSU -DETHOSU55 -DETHOSU_ARCH=u55 -DETHOSU_MACS=128 -DKERNEL -DK_HEAP_MEM_POOL_SIZE=65536 -DPICOLIBC_DOUBLE_PRINTF_SCANF -D__LINUX_ERRNO_EXTENSIONS__ -D__PROGRAM_START -D__ZEPHYR__=1 -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr -I/home/user/sdk-alif/zephyr/include -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated -I/home/user/sdk-alif/zephyr/soc/alif/ensemble -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/e8/. -I/home/user/sdk-alif/zephyr/soc/alif/common/. -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/common -I/home/user/sdk-alif/alif/subsys/. -I/home/user/sdk-alif/alif/subsys/modules/ethosu/. -I/home/user/sdk-alif/alif/subsys/modules/testcommands/. -I/home/user/sdk-alif/alif/include -I/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include -I/home/user/sdk-alif/zephyr/modules/cmsis/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/gemmlowp -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/flatbuffers/include -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/ruy -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/kissfft -I/home/user/sdk-alif/modules/lib/cmsis-dsp/Include -I/home/user/sdk-alif/modules/hal/alif/common/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ospi/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/include -I/home/user/sdk-alif/modules/hal/alif/se_services/include -I/home/user/sdk-alif/modules/hal/alif/se_services/zephyr/include -I/home/user/sdk-alif/modules/hal/ethos_u/include -isystem /home/user/sdk-alif/zephyr/lib/libc/common/include -O3 -DNDEBUG -fno-strict-aliasing -Os -fcheck-new -std=c++17 -Wno-register -fno-exceptions -fno-rtti -imacros /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr/autoconf.h -fno-common -g -gdwarf-4 -fdiagnostics-color=always -mcpu=cortex-m55 -mthumb -mabi=aapcs -mfpu=auto -mfloat-abi=hard -mfp16-format=ieee -mtp=soft --sysroot=/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/arm-zephyr-eabi -imacros /home/user/sdk-alif/zephyr/include/zephyr/toolchain/zephyr_stdint.h -Wall -Wformat -Wformat-security -Wno-format-zero-length -Wdouble-promotion -Wpointer-arith -Wexpansion-to-defined -Wno-unused-but-set-variable -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ftls-model=local-exec -fno-reorder-functions --param=min-pagesize=0 -fno-defer-pop -fmacro-prefix-map=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237=CMAKE_SOURCE_DIR -fmacro-prefix-map=/home/user/sdk-alif/zephyr=ZEPHYR_BASE -fmacro-prefix-map=/home/user/sdk-alif=WEST_TOPDIR -ffunction-sections -fdata-sections -specs=picolibc.specs -MD -MT modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj -MF modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj.d -o modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj -c /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc
+[2/2] /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/arm-zephyr-eabi-g++ -DAXI_LIMIT0_MAX_BEATS_BYTES=1 -DAXI_LIMIT0_MEM_TYPE=2 -DAXI_LIMIT1_MAX_BEATS_BYTES=1 -DAXI_LIMIT1_MEM_TYPE=2 -DAXI_LIMIT2_MAX_BEATS_BYTES=1 -DAXI_LIMIT2_MEM_TYPE=2 -DAXI_LIMIT3_MAX_BEATS_BYTES=1 -DAXI_LIMIT3_MEM_TYPE=2 -DETHOSU -DETHOSU55 -DETHOSU_ARCH=u55 -DETHOSU_MACS=128 -DKERNEL -DK_HEAP_MEM_POOL_SIZE=65536 -DPICOLIBC_DOUBLE_PRINTF_SCANF -D__LINUX_ERRNO_EXTENSIONS__ -D__PROGRAM_START -D__ZEPHYR__=1 -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr -I/home/user/sdk-alif/zephyr/include -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated -I/home/user/sdk-alif/zephyr/soc/alif/ensemble -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/e8/. -I/home/user/sdk-alif/zephyr/soc/alif/common/. -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/common -I/home/user/sdk-alif/alif/subsys/. -I/home/user/sdk-alif/alif/subsys/modules/ethosu/. -I/home/user/sdk-alif/alif/subsys/modules/testcommands/. -I/home/user/sdk-alif/alif/include -I/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include -I/home/user/sdk-alif/zephyr/modules/cmsis/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/gemmlowp -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/flatbuffers/include -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/ruy -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/kissfft -I/home/user/sdk-alif/modules/lib/cmsis-dsp/Include -I/home/user/sdk-alif/modules/hal/alif/common/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ospi/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/include -I/home/user/sdk-alif/modules/hal/alif/se_services/include -I/home/user/sdk-alif/modules/hal/alif/se_services/zephyr/include -I/home/user/sdk-alif/modules/hal/ethos_u/include -isystem /home/user/sdk-alif/zephyr/lib/libc/common/include -O3 -DNDEBUG -fno-strict-aliasing -Os -fcheck-new -std=c++17 -Wno-register -fno-exceptions -fno-rtti -imacros /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr/autoconf.h -fno-common -g -gdwarf-4 -fdiagnostics-color=always -mcpu=cortex-m55 -mthumb -mabi=aapcs -mfpu=auto -mfloat-abi=hard -mfp16-format=ieee -mtp=soft --sysroot=/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/arm-zephyr-eabi -imacros /home/user/sdk-alif/zephyr/include/zephyr/toolchain/zephyr_stdint.h -Wall -Wformat -Wformat-security -Wno-format-zero-length -Wdouble-promotion -Wpointer-arith -Wexpansion-to-defined -Wno-unused-but-set-variable -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ftls-model=local-exec -fno-reorder-functions --param=min-pagesize=0 -fno-defer-pop -fmacro-prefix-map=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237=CMAKE_SOURCE_DIR -fmacro-prefix-map=/home/user/sdk-alif/zephyr=ZEPHYR_BASE -fmacro-prefix-map=/home/user/sdk-alif=WEST_TOPDIR -ffunction-sections -fdata-sections -specs=picolibc.specs -MD -MT modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj -MF modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj.d -o modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj -c /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc
+Total scheduled compile commands: 2
+ADD compile commands: 1
+SUB compile commands: 1
+[1/2] /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/arm-zephyr-eabi-g++ -DAXI_LIMIT0_MAX_BEATS_BYTES=1 -DAXI_LIMIT0_MEM_TYPE=2 -DAXI_LIMIT1_MAX_BEATS_BYTES=1 -DAXI_LIMIT1_MEM_TYPE=2 -DAXI_LIMIT2_MAX_BEATS_BYTES=1 -DAXI_LIMIT2_MEM_TYPE=2 -DAXI_LIMIT3_MAX_BEATS_BYTES=1 -DAXI_LIMIT3_MEM_TYPE=2 -DETHOSU -DETHOSU55 -DETHOSU_ARCH=u55 -DETHOSU_MACS=128 -DKERNEL -DK_HEAP_MEM_POOL_SIZE=65536 -DPICOLIBC_DOUBLE_PRINTF_SCANF -D__LINUX_ERRNO_EXTENSIONS__ -D__PROGRAM_START -D__ZEPHYR__=1 -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr -I/home/user/sdk-alif/zephyr/include -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated -I/home/user/sdk-alif/zephyr/soc/alif/ensemble -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/e8/. -I/home/user/sdk-alif/zephyr/soc/alif/common/. -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/common -I/home/user/sdk-alif/alif/subsys/. -I/home/user/sdk-alif/alif/subsys/modules/ethosu/. -I/home/user/sdk-alif/alif/subsys/modules/testcommands/. -I/home/user/sdk-alif/alif/include -I/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include -I/home/user/sdk-alif/zephyr/modules/cmsis/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/gemmlowp -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/flatbuffers/include -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/ruy -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/kissfft -I/home/user/sdk-alif/modules/lib/cmsis-dsp/Include -I/home/user/sdk-alif/modules/hal/alif/common/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ospi/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/include -I/home/user/sdk-alif/modules/hal/alif/se_services/include -I/home/user/sdk-alif/modules/hal/alif/se_services/zephyr/include -I/home/user/sdk-alif/modules/hal/ethos_u/include -isystem /home/user/sdk-alif/zephyr/lib/libc/common/include -O3 -DNDEBUG -fno-strict-aliasing -Os -fcheck-new -std=c++17 -Wno-register -fno-exceptions -fno-rtti -imacros /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr/autoconf.h -fno-common -g -gdwarf-4 -fdiagnostics-color=always -mcpu=cortex-m55 -mthumb -mabi=aapcs -mfpu=auto -mfloat-abi=hard -mfp16-format=ieee -mtp=soft --sysroot=/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/arm-zephyr-eabi -imacros /home/user/sdk-alif/zephyr/include/zephyr/toolchain/zephyr_stdint.h -Wall -Wformat -Wformat-security -Wno-format-zero-length -Wdouble-promotion -Wpointer-arith -Wexpansion-to-defined -Wno-unused-but-set-variable -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ftls-model=local-exec -fno-reorder-functions --param=min-pagesize=0 -fno-defer-pop -fmacro-prefix-map=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237=CMAKE_SOURCE_DIR -fmacro-prefix-map=/home/user/sdk-alif/zephyr=ZEPHYR_BASE -fmacro-prefix-map=/home/user/sdk-alif=WEST_TOPDIR -ffunction-sections -fdata-sections -specs=picolibc.specs -MD -MT modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj -MF modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj.d -o modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj -c /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc
+[2/2] /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/arm-zephyr-eabi-g++ -DAXI_LIMIT0_MAX_BEATS_BYTES=1 -DAXI_LIMIT0_MEM_TYPE=2 -DAXI_LIMIT1_MAX_BEATS_BYTES=1 -DAXI_LIMIT1_MEM_TYPE=2 -DAXI_LIMIT2_MAX_BEATS_BYTES=1 -DAXI_LIMIT2_MEM_TYPE=2 -DAXI_LIMIT3_MAX_BEATS_BYTES=1 -DAXI_LIMIT3_MEM_TYPE=2 -DETHOSU -DETHOSU55 -DETHOSU_ARCH=u55 -DETHOSU_MACS=128 -DKERNEL -DK_HEAP_MEM_POOL_SIZE=65536 -DPICOLIBC_DOUBLE_PRINTF_SCANF -D__LINUX_ERRNO_EXTENSIONS__ -D__PROGRAM_START -D__ZEPHYR__=1 -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr -I/home/user/sdk-alif/zephyr/include -I/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated -I/home/user/sdk-alif/zephyr/soc/alif/ensemble -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/e8/. -I/home/user/sdk-alif/zephyr/soc/alif/common/. -I/home/user/sdk-alif/zephyr/soc/alif/ensemble/common -I/home/user/sdk-alif/alif/subsys/. -I/home/user/sdk-alif/alif/subsys/modules/ethosu/. -I/home/user/sdk-alif/alif/subsys/modules/testcommands/. -I/home/user/sdk-alif/alif/include -I/home/user/sdk-alif/modules/hal/cmsis/CMSIS/Core/Include -I/home/user/sdk-alif/zephyr/modules/cmsis/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/. -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/gemmlowp -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/flatbuffers/include -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/ruy -I/home/user/sdk-alif/optional/modules/lib/tflite-micro/third_party_static/kissfft -I/home/user/sdk-alif/modules/lib/cmsis-dsp/Include -I/home/user/sdk-alif/modules/hal/alif/common/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ospi/include -I/home/user/sdk-alif/modules/hal/alif/drivers/ethos_u/include -I/home/user/sdk-alif/modules/hal/alif/se_services/include -I/home/user/sdk-alif/modules/hal/alif/se_services/zephyr/include -I/home/user/sdk-alif/modules/hal/ethos_u/include -isystem /home/user/sdk-alif/zephyr/lib/libc/common/include -O3 -DNDEBUG -fno-strict-aliasing -Os -fcheck-new -std=c++17 -Wno-register -fno-exceptions -fno-rtti -imacros /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/include/generated/zephyr/autoconf.h -fno-common -g -gdwarf-4 -fdiagnostics-color=always -mcpu=cortex-m55 -mthumb -mabi=aapcs -mfpu=auto -mfloat-abi=hard -mfp16-format=ieee -mtp=soft --sysroot=/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/arm-zephyr-eabi -imacros /home/user/sdk-alif/zephyr/include/zephyr/toolchain/zephyr_stdint.h -Wall -Wformat -Wformat-security -Wno-format-zero-length -Wdouble-promotion -Wpointer-arith -Wexpansion-to-defined -Wno-unused-but-set-variable -fno-pic -fno-pie -fno-asynchronous-unwind-tables -ftls-model=local-exec -fno-reorder-functions --param=min-pagesize=0 -fno-defer-pop -fmacro-prefix-map=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237=CMAKE_SOURCE_DIR -fmacro-prefix-map=/home/user/sdk-alif/zephyr=ZEPHYR_BASE -fmacro-prefix-map=/home/user/sdk-alif=WEST_TOPDIR -ffunction-sections -fdata-sections -specs=picolibc.specs -MD -MT modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj -MF modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj.d -o modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj -c /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc
+[PASS] Exactly two intended kernel compilations scheduled.
+
+========== 9. BUILD V12 ==========
+Build cache: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+Command: west build -d "/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518"
+[1/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj
+[2/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj
+[3/8] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[4/8] Linking CXX executable zephyr/zephyr_pre0.elf
+[5/8] Generating linker.cmd
+[6/8] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[7/8] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[8/8] Linking CXX executable zephyr/zephyr.elf
+Memory region         Used Size  Region Size  %age Used
+           FLASH:      260888 B      5632 KB      4.52%
+             RAM:       21024 B       256 KB      8.02%
+           SRAM0:       2624 KB         4 MB     64.06%
+ HOST_PERIPHERAL:          0 GB        16 MB      0.00%
+           SRAM1:          0 GB         4 MB      0.00%
+           OSPI1:     9690576 B        64 MB     14.44%
+        IDT_LIST:          0 GB        32 KB      0.00%
+Generating files from /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/zephyr.elf for board: alif_e8_dk
+West build return code: 0
+
+========== 10. VERIFY TWO KERNEL OBJECTS REBUILT ==========
+Original ADD object SHA: 3152a1a1d22e075e83b2a4d7708fc601f968f3b63b836fa08ec79228721b2c31
+New ADD object SHA:      68337bb8c8c93d9223a2efdb675bc768897695bb34123734931fa2b6e7342906
+Original SUB object SHA: a50a3826053ebdb4453181c9e22ae241ec25f996cacd3318c23f963929b3476a
+New SUB object SHA:      ae7965b6ef977be446a005017a3874ba0d1cb1f2dacfdf7b4102abb6af87acde
+[PASS] Both object timestamps confirm recompilation.
+[2/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/add.cc.obj
+[1/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/sub.cc.obj
+[PASS] Both modified kernels were compiled.
+
+========== 11. RESTORE ORIGINAL SOURCE FILES ==========
+
+Restoring original ADD/SUB source files...
+Restored add.cc: b87ae4e629a1efbaa8aaf71631a6149b41979f368613da4c2b48c70d95c9f764
+Restored sub.cc: 21c058be7b947832ad94baa8b5cfca12a390c5d1feac7aa99f15892a509482ee
+[PASS] Both original sources restored.
+Clean ADD SHA: b87ae4e629a1efbaa8aaf71631a6149b41979f368613da4c2b48c70d95c9f764
+Clean SUB SHA: 21c058be7b947832ad94baa8b5cfca12a390c5d1feac7aa99f15892a509482ee
+
+========== 12. VERIFY V12 BUILD ARTIFACTS ==========
+V12 firmware size: 260888 bytes
+V12 firmware SHA:  ebb610f48c1ecac2edd41dce26e3f42b48ab254a44dda4f5aa54e371aee14425
+V12 ELF SHA:       412567673fab5faf998ea790a7e9720faae1f985e63ea23b5c8eb7db06e5f8f7
+V12 OSPI size:     9690576 bytes
+V12 OSPI SHA:      0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] V12 image is new.
+[PASS] OSPI1 model unchanged.
+[PASS] V11 fallback preserved.
+[PASS] V10 fallback preserved.
+
+========== 13. CREATE V12 DESCRIPTIVE BUILD ALIAS ==========
+V12 alias: /home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149
+Build cache: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518
+
+============================================================
+V12 BUILD RESULT: PASS
+
+OPTIMIZATIONS:
+  ADD row-bias fastpath
+  ADD scalar fastpath
+  SUB scalar-first and tensor-first fastpaths
+
+COMPILED OBJECTS:
+  add.cc.obj: 68337bb8c8c93d9223a2efdb675bc768897695bb34123734931fa2b6e7342906
+  sub.cc.obj: ae7965b6ef977be446a005017a3874ba0d1cb1f2dacfdf7b4102abb6af87acde
+
+SOURCE RESTORATION: PASS
+V11 FALLBACK PRESERVATION: PASS
+V10 FALLBACK PRESERVATION: PASS
+OSPI1 MODEL CHANGE: NO
+
+V12 FIRMWARE:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/zephyr.bin
+
+V12 FIRMWARE SHA256:
+ebb610f48c1ecac2edd41dce26e3f42b48ab254a44dda4f5aa54e371aee14425
+
+V11 FALLBACK FIRMWARE:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_cmsis_mve_exp_fastpath_quiet_uart_v11_20261207_101822/zephyr/zephyr.bin
+
+V11 FALLBACK SHA256:
+2780f176a0dd4a656484c54923403e1e24e5eeed632af4989e38ed08dca0deea
+
+OSPI1:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_add_sub_fastpaths_quiet_uart_v12_20261207_103149/zephyr/ospi1.bin
+
+OSPI1 SHA256:
+0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+OSPI1 REPROGRAM REQUIRED: NO
+RUNTIME VALIDATION: PENDING
+
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_add_sub_fastpaths_v12_20261207_103149.log
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237user@user-Swift-SFL14-52M:~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237$ 
