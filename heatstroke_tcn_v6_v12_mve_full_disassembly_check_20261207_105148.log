@@ -1,0 +1,102 @@
+========== VERIFY MVE FLOAT32 ADD AND CLAMP ==========
+2026-12-07T10:51:48+08:00
+
+========== COMPLETE DISASSEMBLY ==========
+
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/mve_fp_intrinsics_retry2_20261207_104948.o:     file format elf32-littlearm
+
+
+Disassembly of section .text:
+
+00000000 <add_clamp_scalar_probe>:
+   0:	b530      	push	{r4, r5, lr}
+   2:	ee10 3a10 	vmov	r3, s0
+   6:	ee10 5a90 	vmov	r5, s1
+   a:	ee11 4a10 	vmov	r4, s2
+   e:	f44f 4ee1 	mov.w	lr, #28800	; 0x7080
+  12:	2200      	movs	r2, #0
+  14:	eea0 3b10 	vdup.32	q0, r3
+  18:	eea2 5b10 	vdup.32	q1, r5
+  1c:	eea4 4b10 	vdup.32	q2, r4
+  20:	f04e e001 	dls	lr, lr
+  24:	1883      	adds	r3, r0, r2
+  26:	ed93 7f00 	ldc	15, cr7, [r3]
+  2a:	ef06 6d40 	vadd.f32	q3, q3, q0
+  2e:	ee37 1fc5 	cdp	15, 3, cr1, cr7, cr5, {6}
+  32:	eefd 3a10 	vmrs	r3, <impl def 0xd>
+  36:	b21b      	sxth	r3, r3
+  38:	eeed 3a10 	vmsr	<impl def 0xd>, r3
+  3c:	fe33 6f07 	cdp2	15, 3, cr6, cr3, cr7, {0}
+  40:	ee37 1f64 	cdp	15, 3, cr1, cr7, cr4, {3}
+  44:	eefd 3a10 	vmrs	r3, <impl def 0xd>
+  48:	b21b      	sxth	r3, r3
+  4a:	eeed 3a10 	vmsr	<impl def 0xd>, r3
+  4e:	fe35 6f07 	cdp2	15, 3, cr6, cr5, cr7, {0}
+  52:	188b      	adds	r3, r1, r2
+  54:	ed83 7f00 	stc	15, cr7, [r3]
+  58:	3210      	adds	r2, #16
+  5a:	f00f c81d 	le	lr, 24 <add_clamp_scalar_probe+0x24>
+  5e:	bd30      	pop	{r4, r5, pc}
+
+00000060 <add_clamp_row_bias_probe>:
+  60:	e92d 41f0 	stmdb	sp!, {r4, r5, r6, r7, r8, lr}
+  64:	ee10 5a10 	vmov	r5, s0
+  68:	ee10 6a90 	vmov	r6, s1
+  6c:	2300      	movs	r3, #0
+  6e:	eea4 5b10 	vdup.32	q2, r5
+  72:	eea2 6b10 	vdup.32	q1, r6
+  76:	f04f 0e20 	mov.w	lr, #32
+  7a:	f851 4b04 	ldr.w	r4, [r1], #4
+  7e:	2700      	movs	r7, #0
+  80:	eea0 4b10 	vdup.32	q0, r4
+  84:	f04e e001 	dls	lr, lr
+  88:	eb00 0883 	add.w	r8, r0, r3, lsl #2
+  8c:	eb02 0c83 	add.w	ip, r2, r3, lsl #2
+  90:	eb08 0407 	add.w	r4, r8, r7
+  94:	ed94 7f00 	ldc	15, cr7, [r4]
+  98:	ef06 6d40 	vadd.f32	q3, q3, q0
+  9c:	ee37 1fc5 	cdp	15, 3, cr1, cr7, cr5, {6}
+  a0:	eefd 4a10 	vmrs	r4, <impl def 0xd>
+  a4:	b224      	sxth	r4, r4
+  a6:	eeed 4a10 	vmsr	<impl def 0xd>, r4
+  aa:	fe35 6f07 	cdp2	15, 3, cr6, cr5, cr7, {0}
+  ae:	ee37 1f66 	cdp	15, 3, cr1, cr7, cr6, {3}
+  b2:	eefd 4a10 	vmrs	r4, <impl def 0xd>
+  b6:	b224      	sxth	r4, r4
+  b8:	eeed 4a10 	vmsr	<impl def 0xd>, r4
+  bc:	fe33 6f07 	cdp2	15, 3, cr6, cr3, cr7, {0}
+  c0:	eb07 040c 	add.w	r4, r7, ip
+  c4:	ed84 7f00 	stc	15, cr7, [r4]
+  c8:	3710      	adds	r7, #16
+  ca:	f00f c81f 	le	lr, 90 <add_clamp_row_bias_probe+0x30>
+  ce:	3380      	adds	r3, #128	; 0x80
+  d0:	f5b3 3fe1 	cmp.w	r3, #115200	; 0x1c200
+  d4:	d1cf      	bne.n	76 <add_clamp_row_bias_probe+0x16>
+  d6:	e8bd 81f0 	ldmia.w	sp!, {r4, r5, r6, r7, r8, pc}
+
+========== VECTOR INSTRUCTION SUMMARY ==========
+  14:	eea0 3b10 	vdup.32	q0, r3
+  18:	eea2 5b10 	vdup.32	q1, r5
+  1c:	eea4 4b10 	vdup.32	q2, r4
+  2a:	ef06 6d40 	vadd.f32	q3, q3, q0
+  6e:	eea4 5b10 	vdup.32	q2, r5
+  72:	eea2 6b10 	vdup.32	q1, r6
+  80:	eea0 4b10 	vdup.32	q0, r4
+  98:	ef06 6d40 	vadd.f32	q3, q3, q0
+
+========== RESULT ==========
+Inspect both probe functions:
+  add_clamp_scalar_probe
+  add_clamp_row_bias_probe
+
+Required:
+  MVE vector load
+  MVE vector addition
+  MVE activation clamp
+  MVE vector store
+
+No source changes.
+No build.
+No firmware changes.
+LOG: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_v12_mve_full_disassembly_check_20261207_105148.log
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237user@user-Swift-SFL14-52M:~/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237$ 
