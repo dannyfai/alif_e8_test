@@ -1,0 +1,218 @@
+============================================================
+TCN V6 V19 ROW-WISE MVE BROADCAST MUL FASTPATH
+START: 2026-12-07 12:09:44 +0800
+============================================================
+
+========== 1. ENVIRONMENT AND DISK ==========
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p5  275G  135G  127G  52% /
+Available disk: 127 GB
+Python 3.12.16
+West version: v1.5.0
+
+========== 2. VERIFY V16 FALLBACK AND OSPI1 ==========
+V16 firmware: 6d0cacf8ffde714c38b4c2515be73a2b56e0b19f3037304f535d764ec31fa812
+OSPI1 image:  0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] Known-good V16 firmware and model image verified.
+
+========== 3. VERIFY CLEAN SOURCE ==========
+Current mul_common.cc SHA: db4422f231914adcb96984154d62c3b39964bad6d26b4ad4deb53e20c7175a55
+Source backup: /home/user/sdk-alif/beeinventor/test_heatstroke/log/mul_common_cc_before_v19_20261207_120944.bak
+[PASS] Clean source backed up.
+
+========== 4. APPLY V19 ROW-WISE MUL PATCH ==========
+[PASS] V19 row-wise MUL patch applied.
+[PASS] Exact rank, dimensions, and no-fused-activation guards added.
+[PASS] Original broadcast kernel retained as fallback.
+Patched source SHA: bd720981ec35760d2680f75135121138588a2cc0ad9db73647009769d98e0046
+
+========== 5. VERIFY TARGETED REBUILD ==========
+Dry-run build actions:
+ninja: Entering directory `/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518'
+[1/7] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+[2/7] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[3/7] Linking CXX executable zephyr/zephyr_pre0.elf
+[4/7] Generating linker.cmd
+[5/7] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[6/7] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[7/7] Linking CXX executable zephyr/zephyr.elf
+[PASS] mul_common.cc recompilation is scheduled.
+
+========== 6. BUILD V19 ==========
+[1/7] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+[2/7] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[3/7] Linking CXX executable zephyr/zephyr_pre0.elf
+[4/7] Generating linker.cmd
+[5/7] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[6/7] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[7/7] Linking CXX executable zephyr/zephyr.elf
+Memory region         Used Size  Region Size  %age Used
+           FLASH:      261896 B      5632 KB      4.54%
+             RAM:       21024 B       256 KB      8.02%
+           SRAM0:       2624 KB         4 MB     64.06%
+ HOST_PERIPHERAL:          0 GB        16 MB      0.00%
+           SRAM1:          0 GB         4 MB      0.00%
+           OSPI1:     9690576 B        64 MB     14.44%
+        IDT_LIST:          0 GB        32 KB      0.00%
+Generating files from /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/zephyr.elf for board: alif_e8_dk
+[PASS] V19 firmware build completed.
+
+========== 7. RESTORE ORIGINAL SOURCE ==========
+
+========== RESTORING ORIGINAL SOURCE ==========
+Restored source SHA: db4422f231914adcb96984154d62c3b39964bad6d26b4ad4deb53e20c7175a55
+[PASS] Original mul_common.cc restored.
+
+========== 8. VERIFY REBUILT OBJECT AND CMSIS-DSP ==========
+mul_common.cc object:
+9d95895c487aafcd6eaa6549fb47bcf4a3174d88aaa099209b6f867ba6d6ef77  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+
+arm_scale_f32 symbol in final ELF:
+80010508 T arm_scale_f32
+
+CMSIS arm_scale_f32 disassembly excerpt:
+80010508 <arm_scale_f32>:
+80010508:	b530      	push	{r4, r5, lr}
+8001050a:	0895      	lsrs	r5, r2, #2
+8001050c:	ee10 4a10 	vmov	r4, s0
+80010510:	d00f      	beq.n	80010532 <arm_scale_f32+0x2a>
+80010512:	468c      	mov	ip, r1
+80010514:	4603      	mov	r3, r0
+80010516:	f045 e001 	dls	lr, r5
+8001051a:	ecb3 7f04 	ldc	15, cr7, [r3], #16
+8001051e:	ee37 6e64 	cdp	14, 3, cr6, cr7, cr4, {3}
+80010522:	ecac 7f04 	stc	15, cr7, [ip], #16
+80010526:	f00f c009 	le	lr, 8001051a <arm_scale_f32+0x12>
+8001052a:	eb00 1005 	add.w	r0, r0, r5, lsl #4
+8001052e:	eb01 1105 	add.w	r1, r1, r5, lsl #4
+80010532:	f012 0203 	ands.w	r2, r2, #3
+80010536:	d00e      	beq.n	80010556 <arm_scale_f32+0x4e>
+80010538:	f022 e801 	bfcsel	0, 8001053e <arm_scale_f32+0x36>, 4, hi
+8001053c:	eefd 3a10 	vmrs	r3, <impl def 0xd>
+80010540:	ed90 7f00 	ldc	15, cr7, [r0]
+80010544:	b29b      	uxth	r3, r3
+80010546:	ee37 6e64 	cdp	14, 3, cr6, cr7, cr4, {3}
+8001054a:	eeed 3a10 	vmsr	<impl def 0xd>, r3
+8001054e:	fe71 0f4d 	cdp2	15, 7, cr0, cr1, cr13, {2}
+80010552:	ed81 7f00 	stc	15, cr7, [r1]
+80010556:	bd30      	pop	{r4, r5, pc}
+
+80010558 <arm_vexp_f32>:
+80010558:	e92d 4ff0 	stmdb	sp!, {r4, r5, r6, r7, r8, r9, sl, fp, lr}
+8001055c:	ed2d 8b10 	vpush	{d8-d15}
+80010560:	468b      	mov	fp, r1
+80010562:	0891      	lsrs	r1, r2, #2
+80010564:	4613      	mov	r3, r2
+80010566:	b08f      	sub	sp, #60	; 0x3c
+80010568:	d06b      	beq.n	80010642 <arm_vexp_f32+0xea>
+8001056a:	4a46      	ldr	r2, [pc, #280]	; (80010684 <arm_vexp_f32+0x12c>)
+8001056c:	46dc      	mov	ip, fp
+8001056e:	6914      	ldr	r4, [r2, #16]
+80010570:	f8d2 9000 	ldr.w	r9, [r2]
+80010574:	eeae 4b10 	vdup.32	q7, r4
+80010578:	6994      	ldr	r4, [r2, #24]
+8001057a:	f8d2 8008 	ldr.w	r8, [r2, #8]
+8001057e:	eeac 4b10 	vdup.32	q6, r4
+80010582:	6954      	ldr	r4, [r2, #20]
+80010584:	6857      	ldr	r7, [r2, #4]
+80010586:	eea6 4b10 	vdup.32	q3, r4
+8001058a:	ac04      	add	r4, sp, #16
+8001058c:	ed84 7f00 	stc	15, cr7, [r4]
+80010590:	69d4      	ldr	r4, [r2, #28]
+80010592:	68d6      	ldr	r6, [r2, #12]
+80010594:	eea6 4b10 	vdup.32	q3, r4
+80010598:	4a3b      	ldr	r2, [pc, #236]	; (80010688 <arm_vexp_f32+0x130>)
+8001059a:	ac08      	add	r4, sp, #32
+8001059c:	ed84 7f00 	stc	15, cr7, [r4]
+800105a0:	eea6 2b10 	vdup.32	q3, r2
+800105a4:	466a      	mov	r2, sp
+800105a6:	f06f 057d 	mvn.w	r5, #125	; 0x7d
+800105aa:	ed82 7f00 	stc	15, cr7, [r2]
+800105ae:	2400      	movs	r4, #0
+800105b0:	f041 e001 	dls	lr, r1
+800105b4:	4602      	mov	r2, r0
+800105b6:	f8df a0d4 	ldr.w	sl, [pc, #212]	; 8001068c <arm_vexp_f32+0x134>
+800105ba:	910c      	str	r1, [sp, #48]	; 0x30
+800105bc:	930d      	str	r3, [sp, #52]	; 0x34
+800105be:	ecb2 5f04 	ldc	15, cr5, [r2], #16
+800105c2:	ee35 2e6a 	cdp	14, 3, cr2, cr5, cr10, {3}
+800105c6:	466b      	mov	r3, sp
+800105c8:	ffbb 2742 	vcvt.s32.f32	q1, q1
+800105cc:	ed93 1f00 	ldc	15, cr1, [r3]
+800105d0:	ffbb 6642 	vcvt.f32.s32	q3, q1
+800105d4:	ef2c 815c 	vorr	q4, q6, q6
+800105d8:	ef26 4c50 	vfms.f32	q2, q3, q0
+800105dc:	ef2e 615e 	vorr	q3, q7, q7
+800105e0:	ff04 0d54 	vmul.f32	q0, q2, q2
+800105e4:	ee35 9e48 	cdp	14, 3, cr9, cr5, cr8, {2}
+800105e8:	ee35 7e49 	cdp	14, 3, cr7, cr5, cr9, {2}
+800105ec:	a904      	add	r1, sp, #16
+800105ee:	ef08 6c50 	vfma.f32	q3, q4, q0
+800105f2:	ed91 9f00 	ldc	15, cr9, [r1]
+800105f6:	a908      	add	r1, sp, #32
+800105f8:	ed91 bf00 	ldc	15, cr11, [r1]
+800105fc:	ee35 9e47 	cdp	14, 3, cr9, cr5, cr7, {2}
+80010600:	ee35 be46 	cdp	14, 3, cr11, cr5, cr6, {2}
+80010604:	fe23 1fc5 	cdp2	15, 2, cr1, cr3, cr5, {6}
+80010608:	ef0a 8c50 	vfma.f32	q4, q5, q0
+8001060c:	ff00 0d50 	vmul.f32	q0, q0, q0
+80010610:	eefd 3a10 	vmrs	r3, <impl def 0xd>
+80010614:	efb7 2752 	vqshl.s32	q1, q1, #23
+80010618:	ef08 6c50 	vfma.f32	q3, q4, q0
+8001061c:	b21b      	sxth	r3, r3
+8001061e:	ef26 6052 	vqadd.s32	q3, q3, q1
+80010622:	eeed 3a10 	vmsr	<impl def 0xd>, r3
+80010626:	fe71 0f4d 	cdp2	15, 7, cr0, cr1, cr13, {2}
+8001062a:	eea6 4b10 	vdup.32	q3, r4
+8001062e:	ecac 7f04 	stc	15, cr7, [ip], #16
+80010632:	f00f c03d 	le	lr, 800105be <arm_vexp_f32+0x66>
+80010636:	e9dd 130c 	ldrd	r1, r3, [sp, #48]	; 0x30
+8001063a:	eb00 1001 	add.w	r0, r0, r1, lsl #4
+8001063e:	eb0b 1b01 	add.w	fp, fp, r1, lsl #4
+80010642:	f013 0403 	ands.w	r4, r3, #3
+80010646:	d018      	beq.n	8001067a <arm_vexp_f32+0x122>
+[PASS] MVE FP32 vector multiply found in arm_scale_f32.
+
+========== 9. VERIFY MODEL IMAGE UNCHANGED ==========
+V19 OSPI1 SHA: 0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] OSPI1 image is identical to V16.
+JFlash / OSPI1 reprogramming: NOT REQUIRED.
+
+========== 10. SAVE V19 IMMUTABLE ARTIFACTS ==========
+
+============================================================
+V19 BUILD RESULT: PASS
+SOURCE RESTORATION: PASS
+V16 FALLBACK: PRESERVED
+OSPI1 MODEL: UNCHANGED
+
+V19 alias:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_rowwise_mve_fastpath_quiet_uart_v19_20261207_120944
+
+V19 immutable snapshot:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_rowwise_mve_v19_snapshot_20261207_120944
+
+FIRMWARE FOR SETOOL (HE CORE):
+/home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_rowwise_mve_fastpath_quiet_uart_v19_20261207_120944/zephyr/zephyr.bin
+
+Firmware SHA256:
+1a89b56e2f80421a607a08a4955a8ead18d0e658efa384e12c738e1e4038945f
+
+ELF SHA256:
+9ebbcf7a4f1aa20b36c6cb2d320cf85e2127813a87fceac265d3e9b16d9c0025
+
+OSPI1 SHA256:
+0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+V16 fallback firmware:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v16_fallback_before_v17_20261207_115125/zephyr/zephyr.bin
+
+V16 fallback SHA256:
+6d0cacf8ffde714c38b4c2515be73a2b56e0b19f3037304f535d764ec31fa812
+
+OSPI1 REPROGRAM REQUIRED: NO
+RUNTIME VALIDATION: PENDING
+LOG:
+/home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_mul_op45_rowwise_mve_v19_20261207_120944.log
+============================================================
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
