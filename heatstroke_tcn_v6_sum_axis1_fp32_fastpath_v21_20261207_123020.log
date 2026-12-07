@@ -1,0 +1,125 @@
+============================================================
+TCN V6 V21 SUM AXIS-1 FP32 FASTPATH
+START: 2026-12-07 12:30:20 +0800
+============================================================
+
+========== 1. ENVIRONMENT ==========
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p5  275G  135G  127G  52% /
+Available disk: 127 GB
+Python 3.12.16
+West version: v1.5.0
+
+========== 2. VERIFY V20 ROLLBACK ==========
+V20 firmware: b8f09e40dc79e06ed46176789a55753a73baa4cd68a2e50e27be9b11fa15703d
+V20 OSPI1:    0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+[PASS] V20 rollback verified.
+
+========== 3. LOCATE BUILD OBJECTS ==========
+reduce_common: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc.obj
+reduce:        /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc.obj
+mul:           /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc.obj
+mul_common:    /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+quantize:      /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj
+
+========== 4. VERIFY V20 OBJECT HASHES ==========
+cee41c2d54a000ab10bc6dda7722240314d4e37f403c3b56accf20628d9e50fc  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc.obj
+0eece86d597305d693379c66422d1f84d6038172ccf926fd7688ba261f24d5b5  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+0ea614eed4f73b66603d2a2950358763cdea00f35fadd4db8bfe13c5a35b4551  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/quantize_common.cc.obj
+e4418c86291c2c594e650d557f0e4bd03d95f9946a0ef46d7690d20b80547e37  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc.obj
+b03a6484c50e84330939b6fba9e18ca38def2a1ad6d245c775416f87a2f54dcd  /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce.cc.obj
+[PASS] Existing V20 optimized objects verified.
+
+========== 5. VERIFY ORIGINAL SOURCE ==========
+reduce_common.cc: 8878f6cd7e7072db3d0b1a8479f2fa4fc87de00bea3e1298b6dbd975da320a33
+Backup: /home/user/sdk-alif/beeinventor/test_heatstroke/log/reduce_common_cc_before_v21_20261207_123020.bak
+
+========== 6. APPLY V21 SUM FASTPATH ==========
+[PASS] V21 SUM fastpath inserted.
+[PASS] Only exact [1,900,6] axis-1 FP32 reduction is eligible.
+[PASS] Generic ReduceGeneric fallback retained.
+[PASS] Addition order is preserved per output channel.
+309:      // TCN_V21_SUM_AXIS1_FP32_900X6_FASTPATH
+310-      //
+311-      // Exact verified model pattern:
+312-      //   input:  FP32 [1,900,6]
+313-      //   axis:   INT32 [1], value [1]
+314-      //   output: FP32 [1,1,6]
+315-      //   keep_dims = true
+316-      //
+317-      // The channel dimension is contiguous. Accumulate each channel
+318-      // over rows in ascending order, matching ReduceGeneric's input
+319-      // traversal and FP32 addition order for this exact reduction.
+320-
+321-      const int* v21_axis_data =
+322-          tflite::micro::GetTensorData<int>(axis);
+323-
+324-      const bool v21_sum_shape_match =
+325-          params->keep_dims &&
+326-          num_axis == 1 &&
+327-          v21_axis_data[0] == 1 &&
+328-          input->dims->size == 3 &&
+329-          output->dims->size == 3 &&
+330-          input->dims->data[0] == 1 &&
+331-          input->dims->data[1] == 900 &&
+332-          input->dims->data[2] == 6 &&
+333-          output->dims->data[0] == 1 &&
+334-          output->dims->data[1] == 1 &&
+335-          output->dims->data[2] == 6;
+336-
+337-      if (v21_sum_shape_match) {
+338-        const float* v21_input =
+339-            tflite::micro::GetTensorData<float>(input);
+340-        float* v21_output =
+341-            tflite::micro::GetTensorData<float>(output);
+342-
+343-        for (int channel = 0; channel < 6; ++channel) {
+344-          v21_output[channel] = 0.0f;
+345-        }
+346-
+347-        for (int row = 0; row < 900; ++row) {
+348-          const int offset = row * 6;
+349-
+350-          for (int channel = 0; channel < 6; ++channel) {
+351-            v21_output[channel] =
+352-                v21_output[channel] + v21_input[offset + channel];
+353-          }
+354-        }
+355-
+356-        return kTfLiteOk;
+357-      }
+
+========== 7. PRESERVE V20 MUL OBJECTS ==========
+mul.cc source SHA:
+5694f6bb766231846391aeb9ad81f8dfb112ca8bd18283ef208b6dfa6ed31b59  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul.cc
+mul_common.cc source SHA:
+db4422f231914adcb96984154d62c3b39964bad6d26b4ad4deb53e20c7175a55  /home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc
+[PASS] V20 MUL object timestamps protected.
+
+========== 8. CAPTURE PRE-BUILD OBJECT HASHES ==========
+[PASS] Pre-build object manifest saved.
+
+========== 9. NINJA PREFLIGHT ==========
+ninja: Entering directory `/home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518'
+[1/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+[2/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc.obj
+[3/8] Linking CXX static library modules/tflite-micro/libmodules__tflite-micro.a
+[4/8] Linking CXX executable zephyr/zephyr_pre0.elf
+[5/8] Generating linker.cmd
+[6/8] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[7/8] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[8/8] Linking CXX executable zephyr/zephyr.elf
+
+C++ compile actions:
+[1/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/mul_common.cc.obj
+[2/8] Building CXX object modules/tflite-micro/CMakeFiles/modules__tflite-micro.dir/home/user/sdk-alif/optional/modules/lib/tflite-micro/tensorflow/lite/micro/kernels/reduce_common.cc.obj
+
+[FAIL] Preflight does not show exactly one C++ compile: reduce_common.cc.
+
+========== RESTORE ORIGINAL REDUCE SOURCE ==========
+Restored source SHA: 8878f6cd7e7072db3d0b1a8479f2fa4fc87de00bea3e1298b6dbd975da320a33
+[PASS] Original source restored.
+V20 rollback firmware remains:
+/home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_dispatch_v20_snapshot_20261207_121827/zephyr/zephyr.bin
+Log: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_sum_axis1_fp32_fastpath_v21_20261207_123020.log
+[?2004h]0;user@user-Swift-SFL14-52M: ~/sdk-alifuser@user-Swift-SFL14-52M:~/sdk-alif$ 
