@@ -1,0 +1,1514 @@
+Audit time: 2026-12-09 22:57:16.373472+08:00
+Project exists: True
+Firmware source exists: True
+Dataset directory exists: True
+
+============================================================================
+1. LOCATE DATASET AND CALIBRATION SOURCE FILES
+============================================================================
+Python source files found: 307
+SOURCE_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py
+SOURCE_SIZE=23628
+SOURCE_SHA256=48ac59331a5716ef4b4b472a1b57b83023be5cc79a2234a80d83e0654c5eec5c
+SOURCE_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_two_onnx_dataset.py
+SOURCE_SIZE=23109
+SOURCE_SHA256=6402ec068b06ac10498f055364562f8aef4f39378286cb86d5cec076e9e3c161
+SOURCE_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_20261122_210754.py
+SOURCE_SIZE=21405
+SOURCE_SHA256=c88717875758437fdad93d806d0520477bbce32f85faa894aa22a4b7f1e01e2f
+SOURCE_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_evalfix_v2_20261122_211624.py
+SOURCE_SIZE=21410
+SOURCE_SHA256=0d3d089d46fd88eb78b0fc0139d05c8092ca1c4afb6830d6868dc3d161340999
+SOURCE_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/prepare_nxp_calibration.py
+SOURCE_SIZE=5819
+SOURCE_SHA256=436f5ccb18246d8da6c8183acff95eb3916ecf3034092992028158984d9e8a14
+SOURCE_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py
+SOURCE_SIZE=26247
+SOURCE_SHA256=d74f8c66a54ce7ea85ecfbfeb0def0c533ad1ab1a43558b4a0576e4acf208cd8
+
+============================================================================
+2. HEAT_STRESS_DATASET IMPLEMENTATION
+============================================================================
+
+DATASET_CLASS=Heat_Stress_Dataset
+FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py
+
+--- METHOD __init__ ---
+def __init__(self, data_root_path, flag='test', seq_input_len=900, seq_pred_len=900, target='psi', seq_random_missing=True):
+        self.data_root_path = data_root_path
+        assert flag in ['test', 'val']
+        self.flag = flag
+        self.seq_input_len = seq_input_len
+        self.seq_pred_len = seq_pred_len
+        self.target = target
+        self.seq_random_missing = seq_random_missing
+        self.mr_last_5 = 0.1
+        self.mr_thr = 0.3
+
+        self.seq_cols = [
+            'cb_cbt',
+            'wbgt_hum', 'wbgt_outdoor',
+            'helmet_acc_x_mean', 'helmet_acc_y_mean', 'helmet_acc_z_mean',
+        ]
+        self.non_seq_cols = [
+            'session', 'worker_type1', 'age', 'gender', 'height', 'diseases', 'smoke', 'alcohol',   # 18
+            'prev_rpe_0', 'prev_rpe_1', 'prev_rpe_2',                                               # 30
+        ]
+        self.one_hot_cols = [
+            'prev_rpe_0', 'prev_rpe_1', 'prev_rpe_2',
+            'worker_type1', 'diseases', 'smoke', 'alcohol',
+        ]
+        self.__read_data__()
+
+--- METHOD __getitem__ ---
+def __getitem__(self, index):
+        sample_index = self.sample_indices[index]
+        df_non_seq = self.df_non_seq.query(f'sample_index == {sample_index}')
+        start_time = df_non_seq['time'].values[0] - pd.Timedelta(seconds=self.seq_input_len)
+        end_time = df_non_seq['time'].values[0] - pd.Timedelta(seconds=1)
+        df_seq = self.df_seq.query(f"sample_index == {sample_index} and time >= '{start_time}' and time <= '{end_time}'")
+        df_seq = df_seq.reset_index(drop=True)
+
+        # set unreliable seq_data to nan
+        missing_cols = df_non_seq['missing_col'].values[0]
+        if pd.isna(missing_cols):
+            missing_cols = []
+        else:
+            missing_cols = missing_cols.split(';')
+        for c in missing_cols:
+            df_seq[c] = np.nan
+
+        # time features
+        time_stamp = time_features(pd.to_datetime(df_seq['time'].values))
+        seq_x_mark = time_stamp.transpose(1, 0)[:self.seq_input_len, :]
+        seq_y_mark = seq_x_mark
+
+        # apply manual missing for seq_data
+        df_seq_x = df_seq[self.seq_cols]
+        df_seq_x_1 = df_seq_x.copy()
+        if self.seq_random_missing:
+            df_seq_x_2 = self.data_post_process(df_seq_x_1.copy(), pad_value=-9998)
+        else:
+            df_seq_x_2 = df_seq_x_1.copy()
+        df_seq_x_1 = df_seq_x_1.fillna(-9999)
+        df_seq_x_2 = df_seq_x_2.fillna(-9999)
+        x1_1 = df_seq_x_1.values[:self.seq_input_len]
+        x1_2 = df_seq_x_2.values[:self.seq_input_len]
+
+        # non_seq input
+        x2 = []
+        df_temp = df_non_seq[self.non_seq_cols]
+        for col in self.non_seq_cols:
+            v = df_temp[col].values[-1]
+            if col in self.one_hot_cols:
+                if 'prev' in col:
+                    col = 'prev_rpe_rpt'
+                x2 += ONE_HOT_MAP[col][v]
+            else:
+                x2.append(v)
+        x2 = np.asarray(x2)
+
+        # targets
+        y = df_non_seq[self.target].values[-1]
+
+        return x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark
+
+--- METHOD __len__ ---
+def __len__(self):
+        return len(self.sample_indices)
+
+DATASET_CLASS=Heat_Stress_Dataset
+FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py
+
+--- METHOD __init__ ---
+def __init__(self, data_root_path, flag='test', seq_input_len=900, seq_pred_len=900, target='psi', seq_random_missing=True):
+        self.data_root_path = data_root_path
+        assert flag in ['test', 'val']
+        self.flag = flag
+        self.seq_input_len = seq_input_len
+        self.seq_pred_len = seq_pred_len
+        self.target = target
+        self.seq_random_missing = seq_random_missing
+        self.mr_last_5 = 0.1
+        self.mr_thr = 0.3
+
+        self.seq_cols = [
+            'cb_cbt',
+            'wbgt_hum', 'wbgt_outdoor',
+            'helmet_acc_x_mean', 'helmet_acc_y_mean', 'helmet_acc_z_mean',
+        ]
+        self.non_seq_cols = [
+            'session', 'worker_type1', 'age', 'gender', 'height', 'diseases', 'smoke', 'alcohol',   # 18
+            'prev_rpe_0', 'prev_rpe_1', 'prev_rpe_2',                                               # 30
+        ]
+        self.one_hot_cols = [
+            'prev_rpe_0', 'prev_rpe_1', 'prev_rpe_2',
+            'worker_type1', 'diseases', 'smoke', 'alcohol',
+        ]
+        self.__read_data__()
+
+--- METHOD __getitem__ ---
+def __getitem__(self, index):
+        sample_index = self.sample_indices[index]
+        df_non_seq = self.df_non_seq.query(f'sample_index == {sample_index}')
+        start_time = df_non_seq['time'].values[0] - pd.Timedelta(seconds=self.seq_input_len)
+        end_time = df_non_seq['time'].values[0] - pd.Timedelta(seconds=1)
+        df_seq = self.df_seq.query(f"sample_index == {sample_index} and time >= '{start_time}' and time <= '{end_time}'")
+        df_seq = df_seq.reset_index(drop=True)
+
+        # set unreliable seq_data to nan
+        missing_cols = df_non_seq['missing_col'].values[0]
+        if pd.isna(missing_cols):
+            missing_cols = []
+        else:
+            missing_cols = missing_cols.split(';')
+        for c in missing_cols:
+            df_seq[c] = np.nan
+
+        # time features
+        time_stamp = time_features(pd.to_datetime(df_seq['time'].values))
+        seq_x_mark = time_stamp.transpose(1, 0)[:self.seq_input_len, :]
+        seq_y_mark = seq_x_mark
+
+        # apply manual missing for seq_data
+        df_seq_x = df_seq[self.seq_cols]
+        df_seq_x_1 = df_seq_x.copy()
+        if self.seq_random_missing:
+            df_seq_x_2 = self.data_post_process(df_seq_x_1.copy(), pad_value=-9998)
+        else:
+            df_seq_x_2 = df_seq_x_1.copy()
+        df_seq_x_1 = df_seq_x_1.fillna(-9999)
+        df_seq_x_2 = df_seq_x_2.fillna(-9999)
+        x1_1 = df_seq_x_1.values[:self.seq_input_len]
+        x1_2 = df_seq_x_2.values[:self.seq_input_len]
+
+        # non_seq input
+        x2 = []
+        df_temp = df_non_seq[self.non_seq_cols]
+        for col in self.non_seq_cols:
+            v = df_temp[col].values[-1]
+            if col in self.one_hot_cols:
+                if 'prev' in col:
+                    col = 'prev_rpe_rpt'
+                x2 += ONE_HOT_MAP[col][v]
+            else:
+                x2.append(v)
+        x2 = np.asarray(x2)
+
+        # targets
+        y = df_non_seq[self.target].values[-1]
+
+        return x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark
+
+--- METHOD __len__ ---
+def __len__(self):
+        return len(self.sample_indices)
+
+============================================================================
+3. CALIBRATION SCRIPT IMPLEMENTATION
+============================================================================
+
+CALIBRATION_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/prepare_nxp_calibration.py
+SHA256=436f5ccb18246d8da6c8183acff95eb3916ecf3034092992028158984d9e8a14
+FILE_SIZE=5819
+
+--- RELEVANT SOURCE LINES ---
+   19:     "x_values": (1, 900, 6),
+   20:     "missing_mask": (1, 900, 6),
+   21:     "x_mark": (1, 900, 3),
+   22:     "worker_features": (1, 30),
+   25: MISSING_SENTINELS = [-9997.0, -9998.0, -9999.0]
+   39:     seq_input_len=900,
+   40:     seq_pred_len=900,
+   41:     target=["rpe", "psi"],
+   82:     # x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark
+   88:     seq_x_mark = np.asarray(sample[4], dtype=np.float32)
+   91:     missing_mask = np.isin(
+   93:         MISSING_SENTINELS
+   94:     ).astype(np.float32)
+   97:     x_values = np.where(
+   98:         missing_mask > 0,
+  101:     ).astype(np.float32)
+  105:         "x_values": x_values[np.newaxis, :, :],
+  106:         "missing_mask": missing_mask[np.newaxis, :, :],
+  107:         "x_mark": seq_x_mark[np.newaxis, :, :],
+  108:         "worker_features": x2[np.newaxis, :],
+  137:     missing_count += int(np.sum(missing_mask))
+  138:     total_sequence_elements += missing_mask.size
+
+============================================================================
+4. SEARCH ALL PROJECT PYTHON FILES FOR TENSOR MAPPING
+============================================================================
+
+--- worker_features ---
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:16: worker_features:float32 [1, 30]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:47: REG_WORKER_FEATURES = 18
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:48: CLA_WORKER_FEATURES = 30
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:148: def forward(self, x, missing_mask, x_mark, worker_features):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:154: worker_features: [1, 18]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:160: # Non-sequential worker features: [B,18] -> [B,900,1].
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:161: non_seq_enc_out = self.non_seq_enc(worker_features)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:220: def forward(self, x_values, missing_mask, x_mark, worker_features):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:229: worker_features[:, :REG_WORKER_FEATURES],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:237: one_hot_x=worker_features[:, :CLA_WORKER_FEATURES],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:250: worker = torch.randn(1, CLA_WORKER_FEATURES, device=device)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:279: one_hot_x=worker[:, :REG_WORKER_FEATURES],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:286: one_hot_x=worker[:, :CLA_WORKER_FEATURES],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:322: "worker_features",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:391: "worker_features": [1, 30],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:166: # The last 30 elements should be worker features.
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:55: "worker_features": np.asarray(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:57: "worker_features": np.asarray(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:138: "worker_features": x2[None, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:39: "worker_features",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:53: worker_features = to_numpy(x2).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:70: "worker_features": worker_features[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:81: "worker_features": np.load(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:82: os.path.join(CAL, "worker_features", filename)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_final_outputs.py:18: "worker_features",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:184: worker_features = rng.standard_normal(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:192: "worker_features": worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:208: "worker_features": data["worker_features"].astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:156: "worker_features": rng.normal(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:45: worker_features = to_numpy(x2).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:60: "worker_features": worker_features[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:162: worker_features = to_numpy(batch_x2).astype(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:196: "worker_features": worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:328: "worker_features",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:389: "worker_features",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:538: "worker_features": inputs["worker_features"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:16: worker_features = rng.normal(size=(1, 30)).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:74: "worker_features": worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:87: worker_features = get_array(pt, "worker_features")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:95: if worker_features.ndim == 1:
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:96: worker_features = worker_features[None, ...]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:112: print("worker_features: ", worker_features.shape)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:131: "worker_features": worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_feature_fusion.py:118: worker_features = data["worker_features"].astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_feature_fusion.py:146: "worker_features": worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:102: # worker_features = ...
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:109: worker_features = rng.normal(size=(1, 30)).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:120: "worker_features": worker_features.astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_inputs.py:105: # worker_features = ...
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_inputs.py:112: worker_features = rng.normal(size=(1, 30)).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_inputs.py:119: "worker_features": worker_features.astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_intermediates.py:67: worker_features = data["worker_features"].astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_intermediates.py:80: "worker_features": worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:160: worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:171: worker_features = to_numpy(worker_features).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:183: if worker_features.ndim == 1:
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:184: worker_features = worker_features[np.newaxis, ...]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:194: print("worker_features :", worker_features.shape)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:234: "worker_features": worker_features,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_sum2_fp32_qdq.py:85: "worker_features",
+MATCHES_SHOWN=60
+
+--- x_values ---
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:13: x_values:       float32 [1, 900, 6], missing positions replaced by 0
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:220: def forward(self, x_values, missing_mask, x_mark, worker_features):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:221: # The input x_values must contain zero at missing positions. The
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:226: x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:232: restored_sequence = torch.where(mask, reg_prediction, x_values)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:238: device=x_values.device,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:262: x_values, mask_float, x_mark, worker = make_synthetic_test_inputs()
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:268: torch.full_like(x_values, -9998.0),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:269: x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:282: old_restored = torch.where(mask, old_reg_prediction, x_values)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:291: x_values, mask_float, x_mark, worker
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:319: "x_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:388: "x_values": [1, 900, 6],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:397: "missing_mask_semantics": "1/True means missing; x_values must be zero at missing positions",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:91: # Reconstruct the exact x_values used by the comparison script.
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:104: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:114: "x_values": x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:43: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:50: "x_values": x_values[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:45: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:52: "x_values": x_values[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:130: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:135: "x_values": x_values[None, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:36: "x_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:60: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:67: "x_values": x_values[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:62: glob.glob(os.path.join(CAL, "x_values", "*.npy"))
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:74: "x_values": np.load(path).astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_final_outputs.py:15: "x_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:171: x_values = rng.standard_normal(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:189: "x_values": x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:205: "x_values": data["x_values"].astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:542: def compare_intermediates(onnx_values, tflite_values):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:550: onnx_values[name],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:559: def print_where_samples(onnx_values, tflite_values):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:561: a = onnx_values["where"]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:633: onnx_values = run_onnx(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:644: onnx_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:650: onnx_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_upstream.py:101: onnx_values = session.run(None, onnx_inputs)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_upstream.py:102: onnx_results = dict(zip(onnx_names, onnx_values))
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:140: x_values = rng.normal(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:148: x_values[missing_mask == 1] = 0.0
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:151: "x_values": x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:52: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:57: "x_values": x_values[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:182: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:193: "x_values": x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:325: "x_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:386: "x_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:535: "x_values": inputs["x_values"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:13: x_values = rng.normal(size=(1, 900, 6)).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:71: "x_values": x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:102: x_values = np.where(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:109: print("x_values:        ", x_values.shape)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:128: "x_values": x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_feature_fusion.py:125: x_values = np.where(mask, 0.0, x_original).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_feature_fusion.py:143: "x_values": x_values,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:99: # x_values = ...
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:106: x_values = rng.normal(size=(1, 900, 6)).astype(np.float32)
+MATCHES_SHOWN=60
+
+--- missing_mask ---
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:14: missing_mask:   float32/bool [1, 900, 6], 1/True means missing
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:75: remain compatible. missing_mask=True means that a sensor value is missing.
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:148: def forward(self, x, missing_mask, x_mark, worker_features):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:152: missing_mask:    [1, 900, 6], True/1 means missing
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:156: missing_mask = missing_mask > 0.5
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:157: valid = ~missing_mask
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:179: missing_mask, svf_enc, torch.zeros_like(svf_enc)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:188: filled = torch.where(missing_mask, channel_mean.expand_as(x), x)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:192: missing_mask, cvf_enc, torch.zeros_like(cvf_enc)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:197: observed_zeroed = torch.where(missing_mask, torch.zeros_like(x), x)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:220: def forward(self, x_values, missing_mask, x_mark, worker_features):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:223: mask = missing_mask > 0.5
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:320: "missing_mask",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:389: "missing_mask": [1, 900, 6],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:397: "missing_mask_semantics": "1/True means missing; x_values must be zero at missing positions",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:96: missing_mask = np.zeros(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:102: missing_mask |= (x_reg == sentinel)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:105: missing_mask,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:38: missing_mask = np.isin(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:44: missing_mask > 0,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:51: "missing_mask": missing_mask[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:199: int(inputs["missing_mask"].sum())
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:40: missing_mask = np.isin(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:46: missing_mask > 0,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:53: "missing_mask": missing_mask[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:207: int(inputs["missing_mask"].sum())
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:126: missing_mask = np.isin(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:131: missing_mask > 0, 0.0, x1_2
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:136: "missing_mask": missing_mask[None, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:37: "missing_mask",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:56: missing_mask = np.isin(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:61: missing_mask > 0,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:68: "missing_mask": missing_mask[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:75: "missing_mask": np.load(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:76: os.path.join(CAL, "missing_mask", filename)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_final_outputs.py:16: "missing_mask",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:175: missing_mask = np.zeros(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:190: "missing_mask": missing_mask,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:206: "missing_mask": data["missing_mask"].astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:144: missing_mask = (
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:148: x_values[missing_mask == 1] = 0.0
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:152: "missing_mask": missing_mask,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:48: missing_mask = np.isin(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:53: missing_mask > 0, 0.0, raw_values
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:58: "missing_mask": missing_mask[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:173: missing_mask = np.zeros(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:179: missing_mask |= (x_reg == sentinel)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:183: missing_mask,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:188: missing_mask_float = missing_mask.astype(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:194: "missing_mask": missing_mask_float,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:326: "missing_mask",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:387: "missing_mask",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:536: "missing_mask": inputs["missing_mask"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:14: missing_mask = np.zeros((1, 900, 6), dtype=np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:72: "missing_mask": missing_mask,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:98: missing_mask = np.zeros(x_reg.shape, dtype=bool)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:100: missing_mask |= (x_reg == sentinel)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:103: missing_mask, 0.0, x_original
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:106: missing_mask_float = missing_mask.astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:110: print("missing_mask:    ", missing_mask_float.shape)
+MATCHES_SHOWN=60
+
+--- x_mark ---
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:15: x_mark:         float32 [1, 900, 3]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:148: def forward(self, x, missing_mask, x_mark, worker_features):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:153: x_mark:          [1, 900, 3]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:163: (x_mark, non_seq_enc_out.reshape(batch, SEQ_LEN, 1)),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:220: def forward(self, x_values, missing_mask, x_mark, worker_features):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:228: x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:236: x_mark_enc=None,  # Cla_Model's original forward does not use it.
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:249: x_mark = torch.randn(1, SEQ_LEN, TIME_FEATURES, device=device)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:251: return x, mask.to(torch.float32), x_mark, worker
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:262: x_values, mask_float, x_mark, worker = make_synthetic_test_inputs()
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:278: x_mark_enc=x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:285: x_mark_enc=x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:291: x_values, mask_float, x_mark, worker
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:321: "x_mark",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:390: "x_mark": [1, 900, 3],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:34: x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark = sample
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:52: "x_mark": np.asarray(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:53: seq_x_mark, dtype=np.float32
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:36: x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark = sample
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:54: "x_mark": np.asarray(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:55: seq_x_mark, dtype=np.float32
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:120: x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark = dataset[sample_idx]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:124: seq_x_mark = to_numpy(seq_x_mark).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:137: "x_mark": seq_x_mark[None, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:38: "x_mark",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:50: x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark = sample
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:54: x_mark = to_numpy(seq_x_mark).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:69: "x_mark": x_mark[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:78: "x_mark": np.load(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_clamp_fp32_qdq.py:79: os.path.join(CAL, "x_mark", filename)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_final_outputs.py:17: "x_mark",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:180: x_mark = rng.standard_normal(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:191: "x_mark": x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_gather_inputs.py:207: "x_mark": data["x_mark"].astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_lstm_intermediates.py:153: "x_mark": rng.normal(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:42: _, x1_2, x2, _, seq_x_mark, _ = sample
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:46: x_mark = to_numpy(seq_x_mark).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:59: "x_mark": x_mark[np.newaxis, ...],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:138: batch_x_mark
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:150: batch_x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:166: x_mark = to_numpy(batch_x_mark).astype(
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:195: "x_mark": x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:327: "x_mark",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:388: "x_mark",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:537: "x_mark": inputs["x_mark"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:15: x_mark = rng.normal(size=(1, 900, 3)).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_branches.py:73: "x_mark": x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:86: x_mark = get_array(pt, "x_mark")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:93: if x_mark.ndim == 2:
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:94: x_mark = x_mark[None, ...]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:111: print("x_mark:          ", x_mark.shape)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:130: "x_mark": x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_feature_fusion.py:117: x_mark = data["x_mark"].astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_feature_fusion.py:145: "x_mark": x_mark,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:101: # x_mark = ...
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:108: x_mark = rng.normal(size=(1, 900, 3)).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_branches.py:119: "x_mark": x_mark.astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_inputs.py:104: # x_mark = ...
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_inputs.py:111: x_mark = rng.normal(size=(1, 900, 3)).astype(np.float32)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_linear_inputs.py:118: "x_mark": x_mark.astype(np.float32),
+MATCHES_SHOWN=60
+
+--- compact_values ---
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:58: "compact_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:66: "compact_values": (1, 1800, 6),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:405: "compact_values": compact.cpu().numpy().astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100205.py:58: "compact_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100205.py:66: "compact_values": (1, 1800, 6),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100205.py:405: "compact_values": compact.cpu().numpy().astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:58: "compact_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:66: "compact_values": (1, 1800, 6),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:405: "compact_values": compact.cpu().numpy().astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:58: "compact_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:66: "compact_values": (1, 1800, 6),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:405: "compact_values": compact.cpu().numpy().astype(np.float32),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:11: It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:13: The same compact_values are computed for every PyTorch/ORT test case using
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:17: compact_values. A later firmware implementation must reproduce the pooling
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:124: compact_values: torch.Tensor,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:138: svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:290: input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:298: print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:335: "compact_values": compact.numpy(),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:373: "compact_values": [1, 1800, 6],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:379: "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:414: print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:11: It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:13: The same compact_values are computed for every PyTorch/ORT test case using
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:17: compact_values. A later firmware implementation must reproduce the pooling
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:162: compact_values: torch.Tensor,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:176: svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:332: input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:340: print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:383: "compact_values": compact.numpy(),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:421: "compact_values": [1, 1800, 6],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:427: "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:462: print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:11: It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:13: The same compact_values are computed for every PyTorch/ORT test case using
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:17: compact_values. A later firmware implementation must reproduce the pooling
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:204: compact_values: torch.Tensor,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:218: svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:399: input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:407: print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:464: "compact_values": compact.numpy(),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:502: "compact_values": [1, 1800, 6],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:508: "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:543: print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:11: It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:13: The same compact_values are computed for every PyTorch/ORT test case using
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:17: compact_values. A later firmware implementation must reproduce the pooling
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:227: compact_values: torch.Tensor,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:241: svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:439: input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:447: print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:521: "compact_values": compact.numpy(),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:559: "compact_values": [1, 1800, 6],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:565: "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:600: print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/patch_tcn_fold2_sanitized_mask_v6.py:186: "compact_values",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/patch_tcn_fold2_sanitized_mask_v6.py:342: "compact_values": compact_np,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/patch_tcn_fold2_sanitized_mask_v6.py:349: "compact_values": compact_np,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_conv_only_20261121_184158.py:60: "compact_values",
+MATCHES_SHOWN=60
+
+--- sentinel_values ---
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py:268: torch.full_like(x_values, -9998.0),
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/analyze_tflite_candidate_tensors.py:101: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:24: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:24: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:127: x1_2, [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:33: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:18: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:178: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_cnn_intermediates.py:99: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_feature_fusion.py:122: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_intermediates.py:71: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:209: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_two_onnx_dataset.py:43: SENTINELS = (-9997.0, -9998.0, -9999.0)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:150: missing_mask = (x == -9997) | (x == -9998) | (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:385: def data_post_process(self, df_x, pad_value=-9998, pad_value2=-9997):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:461: df_seq_x_2 = self.data_post_process(df_seq_x_1.copy(), pad_value=-9998)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:464: df_seq_x_1 = df_seq_x_1.fillna(-9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:465: df_seq_x_2 = df_seq_x_2.fillna(-9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:588: # manual_missing_mask = (batch_x1_2_copy == -9997) | (batch_x1_2_copy == -9998)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:589: # non_missing_mask = (batch_x1_2_copy != -9997) & (batch_x1_2_copy != -9998) & (batch_x1_2_copy != -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_pytorch_intermediates.py:37: (x_reg == -9997)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_pytorch_intermediates.py:38: | (x_reg == -9998)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_pytorch_intermediates.py:39: | (x_reg == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_qdq_error_boundaries.py:18: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_regression_restore.py:108: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_svf_gather_413.py:40: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_tflite_cast.py:30: for sentinel in (-9997.0, -9998.0, -9999.0):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_first_layernorm_qdq_variants.py:49: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_layernorm_variance_eps_fp32.py:51: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_layernorm_variance_eps_isolation.py:41: SENTINELS = [-9997.0, -9998.0, -9999.0]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_onnx.py:64: MISSING_VALUES = (-9997.0, -9998.0, -9999.0)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_onnx.py:394: # -9997: artificial missing
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_onnx.py:395: # -9998: artificial missing
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_onnx.py:396: # -9999: original missing
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_onnx.py:410: (x_reg == -9997.0)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_onnx.py:411: | (x_reg == -9998.0)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_tflite.py:29: MISSING_VALUES = (-9997.0, -9998.0, -9999.0)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:389: (x == -9997) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:390: (x == -9998) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:391: (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100205.py:389: (x == -9997) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100205.py:390: (x == -9998) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100205.py:391: (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:389: (x == -9997) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:390: (x == -9998) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:391: (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:389: (x == -9997) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:390: (x == -9998) |
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:391: (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx.py:68: missing = (x == -9997) | (x == -9998) | (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:71: missing = (x == -9997) | (x == -9998) | (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:89: missing = (x == -9997) | (x == -9998) | (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:129: (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:377: "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:71: missing = (x == -9997) | (x == -9998) | (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:89: missing = (x == -9997) | (x == -9998) | (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:167: (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:425: "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:72: missing = (x == -9997) | (x == -9998) | (x == -9999)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:90: missing = (x == -9997) | (x == -9998) | (x == -9999)
+MATCHES_SHOWN=60
+
+--- dataset_sequence ---
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:170: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:171: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv0_output_quantization.py:173: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:170: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:171: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/capture_conv1_output_quantization.py:173: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:99: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:100: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/check_test_gather_indices.py:102: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:229: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:230: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_all_onnx_intermediates.py:232: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:129: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:130: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_masked_avg_experiments.py:132: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:289: seq_input_len=args.seq_input_len,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:290: seq_pred_len=args.seq_pred_len,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_onnx_tflite_dataset.py:292: seq_random_missing=not args.no_random_missing,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:143: seq_input_len=SEQ_LEN,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:144: seq_pred_len=SEQ_LEN,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_regression_svf_linear.py:146: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_two_onnx_dataset.py:169: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_two_onnx_dataset.py:170: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/compare_two_onnx_dataset.py:172: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:342: def __init__(self, data_root_path, flag='test', seq_input_len=900, seq_pred_len=900, target='psi', seq_random_missing=True):
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:346: self.seq_input_len = seq_input_len
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:347: self.seq_pred_len = seq_pred_len
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:349: self.seq_random_missing = seq_random_missing
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:438: start_time = df_non_seq['time'].values[0] - pd.Timedelta(seconds=self.seq_input_len)
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:454: seq_x_mark = time_stamp.transpose(1, 0)[:self.seq_input_len, :]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:460: if self.seq_random_missing:
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:466: x1_1 = df_seq_x_1.values[:self.seq_input_len]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:467: x1_2 = df_seq_x_2.values[:self.seq_input_len]
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:495: seq_input_len=configs['seq_input_len'],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:496: seq_pred_len=configs['seq_pred_len'],
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:498: seq_random_missing=configs['seq_random_missing']
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:567: eval_times = configs['eval_times'] if configs['seq_random_missing'] else 1
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:685: 'seq_input_len': 900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:686: 'seq_pred_len': 900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:689: 'seq_random_missing': True,  # apply random missing for seq_data
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/convert.py:694: 'eval_times': 5,  # number evaluation times, if seq_random_missing=False then eval_times=1
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_pytorch_intermediates.py:215: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_pytorch_intermediates.py:216: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_pytorch_intermediates.py:218: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_qdq_error_boundaries.py:149: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_qdq_error_boundaries.py:150: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_qdq_error_boundaries.py:152: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_regression_restore.py:94: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_regression_restore.py:95: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_regression_restore.py:97: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_svf_gather_413.py:22: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_svf_gather_413.py:23: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_svf_gather_413.py:25: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_tflite_cast.py:15: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_tflite_cast.py:16: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/diagnose_tflite_cast.py:18: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_first_layernorm_qdq_variants.py:450: seq_input_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_first_layernorm_qdq_variants.py:451: seq_pred_len=900,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_first_layernorm_qdq_variants.py:453: seq_random_missing=False,
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/evaluate_layernorm_variance_eps_fp32.py:458: seq_input_len=900,
+MATCHES_SHOWN=60
+
+============================================================================
+5. DATASET FILE INVENTORY
+============================================================================
+
+SPLIT=split_byid
+FILE=test_non_seq.csv SIZE=83333 SHA256=869a4e276c83c1c87638e1f6b6f5557003bb84489e48a002ee618c73776b9bcf
+FILE=test_seq.feather SIZE=20862546 SHA256=a248b2ae59aa78cc10666edb611e3cad0db1a11eccaed24dd0f4b7a2b2a42003
+
+SPLIT=split_random
+FILE=test_non_seq.csv SIZE=98417 SHA256=f2b56bc8faaf9fcc61677c8f2081ad39594d2b906c0491685015c48f8237aabf
+FILE=test_seq.feather SIZE=17517618 SHA256=c2da741596e5c82f0a8066f1337db172db0010d3c54e9ac165f3c2300ddb301c
+
+============================================================================
+6. TEST FEATHER / CSV SCHEMA
+============================================================================
+PANDAS_VERSION=3.1.0
+
+FEATHER=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/data/split_byid/test_seq.feather
+ROWS=404549
+COLUMNS=17
+MEMORY_BYTES=60682350
+
+COLUMN SCHEMA:
+  'time': datetime64[ns]
+  'worker_id': str
+  'sample_index': int64
+  'cb_cbt': float64
+  'cb_hr_2': float64
+  'helmet_acc_x_mean': float64
+  'helmet_acc_y_mean': float64
+  'helmet_acc_z_mean': float64
+  'helmet_hr_wave_mean': float64
+  'helmet_amb_t': float64
+  'helmet_body_t': float64
+  'helmet_hum': float64
+  'helmet_hr': float64
+  'wbgt_hum': float64
+  'wbgt_outdoor': float64
+  'exp_id': str
+  'psi': int64
+
+NUMERIC COLUMN SUMMARY (no row-level identifiers):
+  sample_index: nonnull=404549 min=0 max=448 median=224.0
+  cb_cbt: nonnull=366418 min=-2.181279502478649 max=2.756460877931673 median=-0.4207084270231935
+  cb_hr_2: nonnull=309867 min=-4.087599997303131 max=3.1184919832650326 median=0.012891701784473821
+  helmet_acc_x_mean: nonnull=290634 min=-4.341484143728425 max=1.2010108399859991 median=0.4378553563526817
+  helmet_acc_y_mean: nonnull=290634 min=-3.3662001519433558 max=3.901197788415343 median=-0.08221072320921012
+  helmet_acc_z_mean: nonnull=290634 min=-4.1266577117197025 max=1.7846016143306414 median=-0.26574291884661894
+  helmet_hr_wave_mean: nonnull=249957 min=-1.4791161451800838 max=1.8003703273265037 median=0.575092566412417
+  wbgt_hum: nonnull=311179 min=-1.8625068662973607 max=4.797576856784779 median=-0.4185756713400692
+  wbgt_outdoor: nonnull=311179 min=-2.125516885648697 max=3.3579644031559606 median=0.3292529429015961
+  psi: nonnull=404549 min=-1 max=6 median=1.0
+
+FIRST THREE ROWS (column names and numeric values only):
+ sample_index    cb_cbt  cb_hr_2  helmet_acc_x_mean  helmet_acc_y_mean  helmet_acc_z_mean  helmet_hr_wave_mean  helmet_amb_t  helmet_body_t  helmet_hum  helmet_hr  wbgt_hum  wbgt_outdoor  psi
+            0 -0.892908      NaN            0.76251          -0.729785          -1.288718            -1.408104           NaN            NaN         NaN        NaN  0.853179     -0.177170   -1
+            0 -0.892908      NaN            0.74182          -0.687172          -1.288718            -1.399227           NaN            NaN         NaN        NaN  0.853179     -0.172435   -1
+            0 -0.892908      NaN            0.72594          -0.652017          -1.288718            -1.391240           NaN            NaN         NaN        NaN  0.853179     -0.167700   -1
+
+CSV=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/data/split_byid/test_non_seq.csv
+CSV_COLUMNS:
+  'time': str
+  'exp_id': int64
+  'rpe': int64
+  'rpt': int64
+  'water_intake_ml': float64
+  'water_remark1': int64
+  'water_remark2': int64
+  'new_rpe': int64
+  'new_rpt': int64
+  'prev_rpe_0': int64
+  'prev_rpt_0': int64
+  'prev_rpe_1': int64
+  'prev_rpt_1': int64
+  'prev_rpe_2': int64
+  'prev_rpt_2': int64
+  'prev_total_water_intake': float64
+  'session': int64
+  'worker_id': int64
+  'worker_type1': int64
+  'age': float64
+  'gender': int64
+  'height': float64
+  'diseases': int64
+  'smoke': int64
+  'alcohol': int64
+  'missing_col': float64
+  'completeness': int64
+  'psi': float64
+  'sample_index': int64
+CSV_HEADER_AND_SCHEMA_ROWS=5
+
+============================================================================
+7. ACTIVE FIRMWARE INPUT SOURCE
+============================================================================
+MAINLOOP_EXISTS=True
+MAINLOOP_SHA256=79ef36745cf7515aa8bbfd94b30f22c3ece7970b824bd23603bbaf25a03c7b39
+    3: #include <zephyr/kernel.h>
+    4: #include <zephyr/sys/printk.h>
+    5: #include "sample317_ethosu_first_node_reference_20261125_090938.hpp"
+    6: #include "sample317_second_ethosu_builtin_ref_20261204.hpp"
+    7: #include "sample317_third_ethosu_builtin_ref_20261204.hpp"
+    8: #include "sample317_cvf4_cvf5_builtin_ref_20261204.hpp"
+    9: 
+   10: namespace {
+   11: 
+   12: uint32_t Sample317BoundaryCrc32(const uint8_t* data, uint32_t bytes) {
+   13:     uint32_t crc = 0xFFFFFFFFU;
+   14: 
+   24: }
+   25: 
+   26: void Sample317BoundaryReport(
+   27:     const char* label,
+   28:     const int8_t* actual,
+   46:     }
+   47: 
+   48:     const uint32_t actual_crc = Sample317BoundaryCrc32(
+   49:         reinterpret_cast<const uint8_t*>(actual), actual_bytes);
+   50: 
+   51:     const uint32_t reference_crc = Sample317BoundaryCrc32(
+   52:         reinterpret_cast<const uint8_t*>(reference), reference_bytes);
+   53: 
+  100: }  // namespace
+  101: 
+  102: extern "C" void tcn_v6_sample317_ethosu_boundary(
+  103:     const int8_t* data,
+  104:     uint32_t bytes,
+  107: 
+  108:     if (stage == 0U) {
+  109:         printk("TCN_V6_FIRST_ETHOS_INPUT_BEGIN: idx=%u bytes=%u\n",
+  110:                invocation_index, bytes);
+  111:         k_sleep(K_MSEC(35));
+  112: 
+  113:         Sample317BoundaryReport(
+  114:             "INPUT", data, bytes,
+  115:             sample317_ethosu_reference::kFirstEthosInput,
+  116:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosInput)),
+  117:             invocation_index);
+  118: 
+  119:         printk("TCN_V6_FIRST_ETHOS_INPUT_END\n");
+  120:         k_sleep(K_MSEC(35));
+  121:     } else if (stage == 1U) {
+  129:         const uint32_t tcn_v6_expected_output_bytes =
+  130:             static_cast<uint32_t>(
+  131:                 sizeof(sample317_ethosu_reference::kFirstEthosOutput));
+  132: 
+  133:         if (bytes == tcn_v6_expected_output_bytes) {
+  139:                    invocation_index, bytes);
+  140: 
+  141:             Sample317BoundaryReport(
+  142:                 "OUTPUT_IMMEDIATE",
+  143:                 tcn_v6_first_ethos_output_snapshot,
+  144:                 bytes,
+  145:                 sample317_ethosu_reference::kFirstEthosOutput,
+  146:                 tcn_v6_expected_output_bytes,
+  147:                 invocation_index);
+  155:         k_sleep(K_MSEC(35));
+  156: 
+  157:         Sample317BoundaryReport(
+  158:             "OUTPUT_AFTER_35MS", data, bytes,
+  159:             sample317_ethosu_reference::kFirstEthosOutput,
+  160:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosOutput)),
+  161:             invocation_index);
+  162: 
+  198: 
+  199:         // Time/channel localization of the first Ethos-U output mismatch.
+  200:         // Tensor 54 is [1, 900, 32] INT8.
+  201:         if (bytes == static_cast<uint32_t>(
+  202:                 sizeof(sample317_ethosu_reference::kFirstEthosOutput))) {
+  203:             constexpr uint32_t kRows = 900U;
+  204:             constexpr uint32_t kChannels = 32U;
+  218:             const int8_t* actual = tcn_v6_first_ethos_output_snapshot;
+  219:             const int8_t* reference =
+  220:                 sample317_ethosu_reference::kFirstEthosOutput;
+  221: 
+  222:             uint8_t affected_time_bitmap[kBitmapBytes] = {};
+  436:                    total_mismatches,
+  437:                    static_cast<uint32_t>(
+  438:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  439:         } else {
+  440:             printk("TCN_V6_FIRST_ETHOS_TIMELINE_SKIP: bytes=%u expected=%u\n",
+  441:                    bytes,
+  442:                    static_cast<uint32_t>(
+  443:                        sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+  444:         }
+  445: 
+  453: #include "BufAttributes.hpp"
+  454: #include "TcnV6Model.hpp"
+  455: #include "sample317_tcn_v6_vectors.hpp"
+  456: 
+  457: #include <zephyr/kernel.h>
+  463: #include <cstring>
+  464: 
+  465: #include "tensorflow/lite/c/common.h"
+  466: extern "C" void tcn_v6_repeat_emit_summary(void);
+  467: extern "C" void tcn_v6_repeat_emit_second_summary(void);
+  468: extern "C" void tcn_v6_repeat_emit_third_summary(void);
+  469: extern "C" void tcn_v6_wrap_capture_emit_summary(void);
+  470: 
+  479: static uint8_t activationBuf[ACTIVATION_BUF_SZ] ACTIVATION_BUF_ATTRIBUTE;
+  480: 
+  481: constexpr size_t kInputCount = 5;
+  482: constexpr size_t kOutputElements = 900U * 6U;
+  483: 
+  484: const int kExpectedRanks[kInputCount] = {3, 3, 3, 2, 3};
+  485: 
+  486: const int kExpectedDimensions[kInputCount][3] = {
+  487:     {1,  900,    6},
+  488:     {1,  900,    6},
+  492: };
+  493: 
+  494: const TfLiteType kExpectedTypes[kInputCount] = {
+  495:     kTfLiteFloat32,
+  496:     kTfLiteInt8,
+  500: };
+  501: 
+  502: bool ValidateAndPopulateInputs(tflite::MicroInterpreter* interpreter)
+  503: {
+  504:     using namespace sample317_vectors;
+  505: 
+  506:     if (interpreter == nullptr) {
+  509:     }
+  510: 
+  511:     const void* source_data[kInputCount] = {
+  512:         kXValues,
+  513:         kMissingMask,
+  517:     };
+  518: 
+  519:     const size_t expected_bytes[kInputCount] = {
+  520:         sizeof(kXValues),
+  521:         sizeof(kMissingMask),
+  525:     };
+  526: 
+  527:     for (size_t i = 0; i < kInputCount; ++i) {
+  528:         TfLiteTensor* tensor = interpreter->input(i);
+  529: 
+  530:         if (tensor == nullptr || tensor->dims == nullptr ||
+  531:             tensor->data.raw == nullptr) {
+  532:             printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+  533:                    static_cast<unsigned int>(i));
+  534:             return false;
+  535:         }
+  536: 
+  537:         if (tensor->type != kExpectedTypes[i]) {
+  538:             printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+  539:                    static_cast<unsigned int>(i),
+  540:                    static_cast<int>(tensor->type),
+  541:                    static_cast<int>(kExpectedTypes[i]));
+  542:             return false;
+  543:         }
+  544: 
+  545:         if (tensor->dims->size != kExpectedRanks[i]) {
+  546:             printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+  547:                    static_cast<unsigned int>(i));
+  548:             return false;
+  550: 
+  551:         for (int d = 0; d < kExpectedRanks[i]; ++d) {
+  552:             if (tensor->dims->data[d] != kExpectedDimensions[i][d]) {
+  553:                 printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+  554:                        static_cast<unsigned int>(i),
+  555:                        static_cast<unsigned int>(d));
+  558:         }
+  559: 
+  560:         if (tensor->bytes != expected_bytes[i]) {
+  561:             printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+  562:                    static_cast<unsigned int>(i),
+  563:                    static_cast<unsigned int>(tensor->bytes),
+  564:                    static_cast<unsigned int>(expected_bytes[i]));
+  565:             return false;
+  566:         }
+  567: 
+  568:         std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+  569: 
+  570:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  571:                static_cast<unsigned int>(i),
+  572:                static_cast<int>(tensor->type),
+  573:                static_cast<unsigned int>(tensor->bytes));
+  574:     }
+  575: 
+  576:     printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  577:     return true;
+  578: }
+  584:     }
+  585: 
+  586:     TfLiteTensor* output = interpreter->output(0);
+  587: 
+  588:     if (output == nullptr || output->dims == nullptr ||
+  605: void ReportOutput(tflite::MicroInterpreter* interpreter)
+  606: {
+  607:     using namespace sample317_vectors;
+  608: 
+  609:     TfLiteTensor* output = interpreter->output(0);
+  610:     const float* values = reinterpret_cast<const float*>(output->data.raw);
+  611:     const float* reference = kReferenceOutput;
+  697:            mean_output);
+  698: 
+  699:     printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+  700:            "MAE=%f RMSE=%f max_abs=%f max_index=%u\n",
+  701:            static_cast<unsigned int>(kOutputElements),
+  707:            static_cast<unsigned int>(maximum_error_index));
+  708: 
+  709:     printk("TCN_V6_SAMPLE317_ERROR_COUNTS: gt1e-6=%u gt1e-5=%u "
+  710:            "gt1e-4=%u gt1e-3=%u\n",
+  711:            static_cast<unsigned int>(count_gt_1e6),
+  719:                         static_cast<double>(channel_count[c])) : 0.0;
+  720: 
+  721:         printk("TCN_V6_SAMPLE317_CHANNEL: c=%u count=%u RMSE=%f max_abs=%f\n",
+  722:                static_cast<unsigned int>(c),
+  723:                static_cast<unsigned int>(channel_count[c]),
+  727: 
+  728:     if (finite_count == kOutputElements && nonfinite_count == 0U) {
+  729:         printk("TCN_V6_SAMPLE317_OUTPUTS: ALL_FINITE\n");
+  730:     } else {
+  731:         printk("TCN_V6_SAMPLE317_OUTPUTS: NONFINITE_ERROR\n");
+  732:     }
+  733: }
+  772: 
+  773:     if (!model.Init(compute_buffer, model_buffer)) {
+  774:         printk("TCN_V6_ERROR: TFLM model initialization/AllocateTensors failed\n");
+  775:         return;
+  776:     }
+  777: 
+  778:     if (model.GetNumInputs() != kInputCount ||
+  779:         model.GetNumOutputs() != 1U) {
+  780:         printk("TCN_V6_ERROR: model interface count mismatch inputs=%u outputs=%u\n",
+  781:                static_cast<unsigned int>(model.GetNumInputs()),
+  782:                static_cast<unsigned int>(model.GetNumOutputs()));
+  783:         return;
+  786:     auto* interpreter = model.GetBackendData().m_pInterpreter.get();
+  787: 
+  788:     if (!ValidateAndPopulateInputs(interpreter) ||
+  789:         !ValidateOutput(interpreter)) {
+  790:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  791:         return;
+  792:     }
+  800: 
+  801: 
+  802:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  803: 
+  804:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  805:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  806:            kTcnV6RepeatRuns);
+  807: 
+  808:     auto tcn_v6_crc32 = [](const uint8_t* data, uint32_t bytes) -> uint32_t {
+  824:     uint32_t completed_runs = 0U;
+  825: 
+  826:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  827:         const uint32_t run_number = pass + 1U;
+  828: 
+  829:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  830:                run_number, 1U + (pass * 16U));
+  831: 
+  832:         // Restore every original input tensor before each Invoke().
+  833:         if (!ValidateAndPopulateInputs(interpreter)) {
+  834:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  835:                    run_number);
+  836:             return;
+  842:         const uint64_t elapsed_us = k_cyc_to_us_floor64(elapsed_cycles);
+  843: 
+  844:         printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  845:                "cycles=%llu elapsed_us=%llu\n",
+  846:                run_number,
+  850: 
+  851:         if (!inference_ok) {
+  852:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=invoke_failed\n",
+  853:                    run_number);
+  854:             return;
+  856: 
+  857:         if (!ValidateOutput(interpreter)) {
+  858:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  859:                    run_number);
+  860:             return;
+  861:         }
+  862: 
+  863:         TfLiteTensor* repeat_output = interpreter->output(0);
+  864:         const uint32_t output_crc = tcn_v6_crc32(
+  865:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  866:             static_cast<uint32_t>(repeat_output->bytes));
+  867: 
+  868:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  869:                run_number,
+  870:                static_cast<unsigned int>(repeat_output->bytes),
+  871:                static_cast<unsigned int>(output_crc));
+  872: 
+  873:         ++completed_runs;
+  874: 
+  875:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  876:                run_number, completed_runs);
+  877: 
+  880:     }
+  881: 
+  882:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  883:     k_sleep(K_MSEC(500));
+  884:     tcn_v6_wrap_capture_emit_summary();
+  886: 
+  887: 
+  888:     if (completed_runs != kTcnV6RepeatRuns) {
+  889:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  890:         return;
+  891:     }
+  899:            static_cast<unsigned int>(sizeof(activationBuf)));
+  900: 
+  901:     printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+  902: }
+  903: 
+  905: namespace {
+  906: 
+  907: struct TcnV6RepeatTensorStats {
+  908:   uint32_t seen;
+  909:   uint32_t bytes;
+  915: };
+  916: 
+  917: struct TcnV6RepeatProfile {
+  918:   uint32_t seen;
+  919:   int32_t status;
+  923: };
+  924: 
+  925: static TcnV6RepeatTensorStats g_tcn_v6_input_stats[3] = {};
+  926: static TcnV6RepeatTensorStats g_tcn_v6_output_stats[3] = {};
+  927: static TcnV6RepeatProfile g_tcn_v6_profile[3] = {};
+  928: 
+  929: static TcnV6RepeatTensorStats g_tcn_v6_second_input_stats[3] = {};
+
+SAMPLE317 HEADER FILES:
+
+HEADER=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp
+SIZE=1108
+SHA256=82b6cb14f2c3389fd9b1ec0a86e58bbd1345b6a749a09bf2bbabde4b87f6da9e
+    1: #pragma once
+    2: #include <cstddef>
+    3: #include <cstdint>
+    4: 
+    5: namespace sample317_cvf4_cvf5_reference {
+    6: 
+    7: inline constexpr std::uint32_t kReferenceTensor173Index = 173U;
+    8: inline constexpr std::uint32_t kReferenceTensor174Index = 174U;
+    9: inline constexpr std::uint32_t kReferenceTensor175Index = 175U;
+   10: 
+   11: inline constexpr std::size_t kCvf4ConvOutputBytes = 57600U;
+   12: inline constexpr float kCvf4ConvOutputScale = 0.03794609010219574f;
+   13: inline constexpr std::int32_t kCvf4ConvOutputZeroPoint = 0;
+   14: inline constexpr std::uint32_t kCvf4ConvOutputCrc32 = 0x3E530291U;
+   15: 
+   16: inline constexpr std::size_t kCvf5PaddedInputBytes = 58112U;
+   17: inline constexpr float kCvf5PaddedInputScale = 0.03794609010219574f;
+   18: inline constexpr std::int32_t kCvf5PaddedInputZeroPoint = 0;
+   19: inline constexpr std::uint32_t kCvf5PaddedInputCrc32 = 0x2E28ED14U;
+   20: 
+   21: inline constexpr std::size_t kCvf5ConvOutputBytes = 115200U;
+   22: inline constexpr float kCvf5ConvOutputScale = 0.056205339729785919f;
+   23: inline constexpr std::int32_t kCvf5ConvOutputZeroPoint = 0;
+   24: inline constexpr std::uint32_t kCvf5ConvOutputCrc32 = 0x2358722EU;
+   25: 
+   26: }  // namespace sample317_cvf4_cvf5_reference
+
+HEADER=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_ethosu_first_node_reference_20261125_090938.hpp
+SIZE=133033
+SHA256=6548dc64743944e6bc187bf43b80eb709ceba0afb8279c240ddcabf41d5baed7
+    1: #pragma once
+    2: #include <cstddef>
+    3: #include <cstdint>
+    4: 
+    5: namespace sample317_ethosu_reference {
+    6: 
+    7: alignas(16) inline constexpr int8_t kFirstEthosInput[] = {
+    8:     0, -24, 10, 0, 0, 0, 0, -24, 10, 0, 0, 0, 0, -24, 10, 0, 0, 0, 0, -24, 10, 0, 0, 0,
+    9:     0, -27, 10, 0, 0, 0, 0, -27, 14, 0, 0, 0, 0, -27, 10, 0, 0, 0, 0, -27, 14, 0, 0, 0,
+   10:     0, -27, 10, 0, 0, 0, 0, -24, 10, 0, 0, 0, 0, -27, 10, 0, 0, 0, 0, -27, 10, 0, 0, 0,
+   11:     0, -27, 10, 0, 0, 0, 0, -27, 10, 0, 0, 0, 0, -24, 14, 0, 0, 0, 0, -24, 14, 0, 0, 0,
+   12:     0, -24, 14, 0, 0, 0, 0, -24, 10, 0, 0, 0, 0, -27, 10, 0, 0, 0, 0, -27, 10, 0, 0, 0,
+   13:     0, -27, 10, 0, 0, 0, 0, -27, 11, 0, 0, 0, 0, -27, 14, 0, 0, 0, 0, -27, 14, 0, 0, 0,
+   14:     0, -24, 14, 0, 0, 0, 0, -24, 11, 0, 0, 0, 0, -24, 11, 0, 0, 0, 0, -27, 11, 0, 0, 0,
+   15:     0, -27, 11, 0, 0, 0, 0, -27, 14, 0, 0, 0, 0, -24, 14, 0, 0, 0, 0, -27, 11, 0, 0, 0,
+   16:     0, -27, 14, 0, 0, 0, 0, -27, 14, 0, 0, 0, 0, -24, 11, 0, 0, 0, 0, -24, 11, 0, 0, 0,
+   17:     0, -24, 11, 0, 0, 0, 0, -24, 11, 0, 0, 0, 0, -24, 11, 0, 0, 0, 0, -27, 11, 0, 0, 0,
+   18:     0, -27, 14, 0, 0, 0, 0, -27, 14, 0, 0, 0, 0, -27, 11, 0, 0, 0, 0, -24, 14, 0, 0, 0,
+   19:     0, -27, 11, 0, 0, 0, 0, -27, 11, 0, 0, 0, 0, -27, 14, 0, 0, 0, 0, -24, 11, 0, 0, 0,
+   20:     0, -27, 11, 0, 0, 0, 0, -24, 14, 0, 0, 0, 0, -27, 14, 0, 0, 0, 0, -26, 14, 0, 0, 0,
+   21:     0, -26, 11, 0, 0, 0, 0, -26, 11, 0, 0, 0, 0, -24, 14, 0, 0, 0, 0, -26, 14, 0, 0, 0,
+   22:     0, -26, 14, 0, 0, 0, 0, -26, 14, 0, 0, 0, 0, -26, 11, 0, 0, 0, 0, -24, 11, 0, 0, 0,
+   23:     0, -26, 14, 0, 0, 0, 0, -26, 10, 0, 0, 0, 0, -26, 10, 0, 0, 0, 0, -26, 10, 0, 0, 0,
+   24:     0, -24, 14, 0, 0, 0, 0, -26, 14, 0, 0, 0, 0, -24, 14, 0, 0, 0, 0, -26, 10, 0, 0, 0,
+   25:     0, -26, 14, 0, 0, 0, 1, -24, 10, 0, 0, 0, 1, -26, 10, 0, 0, 0, 1, -26, 10, 0, 0, 0,
+   26:     1, -26, 10, 0, 0, 0, 1, -26, 10, 0, 0, 0, 1, -26, 10, 0, 0, 0, 1, -24, 10, 0, 0, 0,
+   27:     1, -25, 14, 0, 0, 0, 1, -25, 10, 0, 0, 0, 1, -24, 10, 0, 0, 0, 1, -25, 14, 0, 0, 0,
+   28:     1, -25, 10, 0, 0, 0, 1, -25, 10, 0, 0, 0, 1, -25, 10, 0, 0, 0, 1, -25, 10, 0, 0, 0,
+   29:     1, -25, 10, 0, 0, 0, 1, -25, 10, 0, 0, 0, 1, -24, 10, 0, 0, 0, 1, -24, 10, 0, 0, 0,
+   30:     1, -25, 10, 0, 0, 0, 1, -24, 10, 0, 0, 0, 1, -25, 10, 0, 0, 0, 1, -24, 14, 0, 0, 0,
+   31:     1, -25, 14, 0, 0, 0, 1, -24, 14, 0, 0, 0, 1, -25, 10, 0, 0, 0, 1, -24, 10, 0, 0, 0,
+   32:     1, -25, 14, 0, 0, 0, 1, -24, 14, 0, 0, 0, 1, -25, 14, 0, 0, 0, 1, -24, 9, 0, 0, 0,
+   33:     1, -25, 9, 0, 0, 0, 1, -24, 9, 0, 0, 0, 1, -25, 9, 0, 0, 0, 1, -25, 9, 0, 0, 0,
+   34:     1, -24, 9, 0, 0, 0, 1, -24, 14, 0, 0, 0, 1, -25, 9, 0, 0, 0, 1, -24, 9, 0, 0, 0,
+   35:     1, -25, 9, 0, 0, 0, 1, -25, 14, 0, 0, 0, 1, -25, 14, 0, 0, 0, 1, -25, 9, 0, 0, 0,
+   36:     1, -25, 9, 0, 0, 0, 1, -25, 9, 0, 0, 0, 1, -24, 14, 0, 0, 0, 1, -25, 9, 0, 0, 0,
+   37:     1, -25, 9, 0, 0, 0, 1, -25, 9, 0, 0, 0, 1, -25, 9, 0, 0, 0, 1, -25, 14, 0, 0, 0,
+   38:     1, -24, 9, 0, 0, 0, 1, -25, 9, 0, 0, 0, 1, -25, 14, 0, 0, 0, 1, -24, 8, 0, 0, 0,
+   39:     1, -25, 14, 0, 0, 0, 1, -25, 8, 0, 0, 0, 1, -25, 14, 0, 0, 0, 1, -25, 14, 0, 0, 0,
+   40:     1, -25, 8, 0, 0, 0, 1, -25, 8, 0, 0, 0, 1, -25, 8, 0, 0, 0, 2, -25, 8, 0, 0, 0,
+   41:     2, -24, 8, 0, 0, 0, 2, -25, 8, 0, 0, 0, 2, -25, 8, 0, 0, 0, 2, -24, 8, 0, 0, 0,
+   42:     2, -25, 8, 0, 0, 0, 2, -24, 14, 0, 0, 0, 2, -25, 8, 0, 0, 0, 2, -25, 14, 0, 0, 0,
+   43:     2, -25, 8, 0, 0, 0, 2, -25, 8, 0, 0, 0, 2, -25, 8, 0, 0, 0, 2, -25, 14, 0, 0, 0,
+   44:     2, -24, 14, 0, 0, 0, 2, -24, 8, 0, 0, 0, 2, -24, 8, 0, 0, 0, 2, -25, 7, 0, 0, 0,
+   45:     2, -25, 14, 0, 0, 0, 2, -25, 7, 0, 0, 0, 2, -24, 7, 0, 0, 0, 2, -25, 14, 0, 0, 0,
+[INFO] 1401 additional lines omitted.
+
+HEADER=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp
+SIZE=57927
+SHA256=64d2306a3d831f8ac37bd7e45b0ca7f59076c85ded9251948cd0d66906cd63cc
+    1: #pragma once
+    2: #include <stdint.h>
+    3: #include <stddef.h>
+    4: 
+    5: namespace sample317_ethosu_cpu_reference {
+    6: alignas(16) inline constexpr int8_t kFirstEthosOutput[] = {
+    7:     0, 7, -5, 3, -1, -10, -9, 5, -14, 2, 3, 1, -4, -5, -16, -5, 0, 7, -5, 3, -1, -10, -9, 5,
+    8:     -14, 2, 3, 1, -4, -5, -16, -5, 1, 7, -5, 3, -1, -9, -9, 5, -14, 1, 3, 1, -4, -6, -17, -6,
+    9:     0, 7, -6, 5, 1, -11, -9, 7, -14, 1, 3, 1, -4, -6, -18, -5, 0, 8, -5, 3, -1, -12, -9, 5,
+   10:     -16, 3, 3, 1, -5, -7, -17, -6, 0, 8, -5, 4, 0, -11, -11, 5, -15, 2, 4, 0, -4, -5, -18, -7,
+   11:     0, 8, -5, 3, -1, -12, -9, 5, -16, 3, 3, 1, -5, -7, -17, -6, -1, 7, -4, 2, -1, -10, -11, 4,
+   12:     -15, 5, 4, 1, -5, -5, -17, -7, 0, 7, -6, 2, -2, -10, -9, 5, -14, 2, 3, 0, -4, -5, -18, -7,
+   13:     0, 7, -5, 3, 0, -10, -9, 6, -15, 2, 3, 2, -5, -7, -18, -5, -1, 7, -6, 3, -1, -11, -10, 6,
+   14:     -15, 3, 3, 1, -4, -6, -19, -6, -1, 7, -6, 3, -1, -11, -10, 6, -15, 3, 3, 1, -4, -6, -19, -6,
+   15:     -2, 7, -6, 4, 0, -13, -11, 7, -14, 3, 4, -1, -4, -5, -18, -6, 0, 7, -6, 3, -1, -13, -10, 5,
+   16:     -15, 2, 4, -1, -3, -6, -16, -6, 1, 8, -4, 3, 1, -11, -10, 3, -14, 2, 4, 1, -4, -6, -14, -6,
+   17:     1, 8, -4, 2, 0, -10, -9, 2, -15, 3, 4, 2, -4, -6, -14, -6, 1, 8, -4, 3, 0, -8, -9, 4,
+   18:     -14, 2, 3, 2, -4, -5, -16, -6, 0, 7, -5, 3, 0, -10, -9, 6, -15, 2, 3, 2, -5, -7, -18, -5,
+   19:     -1, 7, -6, 3, -1, -11, -10, 6, -15, 3, 3, 1, -4, -6, -19, -6, -1, 7, -6, 3, -1, -11, -10, 6,
+   20:     -15, 3, 3, 0, -4, -6, -19, -6, -1, 7, -6, 4, 0, -12, -10, 7, -15, 2, 3, 0, -4, -6, -18, -6,
+   21:     0, 8, -6, 4, 0, -13, -10, 5, -16, 2, 4, 0, -4, -7, -17, -6, 0, 8, -4, 3, 1, -13, -11, 4,
+   22:     -16, 4, 4, 0, -4, -6, -16, -7, 1, 8, -4, 2, -1, -11, -10, 3, -15, 4, 4, 1, -4, -5, -15, -7,
+   23:     1, 7, -4, 3, 0, -9, -10, 3, -14, 3, 4, 1, -4, -5, -15, -6, 1, 7, -5, 3, -1, -10, -9, 5,
+   24:     -14, 1, 3, 1, -4, -6, -16, -6, 0, 8, -5, 4, 0, -10, -9, 6, -15, 2, 3, 2, -5, -7, -17, -5,
+   25:     0, 8, -6, 4, 0, -12, -10, 6, -15, 2, 4, 0, -4, -6, -18, -6, 0, 8, -5, 4, 0, -13, -10, 5,
+   26:     -15, 3, 4, 0, -4, -6, -16, -6, 1, 8, -4, 2, -1, -10, -10, 3, -15, 3, 4, 1, -4, -6, -15, -7,
+   27:     1, 8, -5, 4, 1, -10, -10, 5, -14, 2, 4, 2, -5, -6, -17, -6, 0, 8, -6, 4, 0, -13, -10, 5,
+   28:     -16, 2, 4, 0, -4, -7, -17, -6, 0, 8, -4, 2, 0, -12, -11, 3, -16, 4, 4, 1, -4, -6, -16, -6,
+   29:     0, 7, -4, 2, -1, -10, -10, 3, -15, 4, 4, 0, -4, -4, -16, -7, 0, 7, -5, 3, 0, -10, -9, 4,
+   30:     -14, 2, 3, 1, -4, -6, -15, -6, 0, 7, -5, 3, 0, -10, -9, 4, -14, 2, 3, 1, -4, -6, -15, -6,
+   31:     0, 7, -5, 3, 0, -10, -9, 4, -14, 2, 3, 1, -4, -6, -15, -6, 1, 7, -5, 3, -1, -10, -9, 5,
+   32:     -14, 1, 3, 1, -4, -6, -16, -6, 0, 8, -6, 5, 1, -11, -9, 6, -14, 1, 3, 1, -4, -7, -17, -5,
+   33:     0, 8, -6, 4, 0, -13, -10, 5, -16, 2, 4, 0, -4, -7, -17, -6, 1, 8, -4, 2, 0, -11, -10, 4,
+   34:     -16, 3, 4, 2, -5, -7, -16, -7, -1, 8, -5, 3, 0, -12, -11, 5, -15, 3, 4, 0, -4, -5, -17, -7,
+   35:     1, 8, -5, 2, -2, -11, -9, 4, -15, 2, 3, 1, -4, -6, -16, -6, 1, 8, -5, 3, 1, -9, -10, 4,
+   36:     -15, 3, 3, 2, -5, -7, -17, -6, 0, 8, -6, 4, 0, -12, -10, 6, -15, 2, 4, 0, -4, -6, -18, -6,
+   37:     0, 8, -5, 3, -1, -12, -10, 5, -16, 4, 3, 1, -4, -7, -16, -6, 1, 8, -5, 2, -1, -10, -10, 4,
+   38:     -15, 3, 4, 1, -4, -5, -17, -7, 0, 7, -5, 4, 1, -12, -10, 6, -14, 2, 3, 0, -4, -6, -16, -5,
+   39:     1, 8, -6, 3, -1, -12, -10, 5, -15, 1, 4, 0, -3, -6, -16, -7, 1, 8, -5, 4, 2, -11, -10, 4,
+   40:     -15, 2, 4, 2, -5, -7, -15, -6, 1, 8, -4, 2, -1, -11, -10, 3, -16, 4, 4, 1, -4, -6, -16, -7,
+   41:     0, 8, -4, 3, 0, -10, -10, 4, -15, 3, 4, 1, -4, -6, -17, -7, -1, 7, -5, 4, 0, -12, -10, 6,
+   42:     -14, 2, 4, 0, -4, -5, -17, -6, 1, 8, -6, 4, 0, -12, -9, 4, -14, 1, 4, 0, -3, -6, -15, -6,
+   43:     1, 8, -5, 4, 1, -11, -10, 4, -15, 2, 4, 2, -4, -7, -15, -6, 1, 8, -5, 3, 1, -12, -10, 4,
+   44:     -15, 2, 4, 1, -4, -6, -15, -7, 1, 8, -4, 2, 0, -11, -10, 3, -16, 3, 4, 2, -4, -7, -16, -6,
+   45:     0, 8, -4, 2, 0, -10, -10, 4, -15, 4, 4, 1, -4, -5, -16, -7, 0, 7, -6, 4, 0, -11, -10, 5,
+[INFO] 567 additional lines omitted.
+
+HEADER=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_second_ethosu_builtin_ref_20261204.hpp
+SIZE=171000
+SHA256=89871824baa2e0d08d4e623db1abe7108c5f579e17c71e8c8110937ba49ca364
+    1: #pragma once
+    2: #include <stdint.h>
+    3: #include <stddef.h>
+    4: 
+    5: namespace sample317_second_ethosu_reference {
+    6: alignas(16) inline constexpr int8_t kSecondEthosInput[] = {
+    7:     1, 7, -5, 3, -1, -9, -9, 5, -14, 1, 3, 1, -4, -6, -17, -6, 0, 7, -5, 3, -1, -10, -9, 5,
+    8:     -14, 2, 3, 1, -4, -5, -16, -5, 0, 7, -5, 3, -1, -10, -9, 5, -14, 2, 3, 1, -4, -5, -16, -5,
+    9:     0, 7, -5, 3, -1, -10, -9, 5, -14, 2, 3, 1, -4, -5, -16, -5, 1, 7, -5, 3, -1, -9, -9, 5,
+   10:     -14, 1, 3, 1, -4, -6, -17, -6, 0, 7, -6, 5, 1, -11, -9, 7, -14, 1, 3, 1, -4, -6, -18, -5,
+   11:     0, 8, -5, 3, -1, -12, -9, 5, -16, 3, 3, 1, -5, -7, -17, -6, 0, 8, -5, 4, 0, -11, -11, 5,
+   12:     -15, 2, 4, 0, -4, -5, -18, -7, 0, 8, -5, 3, -1, -12, -9, 5, -16, 3, 3, 1, -5, -7, -17, -6,
+   13:     -1, 7, -4, 2, -1, -10, -11, 4, -15, 5, 4, 1, -5, -5, -17, -7, 0, 7, -6, 2, -2, -10, -9, 5,
+   14:     -14, 2, 3, 0, -4, -5, -18, -7, 0, 7, -5, 3, 0, -10, -9, 6, -15, 2, 3, 2, -5, -7, -18, -5,
+   15:     -1, 7, -6, 3, -1, -11, -10, 6, -15, 3, 3, 1, -4, -6, -19, -6, -1, 7, -6, 3, -1, -11, -10, 6,
+   16:     -15, 3, 3, 1, -4, -6, -19, -6, -2, 7, -6, 4, 0, -13, -11, 7, -14, 3, 4, -1, -4, -5, -18, -6,
+   17:     0, 7, -6, 3, -1, -13, -10, 5, -15, 2, 4, -1, -3, -6, -16, -6, 1, 8, -4, 3, 1, -11, -10, 3,
+   18:     -14, 2, 4, 1, -4, -6, -14, -6, 1, 8, -4, 2, 0, -10, -9, 2, -15, 3, 4, 2, -4, -6, -14, -6,
+   19:     1, 8, -4, 3, 0, -8, -9, 4, -14, 2, 3, 2, -4, -5, -16, -6, 0, 7, -5, 3, 0, -10, -9, 6,
+   20:     -15, 2, 3, 2, -5, -7, -18, -5, -1, 7, -6, 3, -1, -11, -10, 6, -15, 3, 3, 1, -4, -6, -19, -6,
+   21:     -1, 7, -6, 3, -1, -11, -10, 6, -15, 3, 3, 0, -4, -6, -19, -6, -1, 7, -6, 4, 0, -12, -10, 7,
+   22:     -15, 2, 3, 0, -4, -6, -18, -6, 0, 8, -6, 4, 0, -13, -10, 5, -16, 2, 4, 0, -4, -7, -17, -6,
+   23:     0, 8, -4, 3, 1, -13, -11, 4, -16, 4, 4, 0, -4, -6, -16, -7, 1, 8, -4, 2, -1, -11, -10, 3,
+   24:     -15, 4, 4, 1, -4, -5, -15, -7, 1, 7, -4, 3, 0, -9, -10, 3, -14, 3, 4, 1, -4, -5, -15, -6,
+   25:     1, 7, -5, 3, -1, -10, -9, 5, -14, 1, 3, 1, -4, -6, -16, -6, 0, 8, -5, 4, 0, -10, -9, 6,
+   26:     -15, 2, 3, 2, -5, -7, -17, -5, 0, 8, -6, 4, 0, -12, -10, 6, -15, 2, 4, 0, -4, -6, -18, -6,
+   27:     0, 8, -5, 4, 0, -13, -10, 5, -15, 3, 4, 0, -4, -6, -16, -6, 1, 8, -4, 2, -1, -10, -10, 3,
+   28:     -15, 3, 4, 1, -4, -6, -15, -7, 1, 8, -5, 4, 1, -10, -10, 5, -14, 2, 4, 2, -5, -6, -17, -6,
+   29:     0, 8, -6, 4, 0, -13, -10, 5, -16, 2, 4, 0, -4, -7, -17, -6, 0, 8, -4, 2, 0, -12, -11, 3,
+   30:     -16, 4, 4, 1, -4, -6, -16, -6, 0, 7, -4, 2, -1, -10, -10, 3, -15, 4, 4, 0, -4, -4, -16, -7,
+   31:     0, 7, -5, 3, 0, -10, -9, 4, -14, 2, 3, 1, -4, -6, -15, -6, 0, 7, -5, 3, 0, -10, -9, 4,
+   32:     -14, 2, 3, 1, -4, -6, -15, -6, 0, 7, -5, 3, 0, -10, -9, 4, -14, 2, 3, 1, -4, -6, -15, -6,
+   33:     1, 7, -5, 3, -1, -10, -9, 5, -14, 1, 3, 1, -4, -6, -16, -6, 0, 8, -6, 5, 1, -11, -9, 6,
+   34:     -14, 1, 3, 1, -4, -7, -17, -5, 0, 8, -6, 4, 0, -13, -10, 5, -16, 2, 4, 0, -4, -7, -17, -6,
+   35:     1, 8, -4, 2, 0, -11, -10, 4, -16, 3, 4, 2, -5, -7, -16, -7, -1, 8, -5, 3, 0, -12, -11, 5,
+   36:     -15, 3, 4, 0, -4, -5, -17, -7, 1, 8, -5, 2, -2, -11, -9, 4, -15, 2, 3, 1, -4, -6, -16, -6,
+   37:     1, 8, -5, 3, 1, -9, -10, 4, -15, 3, 3, 2, -5, -7, -17, -6, 0, 8, -6, 4, 0, -12, -10, 6,
+   38:     -15, 2, 4, 0, -4, -6, -18, -6, 0, 8, -5, 3, -1, -12, -10, 5, -16, 4, 3, 1, -4, -7, -16, -6,
+   39:     1, 8, -5, 2, -1, -10, -10, 4, -15, 3, 4, 1, -4, -5, -17, -7, 0, 7, -5, 4, 1, -12, -10, 6,
+   40:     -14, 2, 3, 0, -4, -6, -16, -5, 1, 8, -6, 3, -1, -12, -10, 5, -15, 1, 4, 0, -3, -6, -16, -7,
+   41:     1, 8, -5, 4, 2, -11, -10, 4, -15, 2, 4, 2, -5, -7, -15, -6, 1, 8, -4, 2, -1, -11, -10, 3,
+   42:     -16, 4, 4, 1, -4, -6, -16, -7, 0, 8, -4, 3, 0, -10, -10, 4, -15, 3, 4, 1, -4, -6, -17, -7,
+   43:     -1, 7, -5, 4, 0, -12, -10, 6, -14, 2, 4, 0, -4, -5, -17, -6, 1, 8, -6, 4, 0, -12, -9, 4,
+   44:     -14, 1, 4, 0, -3, -6, -15, -6, 1, 8, -5, 4, 1, -11, -10, 4, -15, 2, 4, 2, -4, -7, -15, -6,
+   45:     1, 8, -5, 3, 1, -12, -10, 4, -15, 2, 4, 1, -4, -6, -15, -7, 1, 8, -4, 2, 0, -11, -10, 3,
+[INFO] 1780 additional lines omitted.
+
+HEADER=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp
+SIZE=481339
+SHA256=2a6427b55a688dfdcd4bcdd6a0ab55fa93aeefacc1f15a507ec91bc03c4ef1a8
+    1: #pragma once
+    2: #include <cstdint>
+    3: 
+    4: namespace sample317_vectors {
+    5: 
+    6: alignas(16) static const float kXValues[5400] = {
+    7:     -9.569285437e-03f, -9.998000000e+03f, 3.637775481e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+    8:     -9.569285437e-03f, -9.998000000e+03f, 3.654552996e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+    9:     -8.653381839e-03f, -9.998000000e+03f, 3.671330512e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   10:     -7.737477776e-03f, -1.025105000e+00f, 3.688108325e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   11:     -6.821573712e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   12:     -5.905669648e-03f, -1.025105000e+00f, 3.721663356e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   13:     -4.989765584e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   14:     -4.073861521e-03f, -1.025105000e+00f, 3.755218685e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   15:     -3.157957457e-03f, -9.998000000e+03f, 3.771996200e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   16:     -2.242053393e-03f, -1.025105000e+00f, 3.788774014e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   17:     -1.326149446e-03f, -1.025105000e+00f, 3.805551529e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   18:     -4.102454404e-04f, -1.025105000e+00f, 3.822329044e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   19:     5.056586233e-04f, -1.025105000e+00f, 3.839106858e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   20:     1.421562629e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   21:     2.337466693e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   22:     3.253370756e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   23:     4.169274587e-03f, -9.998000000e+03f, 3.906217217e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   24:     5.085178651e-03f, -1.025105000e+00f, 3.922994733e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   25:     6.001082715e-03f, -1.025105000e+00f, 3.939772546e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   26:     6.916986778e-03f, -1.025105000e+00f, 3.956550062e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   27:     7.832890376e-03f, -1.025105000e+00f, 3.973327577e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   28:     8.748794906e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   29:     8.748794906e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   30:     8.748794906e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   31:     8.748794906e-03f, -9.998000000e+03f, 4.040438235e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   32:     8.748794906e-03f, -9.998000000e+03f, 4.057215750e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   33:     8.748794906e-03f, -1.025026798e+00f, 4.072651267e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   34:     8.748794906e-03f, -1.024870276e+00f, 4.086744487e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   35:     8.748794906e-03f, -1.024635434e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   36:     8.748794906e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   37:     8.748794906e-03f, -1.023931146e+00f, 4.120970666e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   38:     8.748794906e-03f, -1.023461580e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   39:     8.748794906e-03f, -1.022913694e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   40:     8.748794906e-03f, -9.998000000e+03f, 4.143117070e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   41:     8.748794906e-03f, -9.998000000e+03f, 4.147814810e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   42:     8.748794906e-03f, -9.998000000e+03f, 4.151170254e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   43:     8.748794906e-03f, -9.998000000e+03f, 4.153183699e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   44:     8.748794906e-03f, -9.998000000e+03f, 4.153854847e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   45:     8.748794906e-03f, -1.017983198e+00f, 4.153183699e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+[INFO] 4338 additional lines omitted.
+
+HEADER=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.hpp
+SIZE=563915
+SHA256=0b1fbd9aba1ff539c36d6a94ebc2309087b1014e890826fc786f61dee4b82481
+    1: #pragma once
+    2: #include <cstddef>
+    3: #include <cstdint>
+    4: 
+    5: namespace sample317_third_ethosu_reference {
+    6: 
+    7: alignas(16) inline constexpr int8_t kThirdEthosInput[] = {
+    8:     11, -3, 17, 6, 10, -1, -3, 20, 13, 15, 14, 5, -2, 7, -3, 5, 10, 14, 16, 14, 5, 0, 14, 2,
+    9:     -3, -3, -3, -3, 14, -3, 12, 12, 6, -3, 12, 1, 19, 8, -3, 15, 13, 15, 14, 5, -3, 21, -3, 5,
+   10:     14, 1, 16, 11, 5, 4, 19, 11, -3, -3, -3, 2, 14, -3, 15, 19, 10, -3, 17, 1, 10, 8, -3, 20,
+   11:     12, 5, 14, -2, -3, 6, -3, 5, 10, 13, 7, 14, 9, 4, 14, 6, -3, -3, -3, 1, 10, -3, 11, 12,
+   12:     10, -3, 12, 6, 18, 8, -3, 15, 14, 15, 6, 4, -3, 6, -3, -3, 10, 1, 15, 11, 9, 8, 18, 10,
+   13:     -3, -3, -3, 1, 13, -3, 14, 12, 10, -3, 17, 1, 10, 8, -3, 20, 12, 5, 14, -2, -3, 6, -3, 5,
+   14:     10, 13, 7, 14, 9, 4, 14, 6, -3, -3, -3, 1, 10, -3, 11, 12, 6, -3, 12, 1, 19, 8, -3, 15,
+   15:     13, 15, 14, 5, -3, 21, -3, 5, 14, 1, 16, 11, 5, 4, 19, 11, -3, -3, -3, 2, 14, -3, 15, 19,
+   16:     11, -3, 17, 6, 10, -1, -3, 20, 13, 15, 14, 5, -2, 7, -3, 5, 10, 14, 16, 14, 5, 0, 14, 2,
+   17:     -3, -3, -3, -3, 14, -3, 12, 12, 7, -3, 8, 6, 10, 9, -3, 21, 13, 21, 24, 5, -3, 7, -3, 5,
+   18:     7, 1, 26, 9, 5, 9, 9, 11, -3, -3, -3, 2, 14, -3, 15, 19, 7, -3, 12, 2, 19, -1, -3, 16,
+   19:     11, 15, 14, -3, -3, 7, -3, 5, 10, 14, 26, 14, 9, 4, 14, 6, -3, -3, -3, 2, 22, -2, 15, 19,
+   20:     16, -3, 17, 11, 10, 8, -3, 11, 11, 10, 14, 5, -3, -2, -3, -3, 10, 14, 26, 11, 9, 9, 9, 6,
+   21:     -3, -3, -3, -3, 18, -2, 12, 12, 11, -3, 8, 2, 19, -1, -3, 16, 13, 5, 14, 5, -3, -3, -3, 5,
+   22:     10, 14, 16, 14, 15, 9, 14, 6, -3, -3, -3, -3, 18, -3, 12, 27, 11, -3, 12, 2, 10, 24, -3, 16,
+   23:     13, 5, 14, -3, -3, 21, -3, 5, 14, 14, 16, 14, 9, 4, 19, 6, -3, -3, -3, -3, 22, -3, 12, 12,
+   24:     7, -3, 12, 2, 3, 8, -3, 11, 13, 5, 14, 21, -3, -2, -3, 23, 10, 30, 16, 14, 9, 4, 9, 2,
+   25:     -3, -3, -3, -3, 14, -3, 12, 12, 7, -3, 13, -1, 11, -1, -3, 21, 13, 10, 15, 5, -3, 7, -3, 5,
+   26:     10, 14, 16, 15, 10, 0, 9, 3, -3, -3, -3, 2, 14, -3, 15, 20, 7, -3, 8, 2, 10, 9, -3, 16,
+   27:     13, 15, 14, 5, -3, 21, -3, 5, 10, 1, 16, 12, 10, 0, 19, 0, -3, -3, -3, 13, 18, -3, 15, 20,
+   28:     11, -3, 4, 2, 11, 9, -3, 11, 15, 16, 15, 5, -1, -2, -3, 5, 10, 1, 0, 15, 21, 4, 10, 3,
+   29:     -3, -3, -3, 2, 19, -3, 15, 20, 11, -3, 8, 6, 20, 24, -3, 7, 15, 22, 25, -3, -2, 7, -3, -3,
+   30:     10, 1, 0, 12, 15, 9, 14, 22, -3, -3, -3, -3, 19, -3, 12, 13, 16, -3, 13, 12, 20, -1, -3, 11,
+   31:     10, 16, 6, 5, -2, 7, -3, 5, 10, 1, 0, 15, 15, 9, 10, 16, -3, -3, -3, -1, 19, -2, 12, 20,
+   32:     16, -3, 13, 12, 11, -1, -3, 16, 11, 10, 6, -3, -3, -2, -3, 5, 14, 14, 7, 12, 10, 9, 10, 16,
+   33:     -3, -3, -3, -1, 18, -3, 12, 20, 11, -3, 13, 6, 11, 9, -3, 21, 11, 5, 6, 5, -2, 21, -3, 5,
+   34:     18, 14, 17, 15, 5, 4, 14, 6, -3, -3, -3, -3, 19, -3, 12, 13, 16, -3, 13, 2, 4, 9, -3, 16,
+   35:     12, 10, 15, 5, -3, 7, -3, 5, 14, 14, 27, 12, 5, 4, 14, 3, -3, -3, -3, -3, 11, -3, 12, 6,
+   36:     7, -3, 13, -1, 19, -1, -3, 21, 15, 10, 15, 5, -3, 7, -3, -3, 10, 14, 27, 12, 10, 0, 14, 3,
+   37:     -3, -3, -3, 13, 14, -3, 12, 13, 7, -3, 8, -1, 11, 9, -3, 21, 13, 16, 15, 5, -3, 22, -3, 5,
+   38:     11, 1, 17, 12, 10, 0, 20, 0, -3, -3, -3, 13, 19, -3, 12, 20, 7, -3, 8, 2, 11, 9, -3, 16,
+   39:     13, 16, 25, 5, -2, 22, -3, 24, 11, 1, 7, 15, 15, 0, 10, 3, -3, -3, -2, 2, 19, -3, 16, 13,
+   40:     11, -3, 8, 6, 20, 9, -3, 7, 12, 22, 15, 5, -2, 7, -3, 5, 7, 1, 17, 12, 15, 9, 10, 11,
+   41:     -3, -3, -3, -3, 15, -2, 15, 13, 16, -3, 13, 12, 20, -1, -3, 11, 12, 22, 15, -3, -2, -2, -3, -3,
+   42:     10, 14, 7, 12, 15, 9, 6, 11, -3, -3, -3, -3, 23, -2, 15, 20, 21, -3, 13, 12, 20, 9, -3, 11,
+   43:     13, 10, 15, -3, -3, 7, -3, -3, 14, 1, 7, 12, 15, 9, 10, 11, -3, -3, -3, -3, 23, -2, 12, 20,
+   44:     16, -3, 8, 6, 11, 9, -3, 16, 12, 5, 15, 5, -3, 7, -3, 6, 15, 14, 0, 18, 15, 9, 15, 7,
+   45:     -3, -3, -3, -2, 19, -3, 12, 20, 16, -3, 13, 6, 11, 9, -3, 16, 12, 5, 15, 5, -3, 22, -3, 6,
+[INFO] 5986 additional lines omitted.
+
+HEADER=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.json
+SIZE=906
+SHA256=902687f5328c11cc6e1335ede6d3d8b1687dddd29e4fdf6e48378dca1badf7bc
+    1: {
+    2:   "model_sha256": "086db182b88b36b99413aa13e7ff8739a93c5baa01b1c50bab37fc752a98c416",
+    3:   "resolver": "BUILTIN_REF",
+    4:   "preserve_all_tensors": true,
+    5:   "third_ifm": {
+    6:     "name": "/cvf/cvf.4/Pad_output_0_DequantizeLinear_Output",
+    7:     "shape": [
+    8:       1,
+    9:       906,
+   10:       32
+   11:     ],
+   12:     "bytes": 28992,
+   13:     "scale": 0.055356524884700775,
+   14:     "zero_point": 0,
+   15:     "crc32": "d45769c6"
+   16:   },
+   17:   "third_ofm": {
+   18:     "name": "/cvf/cvf.5/Conv_output_0_QuantizeLinear_Output",
+   19:     "shape": [
+   20:       1,
+   21:       900,
+   22:       128
+   23:     ],
+   24:     "bytes": 115200,
+   25:     "scale": 0.05620533972978592,
+   26:     "zero_point": 0,
+   27:     "crc32": "2358722e"
+   28:   },
+   29:   "header": "/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/src/sample317_third_ethosu_builtin_ref_20261204.hpp",
+   30:   "header_bytes": 563915,
+   31:   "header_sha256": "0b1fbd9aba1ff539c36d6a94ebc2309087b1014e890826fc786f61dee4b82481"
+   32: }
+
+============================================================================
+8. ALL FIRMWARE-SOURCE TENSOR REFERENCES
+============================================================================
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:5: #include "sample317_ethosu_first_node_reference_20261125_090938.hpp"
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:6: #include "sample317_second_ethosu_builtin_ref_20261204.hpp"
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:7: #include "sample317_third_ethosu_builtin_ref_20261204.hpp"
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:8: #include "sample317_cvf4_cvf5_builtin_ref_20261204.hpp"
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:12: uint32_t Sample317BoundaryCrc32(const uint8_t* data, uint32_t bytes) {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:26: void Sample317BoundaryReport(
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:48: const uint32_t actual_crc = Sample317BoundaryCrc32(
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:51: const uint32_t reference_crc = Sample317BoundaryCrc32(
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:102: extern "C" void tcn_v6_sample317_ethosu_boundary(
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:113: Sample317BoundaryReport(
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:115: sample317_ethosu_reference::kFirstEthosInput,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:116: static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosInput)),
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:131: sizeof(sample317_ethosu_reference::kFirstEthosOutput));
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:141: Sample317BoundaryReport(
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:145: sample317_ethosu_reference::kFirstEthosOutput,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:157: Sample317BoundaryReport(
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:159: sample317_ethosu_reference::kFirstEthosOutput,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:160: static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosOutput)),
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:202: sizeof(sample317_ethosu_reference::kFirstEthosOutput))) {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:220: sample317_ethosu_reference::kFirstEthosOutput;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:438: sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:443: sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:455: #include "sample317_tcn_v6_vectors.hpp"
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:504: using namespace sample317_vectors;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:532: printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:538: printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:546: printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:553: printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:561: printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:570: printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:576: printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:607: using namespace sample317_vectors;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:699: printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:709: printk("TCN_V6_SAMPLE317_ERROR_COUNTS: gt1e-6=%u gt1e-5=%u "
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:721: printk("TCN_V6_SAMPLE317_CHANNEL: c=%u count=%u RMSE=%f max_abs=%f\n",
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:729: printk("TCN_V6_SAMPLE317_OUTPUTS: ALL_FINITE\n");
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:731: printk("TCN_V6_SAMPLE317_OUTPUTS: NONFINITE_ERROR\n");
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:802: constexpr uint32_t kTcnV6RepeatRuns = 3U;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:806: kTcnV6RepeatRuns);
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:826: for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:888: if (completed_runs != kTcnV6RepeatRuns) {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:901: printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1044: ? sample317_ethosu_reference::kFirstEthosInput
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1057: ? sample317_ethosu_reference::kFirstEthosOutput
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1105: (bytes == sample317_second_ethosu_reference::kSecondEthosInputCount)
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1106: ? sample317_second_ethosu_reference::kSecondEthosInput
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1118: (bytes == sample317_second_ethosu_reference::kSecondEthosOutputCount)
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1119: ? sample317_second_ethosu_reference::kSecondEthosOutput
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1238: sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes)) {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1248: sample317_cvf4_cvf5_reference::kCvf5PaddedInputCrc32;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1251: sample317_cvf4_cvf5_reference::kCvf5PaddedInputBytes);
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1305: reference = sample317_third_ethosu_reference::kThirdEthosInput;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1307: sample317_third_ethosu_reference::kThirdEthosInputCount);
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1309: reference = sample317_third_ethosu_reference::kThirdEthosOutput;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1311: sample317_third_ethosu_reference::kThirdEthosOutputCount);
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1375: sample317_third_ethosu_reference::kThirdEthosInputCrc32,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:1383: sample317_third_ethosu_reference::kThirdEthosOutputCrc32,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp:5: namespace sample317_cvf4_cvf5_reference {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_cvf4_cvf5_builtin_ref_20261204.hpp:26: }  // namespace sample317_cvf4_cvf5_reference
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_ethosu_first_node_reference_20261125_090938.hpp:5: namespace sample317_ethosu_reference {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_ethosu_first_node_reference_20261125_090938.hpp:1446: }  // namespace sample317_ethosu_reference
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp:5: namespace sample317_ethosu_cpu_reference {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_first_ethosu_output_builtin_ref_20261204.hpp:612: }  // namespace sample317_ethosu_cpu_reference
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_second_ethosu_builtin_ref_20261204.hpp:5: namespace sample317_second_ethosu_reference {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_second_ethosu_builtin_ref_20261204.hpp:1825: }  // namespace sample317_second_ethosu_reference
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:4: namespace sample317_vectors {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:4383: }  // namespace sample317_vectors
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.hpp:5: namespace sample317_third_ethosu_reference {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_third_ethosu_builtin_ref_20261204.hpp:6031: }  // namespace sample317_third_ethosu_reference
+FIRMWARE_MATCHES_SHOWN=69
+
+============================================================================
+9. AUDIT SUMMARY
+============================================================================
+PROJECT_PYTHON_FILES=307
+DATASET_CLASS_FOUND=1
+CALIBRATION_SCRIPT_COUNT=1
+FEATHER_EXISTS=1
+CSV_EXISTS=1
+MAINLOOP_EXISTS=1
+
+[IMPORTANT]
+This audit does not generate test tensors or change firmware.
+The next step is to compare the discovered preprocessing with the
+five firmware input tensors and determine the exact sample-index mapping.
+
+AUDIT FINISHED
