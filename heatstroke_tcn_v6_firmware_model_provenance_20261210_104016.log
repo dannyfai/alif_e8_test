@@ -1,0 +1,2273 @@
+
+==============================================================================
+1. ENVIRONMENT AND KEY FILE INTEGRITY
+==============================================================================
+SDK_ROOT=/home/user/sdk-alif
+APP_ROOT=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+SRC_DIR=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src
+BUILD_DIR=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853
+SOAK_BIN=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_soak2000_recovered_candidate_20261209_164752.bin
+QDQ=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_tcn_dw_qdqpair_dup_20261122_221133/heatstroke_tcn_reg_fold2_v6_int8_qdq_qdqpair_dup.tflite
+VELA=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/vela_tcn_dw_qdqpair_dup_legacy_u55_128_size_20261122_223746/heatstroke_tcn_reg_fold2_v6_int8_qdq_qdqpair_dup_vela.tflite
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_soak2000_recovered_candidate_20261209_164752.bin
+EXISTS=True
+SIZE=262624
+MTIME=2026-12-09T16:47:53.562723
+SHA256=3d5dec6d1d1231e7dc2feeec8f42c12cd9bcdc284e24cb0598b3d160793d8b6d
+
+FILE: /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_tcn_dw_qdqpair_dup_20261122_221133/heatstroke_tcn_reg_fold2_v6_int8_qdq_qdqpair_dup.tflite
+EXISTS=True
+SIZE=39612056
+MTIME=2026-11-22T22:11:37.779319
+SHA256=5ac26bfe71f7d01c382736b0261cc1a41b6334daf54667dcab0882d4d0e719c0
+
+FILE: /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/vela_tcn_dw_qdqpair_dup_legacy_u55_128_size_20261122_223746/heatstroke_tcn_reg_fold2_v6_int8_qdq_qdqpair_dup_vela.tflite
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-22T22:37:47.355132
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+==============================================================================
+2. FIRMWARE SOURCE: MODEL DECLARATIONS AND EXPECTED INPUT TYPES
+==============================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+EXISTS=True
+SIZE=46689
+MTIME=2026-12-04T23:23:45.540132
+SHA256=79ef36745cf7515aa8bbfd94b30f22c3ece7970b824bd23603bbaf25a03c7b39
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc (12 matching lines) ---
+   451:     }
+   452: }
+   453: #include "BufAttributes.hpp"
+   454: #include "TcnV6Model.hpp"
+   455: #include "sample317_tcn_v6_vectors.hpp"
+   456: 
+   457: #include <zephyr/kernel.h>
+   458: #include <zephyr/sys/printk.h>
+   459: 
+   460: #include <cmath>
+   461: #include <cstddef>
+   462: #include <cstdint>
+
+   491:     {1, 1800,    6}
+   492: };
+   493: 
+   494: const TfLiteType kExpectedTypes[kInputCount] = {
+   495:     kTfLiteFloat32,
+   496:     kTfLiteInt8,
+   497:     kTfLiteFloat32,
+   498:     kTfLiteFloat32,
+   499:     kTfLiteFloat32
+   500: };
+   501: 
+   502: bool ValidateAndPopulateInputs(tflite::MicroInterpreter* interpreter)
+
+   503: {
+   504:     using namespace sample317_vectors;
+
+   505: 
+   506:     if (interpreter == nullptr) {
+   507:         printk("TCN_V6_ERROR: null interpreter\n");
+   508:         return false;
+   509:     }
+   510: 
+
+   534:             return false;
+   535:         }
+   536: 
+   537:         if (tensor->type != kExpectedTypes[i]) {
+   538:             printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+   539:                    static_cast<unsigned int>(i),
+   540:                    static_cast<int>(tensor->type),
+   541:                    static_cast<int>(kExpectedTypes[i]));
+   542:             return false;
+   543:         }
+   544: 
+   545:         if (tensor->dims->size != kExpectedRanks[i]) {
+
+   546:             printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+   547:                    static_cast<unsigned int>(i));
+   548:             return false;
+   549:         }
+
+   577:     return true;
+   578: }
+   579: 
+   580: bool ValidateOutput(tflite::MicroInterpreter* interpreter)
+   581: {
+   582:     if (interpreter == nullptr) {
+   583:         return false;
+   584:     }
+   585: 
+   586:     TfLiteTensor* output = interpreter->output(0);
+   587: 
+   588:     if (output == nullptr || output->dims == nullptr ||
+
+   602:     return true;
+   603: }
+   604: 
+   605: void ReportOutput(tflite::MicroInterpreter* interpreter)
+   606: {
+   607:     using namespace sample317_vectors;
+   608: 
+   609:     TfLiteTensor* output = interpreter->output(0);
+   610:     const float* values = reinterpret_cast<const float*>(output->data.raw);
+   611:     const float* reference = kReferenceOutput;
+   612: 
+   613:     size_t finite_count = 0;
+
+   737: void MainLoop()
+   738: {
+   739:     using arm::app::fwk::iface::MemoryRegion;
+   740:     using heatstroke_tcn_v6::TcnV6Model;
+   741: 
+   742:     printk("TCN_V6: activation_buf=%p capacity=%u bytes\n",
+   743:            activationBuf,
+   744:            static_cast<unsigned int>(sizeof(activationBuf)));
+   745: 
+   746:     const uint8_t* model_pointer =
+   747:         arm::app::polyu_heatstroke::GetModelPointer();
+   748:     const size_t model_length =
+
+   761:     MemoryRegion model_buffer(
+   762:         const_cast<uint8_t*>(model_pointer), model_length);
+   763: 
+   764:     static TcnV6Model model;
+   765: 
+   766:     if (!model.PrepareResolver()) {
+   767:         printk("TCN_V6_ERROR: resolver preparation failed\n");
+   768:         return;
+   769:     }
+   770: 
+   771:     printk("TCN_V6: initializing TFLM model\n");
+   772: 
+
+   785: 
+   786:     auto* interpreter = model.GetBackendData().m_pInterpreter.get();
+   787: 
+   788:     if (!ValidateAndPopulateInputs(interpreter) ||
+   789:         !ValidateOutput(interpreter)) {
+   790:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+   791:         return;
+   792:     }
+   793: 
+   794:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+   795:            model.ContainsEthosUOperator() ? 1U : 0U);
+   796: 
+
+   830:                run_number, 1U + (pass * 16U));
+   831: 
+   832:         // Restore every original input tensor before each Invoke().
+   833:         if (!ValidateAndPopulateInputs(interpreter)) {
+   834:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+   835:                    run_number);
+   836:             return;
+   837:         }
+   838: 
+   839:         const uint64_t start_cycles = k_cycle_get_64();
+   840:         const bool inference_ok = model.RunInference();
+   841:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+
+
+==============================================================================
+3. LOCATE ALL TcnV6Model FILES IN THE FIRMWARE PROJECT
+==============================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc
+EXISTS=True
+SIZE=5498
+MTIME=2026-11-24T15:39:44.676646
+SHA256=270f74fd1dea99c067e4d2f18d6adbadb5b52c39b6d8dd40448304d90b08c08d
+--- CONTENT (up to 180 lines): /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc ---
+     1: #include "TcnV6Model.hpp"
+     2: 
+     3: #include <zephyr/sys/printk.h>
+     4: 
+     5: #include "tensorflow/lite/micro/kernels/ethosu.h"
+     6: 
+     7: namespace heatstroke_tcn_v6 {
+     8: 
+     9: const tflite::MicroOpResolver& TcnV6Model::GetOpResolver()
+    10: {
+    11:     return m_resolver;
+    12: }
+    13: 
+    14: bool TcnV6Model::PrepareResolver()
+    15: {
+    16:     return EnlistOperations();
+    17: }
+    18: 
+    19: bool TcnV6Model::EnlistOperations()
+    20: {
+    21:     // TflmModel::Init() calls this again. Cache the result so that the
+    22:     // resolver is not populated twice.
+    23:     if (m_resolverAttempted) {
+    24:         return m_resolverOk;
+    25:     }
+    26: 
+    27:     m_resolverAttempted = true;
+    28:     bool ok = true;
+    29: 
+    30: #define TCN6_ADD_OP(label, expression)                                  \
+    31:     do {                                                                \
+    32:         const TfLiteStatus status = (expression);                       \
+    33:         if (status != kTfLiteOk) {                                      \
+    34:             printk("TCN_V6_RESOLVER: Add%s failed: %d\n",               \
+    35:                    label, static_cast<int>(status));                    \
+    36:             ok = false;                                                 \
+    37:         }                                                               \
+    38:     } while (0)
+    39: 
+    40:     // Exactly the 25 built-in operators in the INT8-mask Vela model.
+    41:     TCN6_ADD_OP("Abs",             m_resolver.AddAbs());
+    42:     TCN6_ADD_OP("Add",             m_resolver.AddAdd());
+    43:     TCN6_ADD_OP("BroadcastArgs",   m_resolver.AddBroadcastArgs());
+    44:     TCN6_ADD_OP("BroadcastTo",     m_resolver.AddBroadcastTo());
+    45:     TCN6_ADD_OP("Cast",            m_resolver.AddCast());
+    46:     TCN6_ADD_OP("Concatenation",   m_resolver.AddConcatenation());
+    47: TCN6_ADD_OP("Dequantize",      m_resolver.AddDequantize());
+    48:     TCN6_ADD_OP("Div",             m_resolver.AddDiv());
+    49:     TCN6_ADD_OP("Exp",             m_resolver.AddExp());
+    50:     TCN6_ADD_OP("FullyConnected", m_resolver.AddFullyConnected());
+    51:     TCN6_ADD_OP("Gather",          m_resolver.AddGather());
+    52:     TCN6_ADD_OP("GreaterEqual",    m_resolver.AddGreaterEqual());
+    53: TCN6_ADD_OP("Maximum",         m_resolver.AddMaximum());
+    54:     TCN6_ADD_OP("Mean",            m_resolver.AddMean());
+    55:     TCN6_ADD_OP("MirrorPad",       m_resolver.AddMirrorPad());
+    56:     TCN6_ADD_OP("Mul",             m_resolver.AddMul());
+    57:     TCN6_ADD_OP("Neg",             m_resolver.AddNeg());
+    58:     TCN6_ADD_OP("Quantize",        m_resolver.AddQuantize());
+    59:     TCN6_ADD_OP("Relu",            m_resolver.AddRelu());
+    60:     TCN6_ADD_OP("Reshape",         m_resolver.AddReshape());
+    61:     TCN6_ADD_OP("SelectV2",        m_resolver.AddSelectV2());
+    62:     TCN6_ADD_OP("Sqrt",            m_resolver.AddSqrt());
+    63:     TCN6_ADD_OP("Sub",             m_resolver.AddSub());
+    64:     TCN6_ADD_OP("Sum",             m_resolver.AddSum());
+    65:     TCN6_ADD_OP("Transpose",       m_resolver.AddTranspose());
+    66: 
+    67: #undef TCN6_ADD_OP
+    68: 
+    69:     // AddEthosU() in this SDK can return kTfLiteOk even when the
+    70:     // underlying Register_ETHOSU() returns nullptr. Check it explicitly.
+    71:     TFLMRegistration* native_ethos_registration =
+    72:         tflite::Register_ETHOSU();
+    73: 
+    74:     if (native_ethos_registration == nullptr ||
+    75:         native_ethos_registration->invoke == nullptr) {
+    76:         printk("TCN_V6_RESOLVER: native Ethos-U registration/invoke missing\n");
+    77:         ok = false;
+    78:     } else {
+    79:         const TfLiteStatus status = m_resolver.AddEthosU();
+    80:         if (status != kTfLiteOk) {
+    81:             printk("TCN_V6_RESOLVER: AddEthosU failed: %d\n",
+    82:                    static_cast<int>(status));
+    83:             ok = false;
+    84:         }
+    85:     }
+    86: 
+    87:     // Verify that every built-in registration exists and has an invoke.
+    88:     const tflite::BuiltinOperator expected_ops[] = {
+    89:         tflite::BuiltinOperator_ABS,
+    90:         tflite::BuiltinOperator_ADD,
+    91:         tflite::BuiltinOperator_BROADCAST_ARGS,
+    92:         tflite::BuiltinOperator_BROADCAST_TO,
+    93:         tflite::BuiltinOperator_CAST,
+    94:         tflite::BuiltinOperator_CONCATENATION,
+    95:         tflite::BuiltinOperator_DEQUANTIZE,
+    96:         tflite::BuiltinOperator_DIV,
+    97:         tflite::BuiltinOperator_EXP,
+    98:         tflite::BuiltinOperator_FULLY_CONNECTED,
+    99:         tflite::BuiltinOperator_GATHER,
+   100:         tflite::BuiltinOperator_GREATER_EQUAL,
+   101:         tflite::BuiltinOperator_MAXIMUM,
+   102:         tflite::BuiltinOperator_MEAN,
+   103:         tflite::BuiltinOperator_MIRROR_PAD,
+   104:         tflite::BuiltinOperator_MUL,
+   105:         tflite::BuiltinOperator_NEG,
+   106:         tflite::BuiltinOperator_QUANTIZE,
+   107:         tflite::BuiltinOperator_RELU,
+   108:         tflite::BuiltinOperator_RESHAPE,
+   109:         tflite::BuiltinOperator_SELECT_V2,
+   110:         tflite::BuiltinOperator_SQRT,
+   111:         tflite::BuiltinOperator_SUB,
+   112:         tflite::BuiltinOperator_SUM,
+   113:         tflite::BuiltinOperator_TRANSPOSE
+   114:     };
+   115: 
+   116:     for (const auto op : expected_ops) {
+   117:         const TFLMRegistration* registration = m_resolver.FindOp(op);
+   118:         if (registration == nullptr || registration->invoke == nullptr) {
+   119:             printk("TCN_V6_RESOLVER: missing builtin registration %d\n",
+   120:                    static_cast<int>(op));
+   121:             ok = false;
+   122:         }
+   123:     }
+   124: 
+   125:     const char* ethos_name = tflite::GetString_ETHOSU();
+   126:     const TFLMRegistration* ethos =
+   127:         (ethos_name != nullptr) ? m_resolver.FindOp(ethos_name) : nullptr;
+   128: 
+   129:     if (ethos == nullptr || ethos->invoke == nullptr) {
+   130:         printk("TCN_V6_RESOLVER: custom ethos-u registration not found\n");
+   131:         ok = false;
+   132:     }
+   133: 
+   134:     m_resolverOk = ok;
+   135: 
+   136:     printk("TCN_V6_RESOLVER: builtin_expected=25 custom=ethos-u status=%s\n",
+   137:            m_resolverOk ? "PASS" : "FAIL");
+   138: 
+   139:     return m_resolverOk;
+   140: }
+   141: 
+   142: } // namespace heatstroke_tcn_v6
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/include/TcnV6Model.hpp
+EXISTS=True
+SIZE=568
+MTIME=2026-11-21T21:36:11.405377
+SHA256=439cb0d56ceb245fa01704437f67424fc84b5e0b2de14918732d311edff3ce95
+--- CONTENT (up to 180 lines): /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/include/TcnV6Model.hpp ---
+     1: #ifndef TCN_V6_MODEL_HPP
+     2: #define TCN_V6_MODEL_HPP
+     3: 
+     4: #include "mlek/fwk/tflm/TflmModel.hpp"
+     5: #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
+     6: 
+     7: namespace heatstroke_tcn_v6 {
+     8: 
+     9: class TcnV6Model final : public arm::app::fwk::tflm::TflmModel {
+    10: public:
+    11:     bool PrepareResolver();
+    12: 
+    13: protected:
+    14:     const tflite::MicroOpResolver& GetOpResolver() override;
+    15:     bool EnlistOperations() override;
+    16: 
+    17: private:
+    18:     tflite::MicroMutableOpResolver<29> m_resolver;
+    19:     bool m_resolverAttempted{false};
+    20:     bool m_resolverOk{false};
+    21: };
+    22: 
+    23: } // namespace heatstroke_tcn_v6
+    24: 
+    25: #endif
+
+==============================================================================
+4. SEARCH FIRMWARE SOURCE FOR MODEL POINTERS AND DATA REFERENCES
+==============================================================================
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/CMakeLists.txt ---
+     3: # Ensure the OSPI flash snippet is enabled for external model storage.
+     4: if(NOT ospi-flash IN_LIST SNIPPET)
+     5:     set(SNIPPET ospi-flash ${SNIPPET} CACHE STRING "" FORCE)
+    32: # Force the application-local E8 OSPI overlay.
+    35:     CACHE STRING "E8 OSPI and external model flash overlay" FORCE)
+    99:     src/TcnV6Model.cc
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc ---
+   454: #include "TcnV6Model.hpp"
+   740:     using heatstroke_tcn_v6::TcnV6Model;
+   764:     static TcnV6Model model;
+   802:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+   806:            kTcnV6RepeatRuns);
+   826:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+   888:     if (completed_runs != kTcnV6RepeatRuns) {
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc ---
+     1: #include "TcnV6Model.hpp"
+     9: const tflite::MicroOpResolver& TcnV6Model::GetOpResolver()
+    14: bool TcnV6Model::PrepareResolver()
+    19: bool TcnV6Model::EnlistOperations()
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/include/TcnV6Model.hpp ---
+     9: class TcnV6Model final : public arm::app::fwk::tflm::TflmModel {
+
+TOTAL_SOURCE_MATCHES=18
+
+==============================================================================
+5. BUILD CACHE: WHICH APPLICATION SOURCE DID THIS BUILD USE?
+==============================================================================
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/CMakeCache.txt
+EXISTS=True
+SIZE=32418
+MTIME=2026-12-07T23:08:54.073600
+SHA256=293817748987101c14a3c2148ef2d0cb38261b0e3bf4d4e5bf422d38ccff92e2
+APPLICATION_BINARY_DIR:PATH=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853
+APPLICATION_SOURCE_DIR:PATH=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+BOARD:STRING=alif_e8_dk/ae822fa0e5597xx0/rtss_he
+CONF_FILE:STRING=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/prj.conf;/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/boards/alif_e8_dk_ae822fa0e5597xx0_rtss_he.conf
+DTC_OVERLAY_FILE:STRING=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/boards/alif_e8_common.overlay
+ZEPHYR_BASE:PATH=/home/user/sdk-alif/zephyr
+CMAKE_GENERATOR:INTERNAL=Ninja
+CMAKE_HOME_DIRECTORY:INTERNAL=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/build.ninja
+EXISTS=True
+SIZE=3872292
+MTIME=2026-12-08T08:19:39.398210
+SHA256=8c40f7c942ed93a42ec857532274014619be544d75b875e14166cd1e70fd150a
+
+--- build.ninja lines referencing MainLoop.cc / TcnV6Model ---
+   164: build CMakeFiles/app.dir/src/MainLoop.cc.obj: CXX_COMPILER__app_unscanned_Release /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc || cmake_object_order_depends_target_app
+   166:   DEP_FILE = CMakeFiles/app.dir/src/MainLoop.cc.obj.d
+   184: build CMakeFiles/app.dir/src/TcnV6Model.cc.obj: CXX_COMPILER__app_unscanned_Release /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc || cmake_object_order_depends_target_app
+   186:   DEP_FILE = CMakeFiles/app.dir/src/TcnV6Model.cc.obj.d
+   212: build app/libapp.a: CXX_STATIC_LIBRARY_LINKER__app_Release CMakeFiles/app.dir/src/Main.cc.obj CMakeFiles/app.dir/src/MainLoop.cc.obj CMakeFiles/app.dir/src/ethosu_invoke_wrap.cc.obj CMakeFiles/app.dir/src/TcnV6Model.cc.obj CMakeFiles/app.dir/generated/src/symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj || modules/hal_ethos_u/ethos-u-core-driver/libethosu_core_driver.a modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a modules/tflite-micro/libmodules__tflite-micro.a zephyr/device_ap
+BUILD_NINJA_SOURCE_MATCHES=5
+
+==============================================================================
+6. BUILD OBJECTS, DEPENDENCIES, MAP FILES AND ELF SYMBOLS
+==============================================================================
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/MainLoop.cc.obj
+EXISTS=True
+SIZE=4533264
+MTIME=2026-12-09T15:09:56.981203
+SHA256=c9878b092173899a42bbe0239fdba1ee45735ac366342e2f369d52f2f2dbf946
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/MainLoop.cc.obj.d
+EXISTS=True
+SIZE=37855
+MTIME=2026-12-09T15:09:56.869566
+SHA256=b0c9cc968a0f2b51c1475f794bf8b2044379128ef85fae10c8a50201dc13f6ba
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/zephyr_repeat500.map
+EXISTS=True
+SIZE=2553343
+MTIME=2026-12-09T15:09:58.088089
+SHA256=4385d396bdb7d38e707bc22b227b56fc4610f6bd13a07d2021647eb2dcbc8cd9
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/zephyr_pre0_repeat500.map
+EXISTS=True
+SIZE=2552985
+MTIME=2026-12-09T15:09:57.495155
+SHA256=93ebbc55bea9545dd974a7892e84a48e2257283acde8654c928becf8d5f205df
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-09T16:27:11.780483
+SHA256=b51b92a51dc9a60d1d77367fa4b903d39429c56a3f8f10f52b502706f1c590b4
+
+--- /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.map (188 matching lines) ---
+     3: app/libapp.a(Main.cc.obj)     (--whole-archive)
+     4: app/libapp.a(MainLoop.cc.obj)
+     5:                               (--whole-archive)
+     6: app/libapp.a(ethosu_invoke_wrap.cc.obj)
+
+     7:                               (--whole-archive)
+     8: app/libapp.a(TcnV6Model.cc.obj)
+     9:                               (--whole-archive)
+    10: app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+
+  1085: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj)
+  1086:                               app/libapp.a(TcnV6Model.cc.obj) (arm::app::fwk::tflm::TflmModel::IsInited() const)
+  1087: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmTensor.cc.obj)
+  1088:                               modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj) (arm::app::fwk::tflm::TflmTensor::TflmTensor(TfLiteTensor*))
+
+  1095: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(del_ops.o)
+  1096:                               app/libapp.a(MainLoop.cc.obj) (operator delete(void*, unsigned int))
+  1097: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o)
+  1098:                               app/libapp.a(MainLoop.cc.obj) (__cxa_guard_acquire)
+
+  1099: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard_error.o)
+  1100:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o) (__gnu_cxx::recursive_init_error::~recursive_init_error())
+
+  1159: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strcmp.S.o)
+  1160:                               app/libapp.a(MainLoop.cc.obj) (strcmp)
+  1161: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memchr.c.o)
+  1162:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(string-inst.o) (memchr)
+
+  1163: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memcpy.c.o)
+  1164:                               app/libapp.a(MainLoop.cc.obj) (memcpy)
+  1165: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memmove.c.o)
+  1166:                               modules/tflite-micro/libmodules__tflite-micro.a(circular_buffer.cc.obj) (memmove)
+
+  1167: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memset.c.o)
+  1168:                               app/libapp.a(MainLoop.cc.obj) (memset)
+  1169: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strlen.S.o)
+  1170:                               zephyr/libzephyr.a(cbprintf_packaged.c.obj) (strlen)
+
+  1315: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+  1316:                               app/libapp.a(MainLoop.cc.obj) (__aeabi_uldivmod)
+  1317: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_popcountsi2.o)
+  1318:                               zephyr/libzephyr.a(bitarray.c.obj) (__popcountsi2)
+
+  1352:  .bss           0x0000000000000000        0x0 app/libapp.a(Main.cc.obj)
+  1353:  .group         0x0000000000000000       0x10 app/libapp.a(MainLoop.cc.obj)
+  1354:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+  1355:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1356:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1357:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1358:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1359:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1360:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1361:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1362:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1363:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1364:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1365:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1366:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1367:  .text          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1368:  .data          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1369:  .bss           0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1370:  .text._ZN12_GLOBAL__N_122Sample317BoundaryCrc32EPKhj
+
+  1371:                 0x0000000000000000       0x30 app/libapp.a(MainLoop.cc.obj)
+
+  1372:  .text._ZN12_GLOBAL__N_1L16TcnV6RepeatCrc32EPKaj
+
+  1373:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1374:  .text._ZN12_GLOBAL__N_1L20TcnV6RepeatFillStatsEPNS_22TcnV6RepeatTensorStatsEPKajS3_
+  1375:                 0x0000000000000000       0x72 app/libapp.a(MainLoop.cc.obj)
+
+  1376:  .text._ZL15TcnV6ThirdCrc32PKaj
+  1377:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1378:  .rodata._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE.str1.1
+  1379:                 0x0000000000000000       0x70 app/libapp.a(MainLoop.cc.obj)
+
+  1380:  .text._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE
+  1381:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1382:  .rodata._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj.str1.1
+  1383:                 0x0000000000000000      0x13f app/libapp.a(MainLoop.cc.obj)
+
+  1384:  .text._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj
+
+  1385:                 0x0000000000000000      0x12c app/libapp.a(MainLoop.cc.obj)
+
+  1386:  .rodata.tcn_v6_sample317_ethosu_boundary.str1.1
+
+  1387:                 0x0000000000000000      0x501 app/libapp.a(MainLoop.cc.obj)
+
+  1388:  .text.tcn_v6_sample317_ethosu_boundary
+
+  1389:                 0x0000000000000000      0x5c0 app/libapp.a(MainLoop.cc.obj)
+
+  1390:  .text.tcn_v6_repeat_ethosu_boundary
+
+  1391:                 0x0000000000000000       0x6c app/libapp.a(MainLoop.cc.obj)
+
+  1392:  .text.tcn_v6_repeat_ethosu_profile
+  1393:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1394:  .text.tcn_v6_repeat_ethosu_boundary2
+  1395:                 0x0000000000000000       0x64 app/libapp.a(MainLoop.cc.obj)
+
+  1396:  .text.tcn_v6_repeat_ethosu_profile2
+  1397:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1398:  .text.tcn_v6_repeat_cvf5_staging_capture
+  1399:                 0x0000000000000000        0x2 app/libapp.a(MainLoop.cc.obj)
+
+  1400:  .text.tcn_v6_repeat_third_ethosu_boundary
+  1401:                 0x0000000000000000       0xac app/libapp.a(MainLoop.cc.obj)
+
+  1402:  .text.tcn_v6_repeat_third_ethosu_profile
+  1403:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1404:  .rodata.tcn_v6_repeat_emit_third_summary.str1.1
+  1405:                 0x0000000000000000      0x1a7 app/libapp.a(MainLoop.cc.obj)
+
+  1406:  .text.tcn_v6_repeat_emit_third_summary
+  1407:                 0x0000000000000000       0xc0 app/libapp.a(MainLoop.cc.obj)
+
+  1408:  .rodata.tcn_v6_repeat_emit_second_summary.str1.1
+  1409:                 0x0000000000000000       0xbd app/libapp.a(MainLoop.cc.obj)
+
+  1410:  .text.tcn_v6_repeat_emit_second_summary
+  1411:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1412:  .rodata.tcn_v6_repeat_emit_summary.str1.1
+  1413:                 0x0000000000000000       0xa8 app/libapp.a(MainLoop.cc.obj)
+
+  1414:  .text.tcn_v6_repeat_emit_summary
+  1415:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1416:  .rodata._ZZ26tcn_v6_repeat_emit_summaryE7indices
+  1417:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1418:  .rodata._ZZ33tcn_v6_repeat_emit_second_summaryE7indices
+  1419:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1420:  .rodata._ZZ32tcn_v6_repeat_emit_third_summaryE7indices
+  1421:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1422:  .bss._ZL22g_tcn_v6_third_profile
+  1423:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1424:  .bss._ZL23g_tcn_v6_third_boundary
+  1425:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1426:  .bss._ZN12_GLOBAL__N_1L23g_tcn_v6_second_profileE
+  1427:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1428:  .bss._ZN12_GLOBAL__N_1L28g_tcn_v6_second_output_statsE
+  1429:                 0x0000000000000000       0x54 app/libapp.a(MainLoop.cc.obj)
+
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_final.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-08T10:19:08.345209
+SHA256=b51b92a51dc9a60d1d77367fa4b903d39429c56a3f8f10f52b502706f1c590b4
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.elf
+EXISTS=True
+SIZE=29434360
+MTIME=2026-12-08T08:44:55.052820
+SHA256=37a3a3e0c288dfda2d09ce7b5716246b5392c9d64be5a3f5b1c2c5fa11c2ab89
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_pre0.map
+EXISTS=True
+SIZE=2526929
+MTIME=2026-12-08T08:44:53.990008
+SHA256=0a33e869c546d9fcfcc422a2a81f5d3307b020652dfa93eee1965722f52ba7d2
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_linkercmd_refresh_backup_20261208_101907/zephyr.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-08T08:44:54.623832
+SHA256=b51b92a51dc9a60d1d77367fa4b903d39429c56a3f8f10f52b502706f1c590b4
+
+--- /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_linkercmd_refresh_backup_20261208_101907/zephyr.map (188 matching lines) ---
+     3: app/libapp.a(Main.cc.obj)     (--whole-archive)
+     4: app/libapp.a(MainLoop.cc.obj)
+     5:                               (--whole-archive)
+     6: app/libapp.a(ethosu_invoke_wrap.cc.obj)
+
+     7:                               (--whole-archive)
+     8: app/libapp.a(TcnV6Model.cc.obj)
+     9:                               (--whole-archive)
+    10: app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+
+  1085: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj)
+  1086:                               app/libapp.a(TcnV6Model.cc.obj) (arm::app::fwk::tflm::TflmModel::IsInited() const)
+  1087: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmTensor.cc.obj)
+  1088:                               modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj) (arm::app::fwk::tflm::TflmTensor::TflmTensor(TfLiteTensor*))
+
+  1095: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(del_ops.o)
+  1096:                               app/libapp.a(MainLoop.cc.obj) (operator delete(void*, unsigned int))
+  1097: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o)
+  1098:                               app/libapp.a(MainLoop.cc.obj) (__cxa_guard_acquire)
+
+  1099: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard_error.o)
+  1100:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o) (__gnu_cxx::recursive_init_error::~recursive_init_error())
+
+  1159: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strcmp.S.o)
+  1160:                               app/libapp.a(MainLoop.cc.obj) (strcmp)
+  1161: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memchr.c.o)
+  1162:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(string-inst.o) (memchr)
+
+  1163: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memcpy.c.o)
+  1164:                               app/libapp.a(MainLoop.cc.obj) (memcpy)
+  1165: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memmove.c.o)
+  1166:                               modules/tflite-micro/libmodules__tflite-micro.a(circular_buffer.cc.obj) (memmove)
+
+  1167: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memset.c.o)
+  1168:                               app/libapp.a(MainLoop.cc.obj) (memset)
+  1169: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strlen.S.o)
+  1170:                               zephyr/libzephyr.a(cbprintf_packaged.c.obj) (strlen)
+
+  1315: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+  1316:                               app/libapp.a(MainLoop.cc.obj) (__aeabi_uldivmod)
+  1317: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_popcountsi2.o)
+  1318:                               zephyr/libzephyr.a(bitarray.c.obj) (__popcountsi2)
+
+  1352:  .bss           0x0000000000000000        0x0 app/libapp.a(Main.cc.obj)
+  1353:  .group         0x0000000000000000       0x10 app/libapp.a(MainLoop.cc.obj)
+  1354:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+  1355:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1356:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1357:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1358:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1359:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1360:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1361:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1362:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1363:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1364:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1365:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1366:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1367:  .text          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1368:  .data          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1369:  .bss           0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1370:  .text._ZN12_GLOBAL__N_122Sample317BoundaryCrc32EPKhj
+
+  1371:                 0x0000000000000000       0x30 app/libapp.a(MainLoop.cc.obj)
+
+  1372:  .text._ZN12_GLOBAL__N_1L16TcnV6RepeatCrc32EPKaj
+
+  1373:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1374:  .text._ZN12_GLOBAL__N_1L20TcnV6RepeatFillStatsEPNS_22TcnV6RepeatTensorStatsEPKajS3_
+  1375:                 0x0000000000000000       0x72 app/libapp.a(MainLoop.cc.obj)
+
+  1376:  .text._ZL15TcnV6ThirdCrc32PKaj
+  1377:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1378:  .rodata._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE.str1.1
+  1379:                 0x0000000000000000       0x70 app/libapp.a(MainLoop.cc.obj)
+
+  1380:  .text._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE
+  1381:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1382:  .rodata._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj.str1.1
+  1383:                 0x0000000000000000      0x13f app/libapp.a(MainLoop.cc.obj)
+
+  1384:  .text._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj
+
+  1385:                 0x0000000000000000      0x12c app/libapp.a(MainLoop.cc.obj)
+
+  1386:  .rodata.tcn_v6_sample317_ethosu_boundary.str1.1
+
+  1387:                 0x0000000000000000      0x501 app/libapp.a(MainLoop.cc.obj)
+
+  1388:  .text.tcn_v6_sample317_ethosu_boundary
+
+  1389:                 0x0000000000000000      0x5c0 app/libapp.a(MainLoop.cc.obj)
+
+  1390:  .text.tcn_v6_repeat_ethosu_boundary
+
+  1391:                 0x0000000000000000       0x6c app/libapp.a(MainLoop.cc.obj)
+
+  1392:  .text.tcn_v6_repeat_ethosu_profile
+  1393:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1394:  .text.tcn_v6_repeat_ethosu_boundary2
+  1395:                 0x0000000000000000       0x64 app/libapp.a(MainLoop.cc.obj)
+
+  1396:  .text.tcn_v6_repeat_ethosu_profile2
+  1397:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1398:  .text.tcn_v6_repeat_cvf5_staging_capture
+  1399:                 0x0000000000000000        0x2 app/libapp.a(MainLoop.cc.obj)
+
+  1400:  .text.tcn_v6_repeat_third_ethosu_boundary
+  1401:                 0x0000000000000000       0xac app/libapp.a(MainLoop.cc.obj)
+
+  1402:  .text.tcn_v6_repeat_third_ethosu_profile
+  1403:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1404:  .rodata.tcn_v6_repeat_emit_third_summary.str1.1
+  1405:                 0x0000000000000000      0x1a7 app/libapp.a(MainLoop.cc.obj)
+
+  1406:  .text.tcn_v6_repeat_emit_third_summary
+  1407:                 0x0000000000000000       0xc0 app/libapp.a(MainLoop.cc.obj)
+
+  1408:  .rodata.tcn_v6_repeat_emit_second_summary.str1.1
+  1409:                 0x0000000000000000       0xbd app/libapp.a(MainLoop.cc.obj)
+
+  1410:  .text.tcn_v6_repeat_emit_second_summary
+  1411:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1412:  .rodata.tcn_v6_repeat_emit_summary.str1.1
+  1413:                 0x0000000000000000       0xa8 app/libapp.a(MainLoop.cc.obj)
+
+  1414:  .text.tcn_v6_repeat_emit_summary
+  1415:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1416:  .rodata._ZZ26tcn_v6_repeat_emit_summaryE7indices
+  1417:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1418:  .rodata._ZZ33tcn_v6_repeat_emit_second_summaryE7indices
+  1419:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1420:  .rodata._ZZ32tcn_v6_repeat_emit_third_summaryE7indices
+  1421:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1422:  .bss._ZL22g_tcn_v6_third_profile
+  1423:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1424:  .bss._ZL23g_tcn_v6_third_boundary
+  1425:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1426:  .bss._ZN12_GLOBAL__N_1L23g_tcn_v6_second_profileE
+  1427:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1428:  .bss._ZN12_GLOBAL__N_1L28g_tcn_v6_second_output_statsE
+  1429:                 0x0000000000000000       0x54 app/libapp.a(MainLoop.cc.obj)
+
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_linkercmd_refresh_backup_20261208_101907/zephyr_final.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-08T08:44:54.610681
+SHA256=b51b92a51dc9a60d1d77367fa4b903d39429c56a3f8f10f52b502706f1c590b4
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_linkercmd_refresh_backup_20261208_101907/zephyr.elf
+EXISTS=True
+SIZE=29434360
+MTIME=2026-12-08T08:44:55.052820
+SHA256=37a3a3e0c288dfda2d09ce7b5716246b5392c9d64be5a3f5b1c2c5fa11c2ab89
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/zephyr.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-07T23:08:54.816489
+SHA256=715e92813de6beac45d6f83541bb9f342d6ed4eb33aa0c0223f23bc586f020da
+
+--- /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/zephyr.map (188 matching lines) ---
+     3: app/libapp.a(Main.cc.obj)     (--whole-archive)
+     4: app/libapp.a(MainLoop.cc.obj)
+     5:                               (--whole-archive)
+     6: app/libapp.a(ethosu_invoke_wrap.cc.obj)
+
+     7:                               (--whole-archive)
+     8: app/libapp.a(TcnV6Model.cc.obj)
+     9:                               (--whole-archive)
+    10: app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+
+  1085: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj)
+  1086:                               app/libapp.a(TcnV6Model.cc.obj) (arm::app::fwk::tflm::TflmModel::IsInited() const)
+  1087: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmTensor.cc.obj)
+  1088:                               modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj) (arm::app::fwk::tflm::TflmTensor::TflmTensor(TfLiteTensor*))
+
+  1095: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(del_ops.o)
+  1096:                               app/libapp.a(MainLoop.cc.obj) (operator delete(void*, unsigned int))
+  1097: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o)
+  1098:                               app/libapp.a(MainLoop.cc.obj) (__cxa_guard_acquire)
+
+  1099: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard_error.o)
+  1100:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o) (__gnu_cxx::recursive_init_error::~recursive_init_error())
+
+  1159: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strcmp.S.o)
+  1160:                               app/libapp.a(MainLoop.cc.obj) (strcmp)
+  1161: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memchr.c.o)
+  1162:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(string-inst.o) (memchr)
+
+  1163: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memcpy.c.o)
+  1164:                               app/libapp.a(MainLoop.cc.obj) (memcpy)
+  1165: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memmove.c.o)
+  1166:                               modules/tflite-micro/libmodules__tflite-micro.a(circular_buffer.cc.obj) (memmove)
+
+  1167: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memset.c.o)
+  1168:                               app/libapp.a(MainLoop.cc.obj) (memset)
+  1169: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strlen.S.o)
+  1170:                               zephyr/libzephyr.a(cbprintf_packaged.c.obj) (strlen)
+
+  1315: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+  1316:                               app/libapp.a(MainLoop.cc.obj) (__aeabi_uldivmod)
+  1317: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_popcountsi2.o)
+  1318:                               zephyr/libzephyr.a(bitarray.c.obj) (__popcountsi2)
+
+  1352:  .bss           0x0000000000000000        0x0 app/libapp.a(Main.cc.obj)
+  1353:  .group         0x0000000000000000       0x10 app/libapp.a(MainLoop.cc.obj)
+  1354:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+  1355:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1356:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1357:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1358:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1359:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1360:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1361:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1362:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1363:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1364:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1365:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1366:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1367:  .text          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1368:  .data          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1369:  .bss           0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1370:  .text._ZN12_GLOBAL__N_122Sample317BoundaryCrc32EPKhj
+
+  1371:                 0x0000000000000000       0x30 app/libapp.a(MainLoop.cc.obj)
+
+  1372:  .text._ZN12_GLOBAL__N_1L16TcnV6RepeatCrc32EPKaj
+
+  1373:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1374:  .text._ZN12_GLOBAL__N_1L20TcnV6RepeatFillStatsEPNS_22TcnV6RepeatTensorStatsEPKajS3_
+  1375:                 0x0000000000000000       0x72 app/libapp.a(MainLoop.cc.obj)
+
+  1376:  .text._ZL15TcnV6ThirdCrc32PKaj
+  1377:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1378:  .rodata._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE.str1.1
+  1379:                 0x0000000000000000       0x70 app/libapp.a(MainLoop.cc.obj)
+
+  1380:  .text._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE
+  1381:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1382:  .rodata._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj.str1.1
+  1383:                 0x0000000000000000      0x13f app/libapp.a(MainLoop.cc.obj)
+
+  1384:  .text._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj
+
+  1385:                 0x0000000000000000      0x12c app/libapp.a(MainLoop.cc.obj)
+
+  1386:  .rodata.tcn_v6_sample317_ethosu_boundary.str1.1
+
+  1387:                 0x0000000000000000      0x501 app/libapp.a(MainLoop.cc.obj)
+
+  1388:  .text.tcn_v6_sample317_ethosu_boundary
+
+  1389:                 0x0000000000000000      0x5c0 app/libapp.a(MainLoop.cc.obj)
+
+  1390:  .text.tcn_v6_repeat_ethosu_boundary
+
+  1391:                 0x0000000000000000       0x6c app/libapp.a(MainLoop.cc.obj)
+
+  1392:  .text.tcn_v6_repeat_ethosu_profile
+  1393:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1394:  .text.tcn_v6_repeat_ethosu_boundary2
+  1395:                 0x0000000000000000       0x64 app/libapp.a(MainLoop.cc.obj)
+
+  1396:  .text.tcn_v6_repeat_ethosu_profile2
+  1397:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1398:  .text.tcn_v6_repeat_cvf5_staging_capture
+  1399:                 0x0000000000000000        0x2 app/libapp.a(MainLoop.cc.obj)
+
+  1400:  .text.tcn_v6_repeat_third_ethosu_boundary
+  1401:                 0x0000000000000000       0xac app/libapp.a(MainLoop.cc.obj)
+
+  1402:  .text.tcn_v6_repeat_third_ethosu_profile
+  1403:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1404:  .rodata.tcn_v6_repeat_emit_third_summary.str1.1
+  1405:                 0x0000000000000000      0x1a7 app/libapp.a(MainLoop.cc.obj)
+
+  1406:  .text.tcn_v6_repeat_emit_third_summary
+  1407:                 0x0000000000000000       0xc0 app/libapp.a(MainLoop.cc.obj)
+
+  1408:  .rodata.tcn_v6_repeat_emit_second_summary.str1.1
+  1409:                 0x0000000000000000       0xbd app/libapp.a(MainLoop.cc.obj)
+
+  1410:  .text.tcn_v6_repeat_emit_second_summary
+  1411:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1412:  .rodata.tcn_v6_repeat_emit_summary.str1.1
+  1413:                 0x0000000000000000       0xa8 app/libapp.a(MainLoop.cc.obj)
+
+  1414:  .text.tcn_v6_repeat_emit_summary
+  1415:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1416:  .rodata._ZZ26tcn_v6_repeat_emit_summaryE7indices
+  1417:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1418:  .rodata._ZZ33tcn_v6_repeat_emit_second_summaryE7indices
+  1419:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1420:  .rodata._ZZ32tcn_v6_repeat_emit_third_summaryE7indices
+  1421:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1422:  .bss._ZL22g_tcn_v6_third_profile
+  1423:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1424:  .bss._ZL23g_tcn_v6_third_boundary
+  1425:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1426:  .bss._ZN12_GLOBAL__N_1L23g_tcn_v6_second_profileE
+  1427:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1428:  .bss._ZN12_GLOBAL__N_1L28g_tcn_v6_second_output_statsE
+  1429:                 0x0000000000000000       0x54 app/libapp.a(MainLoop.cc.obj)
+
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/zephyr_final.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-07T23:08:54.801489
+SHA256=715e92813de6beac45d6f83541bb9f342d6ed4eb33aa0c0223f23bc586f020da
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/zephyr.elf
+EXISTS=True
+SIZE=29434464
+MTIME=2026-12-08T08:04:29.600681
+SHA256=24a8fa0e2d8dcfde36f666358596efec4178f3ace9aacebd71b40fc5924d9a32
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/zephyr_pre0.map
+EXISTS=True
+SIZE=2525746
+MTIME=2026-12-07T14:06:19.669375
+SHA256=aa499f178f05463fddb11b5dc45bb4184aecec2f9b847c58bef308fbc568ebc5
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/MainLoop_soak2000.cc
+EXISTS=True
+SIZE=47795
+MTIME=2026-12-09T16:05:25.708545
+SHA256=7c669dc2d541b99a78ab01a2571224f48b0b2a0e66ca5fa68d4f426599c8ba2d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/zephyr_pre0_soak2000.map
+EXISTS=True
+SIZE=2554234
+MTIME=2026-12-09T16:11:18.768133
+SHA256=6006630504bce6730b33c26ed8feebf28635d5eaa89b7aa0ef2333e6bcaa3ccc
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/MainLoop.cc.obj
+EXISTS=True
+SIZE=4534964
+MTIME=2026-12-09T16:11:18.343911
+SHA256=c7f32be7aa9e84604daf7dca4be556ddc7591cbd1a5c21cb902832fa9c6d705d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/MainLoop.cc.obj.d
+EXISTS=True
+SIZE=37832
+MTIME=2026-12-09T16:11:18.215087
+SHA256=10a12a2e084fe17ed558a31f734c16ec980ffa65b3926e0fbed007d83c546ccf
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/zephyr_soak2000.map
+EXISTS=True
+SIZE=2554905
+MTIME=2026-12-09T16:27:11.770483
+SHA256=846cf197fe03c2f1357436c1e5e9f7039cb620d05928375c6d8a26df804811e1
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/finalize3_20261209_162711/zephyr_soak2000.map
+EXISTS=True
+SIZE=2554905
+MTIME=2026-12-09T16:27:11.770483
+SHA256=846cf197fe03c2f1357436c1e5e9f7039cb620d05928375c6d8a26df804811e1
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/MainLoop.cc.obj
+EXISTS=True
+SIZE=4533180
+MTIME=2026-12-09T10:23:50.116105
+SHA256=f2910a362451b5c7c8a3dbc77f567f58c0e64f01073be14065b7e9a3a088dd49
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-08T10:19:08.360348
+SHA256=b51b92a51dc9a60d1d77367fa4b903d39429c56a3f8f10f52b502706f1c590b4
+
+--- /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.map (188 matching lines) ---
+     3: app/libapp.a(Main.cc.obj)     (--whole-archive)
+     4: app/libapp.a(MainLoop.cc.obj)
+     5:                               (--whole-archive)
+     6: app/libapp.a(ethosu_invoke_wrap.cc.obj)
+
+     7:                               (--whole-archive)
+     8: app/libapp.a(TcnV6Model.cc.obj)
+     9:                               (--whole-archive)
+    10: app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+
+  1085: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj)
+  1086:                               app/libapp.a(TcnV6Model.cc.obj) (arm::app::fwk::tflm::TflmModel::IsInited() const)
+  1087: modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmTensor.cc.obj)
+  1088:                               modules/mlek/mlek/mlek/fwk/tflm/libml_framework_tflm.a(TflmModel.cc.obj) (arm::app::fwk::tflm::TflmTensor::TflmTensor(TfLiteTensor*))
+
+  1095: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(del_ops.o)
+  1096:                               app/libapp.a(MainLoop.cc.obj) (operator delete(void*, unsigned int))
+  1097: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o)
+  1098:                               app/libapp.a(MainLoop.cc.obj) (__cxa_guard_acquire)
+
+  1099: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard_error.o)
+  1100:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(guard.o) (__gnu_cxx::recursive_init_error::~recursive_init_error())
+
+  1159: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strcmp.S.o)
+  1160:                               app/libapp.a(MainLoop.cc.obj) (strcmp)
+  1161: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memchr.c.o)
+  1162:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(string-inst.o) (memchr)
+
+  1163: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memcpy.c.o)
+  1164:                               app/libapp.a(MainLoop.cc.obj) (memcpy)
+  1165: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memmove.c.o)
+  1166:                               modules/tflite-micro/libmodules__tflite-micro.a(circular_buffer.cc.obj) (memmove)
+
+  1167: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(memset.c.o)
+  1168:                               app/libapp.a(MainLoop.cc.obj) (memset)
+  1169: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libc.a(strlen.S.o)
+  1170:                               zephyr/libzephyr.a(cbprintf_packaged.c.obj) (strlen)
+
+  1315: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_aeabi_uldivmod.o)
+  1316:                               app/libapp.a(MainLoop.cc.obj) (__aeabi_uldivmod)
+  1317: /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/arm-zephyr-eabi/12.2.0/thumb/v8-m.main+dp/hard/libgcc.a(_popcountsi2.o)
+  1318:                               zephyr/libzephyr.a(bitarray.c.obj) (__popcountsi2)
+
+  1352:  .bss           0x0000000000000000        0x0 app/libapp.a(Main.cc.obj)
+  1353:  .group         0x0000000000000000       0x10 app/libapp.a(MainLoop.cc.obj)
+  1354:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+  1355:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1356:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1357:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1358:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1359:  .group         0x0000000000000000       0x14 app/libapp.a(MainLoop.cc.obj)
+
+  1360:  .group         0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1361:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1362:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1363:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1364:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1365:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1366:  .group         0x0000000000000000        0x8 app/libapp.a(MainLoop.cc.obj)
+
+  1367:  .text          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1368:  .data          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1369:  .bss           0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+
+  1370:  .text._ZN12_GLOBAL__N_122Sample317BoundaryCrc32EPKhj
+
+  1371:                 0x0000000000000000       0x30 app/libapp.a(MainLoop.cc.obj)
+
+  1372:  .text._ZN12_GLOBAL__N_1L16TcnV6RepeatCrc32EPKaj
+
+  1373:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1374:  .text._ZN12_GLOBAL__N_1L20TcnV6RepeatFillStatsEPNS_22TcnV6RepeatTensorStatsEPKajS3_
+  1375:                 0x0000000000000000       0x72 app/libapp.a(MainLoop.cc.obj)
+
+  1376:  .text._ZL15TcnV6ThirdCrc32PKaj
+  1377:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1378:  .rodata._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE.str1.1
+  1379:                 0x0000000000000000       0x70 app/libapp.a(MainLoop.cc.obj)
+
+  1380:  .text._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE
+  1381:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1382:  .rodata._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj.str1.1
+  1383:                 0x0000000000000000      0x13f app/libapp.a(MainLoop.cc.obj)
+
+  1384:  .text._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj
+
+  1385:                 0x0000000000000000      0x12c app/libapp.a(MainLoop.cc.obj)
+
+  1386:  .rodata.tcn_v6_sample317_ethosu_boundary.str1.1
+
+  1387:                 0x0000000000000000      0x501 app/libapp.a(MainLoop.cc.obj)
+
+  1388:  .text.tcn_v6_sample317_ethosu_boundary
+
+  1389:                 0x0000000000000000      0x5c0 app/libapp.a(MainLoop.cc.obj)
+
+  1390:  .text.tcn_v6_repeat_ethosu_boundary
+
+  1391:                 0x0000000000000000       0x6c app/libapp.a(MainLoop.cc.obj)
+
+  1392:  .text.tcn_v6_repeat_ethosu_profile
+  1393:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1394:  .text.tcn_v6_repeat_ethosu_boundary2
+  1395:                 0x0000000000000000       0x64 app/libapp.a(MainLoop.cc.obj)
+
+  1396:  .text.tcn_v6_repeat_ethosu_profile2
+  1397:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1398:  .text.tcn_v6_repeat_cvf5_staging_capture
+  1399:                 0x0000000000000000        0x2 app/libapp.a(MainLoop.cc.obj)
+
+  1400:  .text.tcn_v6_repeat_third_ethosu_boundary
+  1401:                 0x0000000000000000       0xac app/libapp.a(MainLoop.cc.obj)
+
+  1402:  .text.tcn_v6_repeat_third_ethosu_profile
+  1403:                 0x0000000000000000       0x34 app/libapp.a(MainLoop.cc.obj)
+
+  1404:  .rodata.tcn_v6_repeat_emit_third_summary.str1.1
+  1405:                 0x0000000000000000      0x1a7 app/libapp.a(MainLoop.cc.obj)
+
+  1406:  .text.tcn_v6_repeat_emit_third_summary
+  1407:                 0x0000000000000000       0xc0 app/libapp.a(MainLoop.cc.obj)
+
+  1408:  .rodata.tcn_v6_repeat_emit_second_summary.str1.1
+  1409:                 0x0000000000000000       0xbd app/libapp.a(MainLoop.cc.obj)
+
+  1410:  .text.tcn_v6_repeat_emit_second_summary
+  1411:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1412:  .rodata.tcn_v6_repeat_emit_summary.str1.1
+  1413:                 0x0000000000000000       0xa8 app/libapp.a(MainLoop.cc.obj)
+
+  1414:  .text.tcn_v6_repeat_emit_summary
+  1415:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1416:  .rodata._ZZ26tcn_v6_repeat_emit_summaryE7indices
+  1417:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1418:  .rodata._ZZ33tcn_v6_repeat_emit_second_summaryE7indices
+  1419:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1420:  .rodata._ZZ32tcn_v6_repeat_emit_third_summaryE7indices
+  1421:                 0x0000000000000000        0xc app/libapp.a(MainLoop.cc.obj)
+
+  1422:  .bss._ZL22g_tcn_v6_third_profile
+  1423:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1424:  .bss._ZL23g_tcn_v6_third_boundary
+  1425:                 0x0000000000000000       0x90 app/libapp.a(MainLoop.cc.obj)
+
+  1426:  .bss._ZN12_GLOBAL__N_1L23g_tcn_v6_second_profileE
+  1427:                 0x0000000000000000       0x3c app/libapp.a(MainLoop.cc.obj)
+
+  1428:  .bss._ZN12_GLOBAL__N_1L28g_tcn_v6_second_output_statsE
+  1429:                 0x0000000000000000       0x54 app/libapp.a(MainLoop.cc.obj)
+
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_final.map
+EXISTS=True
+SIZE=2526083
+MTIME=2026-12-08T10:19:08.345209
+SHA256=b51b92a51dc9a60d1d77367fa4b903d39429c56a3f8f10f52b502706f1c590b4
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.elf
+EXISTS=True
+SIZE=29434360
+MTIME=2026-12-08T16:02:53.506864
+SHA256=37a3a3e0c288dfda2d09ce7b5716246b5392c9d64be5a3f5b1c2c5fa11c2ab89
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_pre0.map
+EXISTS=True
+SIZE=2526929
+MTIME=2026-12-08T08:44:53.990008
+SHA256=0a33e869c546d9fcfcc422a2a81f5d3307b020652dfa93eee1965722f52ba7d2
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/CMakeFiles/app.dir/src/MainLoop.cc.obj
+EXISTS=True
+SIZE=4533204
+MTIME=2026-12-06T17:17:00.457804
+SHA256=af3262b60ae78bf07da26c68e66f33fd828e94673c1d8c85945754bc521e4276
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+EXISTS=True
+SIZE=46689
+MTIME=2026-12-04T23:23:45.540132
+SHA256=79ef36745cf7515aa8bbfd94b30f22c3ece7970b824bd23603bbaf25a03c7b39
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/CMakeFiles/app.dir/src/MainLoop.cc.obj
+EXISTS=True
+SIZE=4533204
+MTIME=2026-12-06T17:17:00.457804
+SHA256=af3262b60ae78bf07da26c68e66f33fd828e94673c1d8c85945754bc521e4276
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/zephyr_pre0_repeat50.map
+EXISTS=True
+SIZE=2552553
+MTIME=2026-12-09T10:37:56.973042
+SHA256=162fa09f0d82e88cf2ca59d9ccd3158f84bcdc724c2791acd63a52a5746a4403
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/MainLoop.cc.obj
+EXISTS=True
+SIZE=4533256
+MTIME=2026-12-09T10:37:56.383438
+SHA256=799e6caadbcd4cec907effa8ef3b3da7bc27ae7ee41f681a1ebabff2d34bf7cd
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/MainLoop.cc.obj.d
+EXISTS=True
+SIZE=37757
+MTIME=2026-12-09T10:37:56.265831
+SHA256=9e860144bcc0dbc3970bbd3e488a54ab28f034558baa45c162d799ae9a324694
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/zephyr_repeat50.map
+EXISTS=True
+SIZE=2552885
+MTIME=2026-12-09T13:59:13.223446
+SHA256=d3b1827d1faceddaf8c7b036fa1ee293c063865e280d0adc5aef419759c5f159
+
+NM_TOOL=/home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/arm-zephyr-eabi-nm
+NM_ELF=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.elf
+NM_RETURN_CODE=0
+80001960 T MainLoop()
+20000c98 b guard variable for MainLoop()::model
+80002118 t (anonymous namespace)::ValidateAndPopulateInputs(tflite::MicroInterpreter*)
+80015352 T heatstroke_tcn_v6::TcnV6Model::GetOpResolver()
+80015356 T heatstroke_tcn_v6::TcnV6Model::PrepareResolver()
+80002cfc T heatstroke_tcn_v6::TcnV6Model::EnlistOperations()
+8001533c W heatstroke_tcn_v6::TcnV6Model::~TcnV6Model()
+80002298 W heatstroke_tcn_v6::TcnV6Model::~TcnV6Model()
+80002298 W heatstroke_tcn_v6::TcnV6Model::~TcnV6Model()
+80032510 r sample317_vectors::kMissingMask
+800251d0 r sample317_vectors::kCompactValues
+8001fd70 r sample317_vectors::kReferenceOutput
+8002fa90 r sample317_vectors::kWorkerFeatures18
+8002fae0 r sample317_vectors::kXMark
+80033a30 r sample317_vectors::kXValues
+800392f0 R vtable for heatstroke_tcn_v6::TcnV6Model
+20000c9c b MainLoop()::model
+NM_RELEVANT_SYMBOL_COUNT=17
+
+==============================================================================
+7. BUILD CONFIGURATION RELEVANT TO TFLITE / ETHOS-U
+==============================================================================
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.config
+EXISTS=True
+SIZE=45036
+MTIME=2026-12-06T17:15:22.227071
+SHA256=0b0872f0d90485b0e838348dde78f3bbe62bb543140fda7558fdd3bdec0d107c
+CONFIG_DT_HAS_ARM_ETHOS_U_ENABLED=y
+CONFIG_DT_HAS_SNPS_DESIGNWARE_OSPI_ENABLED=y
+# CONFIG_ALIF_ETHOSU_SHELL is not set
+CONFIG_ALIF_ETHOSU_SHELL_THREAD_PRIORITY=10
+CONFIG_ALIF_ETHOSU_SHELL_THREAD_STACKSIZE=1024
+CONFIG_ETHOSU_VERBOSE_LEVEL=1
+# tflite-micro (/home/user/sdk-alif/optional/modules/lib/tflite-micro)
+CONFIG_TENSORFLOW_LITE_MICRO=y
+# CONFIG_TENSORFLOW_LITE_MICRO_CMSIS_NN_KERNELS is not set
+CONFIG_ZEPHYR_TFLITE_MICRO_MODULE=y
+# end of tflite-micro (/home/user/sdk-alif/optional/modules/lib/tflite-micro)
+# hal_ethos_u (/home/user/sdk-alif/modules/hal/ethos_u)
+CONFIG_ARM_ETHOS_U=y
+# Arm Ethos-U NPU configuration
+# CONFIG_ARM_ETHOS_U55_64 is not set
+CONFIG_ARM_ETHOS_U55_128=y
+# CONFIG_ARM_ETHOS_U55_256 is not set
+# CONFIG_ARM_ETHOS_U65_128 is not set
+# CONFIG_ARM_ETHOS_U65_256 is not set
+# CONFIG_ARM_ETHOS_U65_512 is not set
+# CONFIG_ARM_ETHOS_U85_128 is not set
+# CONFIG_ARM_ETHOS_U85_256 is not set
+# CONFIG_ARM_ETHOS_U85_512 is not set
+# CONFIG_ARM_ETHOS_U85_1024 is not set
+# CONFIG_ARM_ETHOS_U85_2048 is not set
+# end of Arm Ethos-U NPU configuration
+CONFIG_ARM_ETHOS_U_NPU_NAME="ethos-u55-128"
+# CONFIG_ARM_ETHOS_U_LOG_LEVEL_NONE is not set
+# CONFIG_ARM_ETHOS_U_LOG_LEVEL_ERR is not set
+CONFIG_ARM_ETHOS_U_LOG_LEVEL_WRN=y
+# CONFIG_ARM_ETHOS_U_LOG_LEVEL_INF is not set
+# CONFIG_ARM_ETHOS_U_LOG_LEVEL_DBG is not set
+# CONFIG_ARM_ETHOS_U_LOG_LEVEL_DEFAULT is not set
+CONFIG_ARM_ETHOS_U_LOG_LEVEL=2
+CONFIG_ZEPHYR_HAL_ETHOS_U_MODULE=y
+# end of hal_ethos_u (/home/user/sdk-alif/modules/hal/ethos_u)
+CONFIG_OSPI1_XIP_REGION="ospi1"
+CONFIG_USE_ALIF_HAL_OSPI=y
+CONFIG_OSPI_FLASH=y
+CONFIG_OSPI_FLASH_IS25WX=y
+CONFIG_OSPI=y
+CONFIG_ALIF_OSPI_FLASH_XIP=y
+CONFIG_MODEL_IN_EXT_FLASH=y
+
+==============================================================================
+8. SEARCH FOR MODEL-SIZED FILES (39,586,336 BYTES)
+==============================================================================
+TARGET_MODEL_SIZE=39586336
+EXACT_SIZE_MATCH_COUNT=9
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128_full_offload_20261123_141827/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T14:30:29.708053
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/vela_tcn_dw_qdqpair_dup_legacy_u55_128_size_20261122_223746/heatstroke_tcn_reg_fold2_v6_int8_qdq_qdqpair_dup_vela.tflite
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-22T22:37:47.355132
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_sample164_build_backup_fcfix_20261123_153726/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T15:09:57.081695
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_gather_build_backup_20261123_162251/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T16:10:38.874407
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_ethosu_u55_backup_20261123_164834/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T16:22:56.085487
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_sample164_pre_fc_rebuild_20261123_153945/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T15:09:57.081695
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_broadcast_to_build_backup_20261123_161034/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T15:39:50.865381
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_gather_build_backup_20261123_162002/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T16:10:38.874407
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128_sample164_validation_20261123_150652/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T17:41:58.487645
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+NAMED_MODEL_OR_OSPI_IMAGE_COUNT=118
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v15_fallback_before_v16_20261207_113439/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T11:24:17.753846
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T23:08:55.110481
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/ospi1_irq97_relinked_check_20261208_101907.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-08T10:19:08.857851
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/soak2000_ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-09T16:47:53.476725
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/candidate_audit_20261209_164959/soak2000_ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-09T16:49:59.870836
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T23:08:55.110481
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-05T14:37:17.498892
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128_full_offload_20261123_141827/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T14:30:29.708053
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/build_heatstroke_work_demand_combo_20261120_170620/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11026208
+MTIME=2026-11-20T17:14:01.225921
+SHA256=b8056848e68ecdb1fc1cd35f65639db6f836b53abf603033f58f90ec7f1003b3
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_first_ethosu_boundary_retry_20261125_092557/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-25T09:28:02.531837
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_boundary_capture_20261205_153109/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-05T18:51:35.471215
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mirrorpad_cmsis_mean_fast_py312_20261124_173849/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-24T17:40:48.616680
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128_broadcastfix/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9789440
+MTIME=2026-11-22T15:11:00.471088
+SHA256=53f1db48ee533ab8c3f75cbb8380ac7f0735ec708a33111b8cc044063babd694
+
+FILE: /home/user/sdk-alif/build_heatstroke_e8_hp_u55_256_directout_arena1a0000_int64castsum_20261118/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11026208
+MTIME=2026-11-18T13:35:34.221499
+SHA256=b8056848e68ecdb1fc1cd35f65639db6f836b53abf603033f58f90ec7f1003b3
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_20261206_171518/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T14:06:20.565350
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_full_diag_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T17:36:40.373926
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_preinvoke_crc_20261127_220823/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-27T22:10:22.073910
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_ofm_sparse_v5_20261201_154344/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T15:45:44.766203
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_invoke_20261127_184029/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-27T18:42:25.750209
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_model_crc_20261124_225307/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-24T22:55:09.348552
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_shadow_bypass_20261127_230126/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-28T08:21:25.560149
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_rowwise_mve_fastpath_quiet_uart_v19_20261207_120944/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T12:09:48.937212
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_q31_nearest_even_int8_conv_dw_20261205_235709/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-05T23:59:09.007126
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_capture_fullboundaries_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T18:33:41.599517
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_addressmap_20261205_135306/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-05T13:55:08.250638
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_byte_diff_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T21:39:51.234432
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal5_fullcapture_20261205_111057/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-05T11:12:56.055141
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v16_fallback_before_v18_20261207_115746/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T11:34:44.343894
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_channel_div_fastpath_quiet_uart_v9b_fallback_before_v10_20261206_232342/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T22:55:50.197417
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_first_ethosu_timeline_20261127_090219/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-27T09:04:17.058524
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128_broadcastfix_gather_int32/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9789416
+MTIME=2026-11-22T15:55:57.532219
+SHA256=b2282ab069e55ccea08eadcd8decee2bcb6c98b356418d268c8b3d6f71eeef8b
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mean_lastaxis_fastpath_quiet_uart_v6_20261206_161154/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T16:13:55.235928
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_cpu_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-04T22:47:52.100997
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ref_kernel_counters_quiet_uart_v3_20261206_091126/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T09:13:25.312188
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_div_direct_broadcast_v14_fallback_before_v15_20261207_112413/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T11:15:38.208074
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_e8_hp_u55_256_directout_arena1a0000_int64castsum_mul_floormod_20261118/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11026208
+MTIME=2026-11-18T13:47:11.704128
+SHA256=b8056848e68ecdb1fc1cd35f65639db6f836b53abf603033f58f90ec7f1003b3
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mve_add_fastpaths_quiet_uart_v13_20261207_105430/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T10:54:35.534222
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cmsis_mve_exp_fastpath_quiet_uart_v11_fallback_before_v12_20261207_103149/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T10:18:26.811437
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_quantize_recip_mul_v16_snapshot_20261207_113439/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T11:34:44.343894
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mve_add_fastpaths_v13_fallback_before_v14_20261207_111135/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T10:54:35.534222
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_e8_hp_u55_256_directout_arena1a0000_int64castsum_mul_floormod_sub_add_20261118/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11026208
+MTIME=2026-11-18T13:57:40.793146
+SHA256=b8056848e68ecdb1fc1cd35f65639db6f836b53abf603033f58f90ec7f1003b3
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v9_poison_edge_sources_20261201/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T17:49:00.128906
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_sum_axis1_fp32_v21_snapshot_20261207_123444/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T12:34:49.789891
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_mul_fastpath_quiet_uart_v8a_fallback_before_v9_20261206_223557/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T18:11:26.692676
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_dispatch_v20_snapshot_20261207_121827/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T12:18:32.582842
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_sum_axis1_fp32_fastpath_v22_v6mean_preserved_20261207_132901/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T13:29:06.024867
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_work_demand_e8_hp_u55_256_tflm_probe_ospi_aa0000_20261119_162426/zephyr/ospi1.bin
+EXISTS=True
+SIZE=18652944
+MTIME=2026-11-19T16:26:37.263270
+SHA256=9f28f06f16074252125cf71749156ddf8a840fdc2002464200d2e6f1786a22a0
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_div_reconstructed_v14_hybrid_v22kernels_20261207_163539/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T16:40:25.552885
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_ofm_prepost_edges_v7_20261201_162000/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T16:14:30.628378
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_e8_hp_u55_256_vela_20261117/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11023200
+MTIME=2026-11-18T11:50:57.662488
+SHA256=4f44b4810c500d25a7ae42d4b721fde30474f4aa0f34efad12f92ef77b8eb90d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ethosu_output_lifetime_20261125_121526/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-25T12:17:28.431710
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_rowwise_mve_v19_snapshot_20261207_120944/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T12:09:48.923213
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_e8_hp_u55_256_directout_arena1a0000_int64castsum_mul_20261118/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11026208
+MTIME=2026-11-18T13:42:43.436502
+SHA256=b8056848e68ecdb1fc1cd35f65639db6f836b53abf603033f58f90ec7f1003b3
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_runtime_inventory_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T18:52:43.018864
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cmsis_mean_fast_py312_20261124_173046/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-24T17:32:45.258156
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_sample317_u55_regreadback_v2_20261126/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-27T08:36:04.989222
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_ofm_region_crc_v6_20261201_160500/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T16:06:22.526638
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_temporal_mirrorpad_fastpath_v2_20261206_094255/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T09:44:58.476457
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9789936
+MTIME=2026-11-21T21:41:56.481834
+SHA256=4731f162c51ed9c48e630aff6acb2136484e70656aae8fc8f439050c0adad870
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_postcompletion_cache_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T19:43:04.585179
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_sample317_validation_py312_20261124_220610/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-24T22:08:08.687003
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_div_hybrid_v22base_directlink_20261207_165323/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T17:00:36.399294
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mirrorpad_fast_20261124_170231/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-24T17:04:28.960882
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_sample317_baseaddr_audit_20261126/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-26T15:39:57.437323
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_wrapcapture_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-04T23:34:01.649312
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_ofm_readback_20261201_145817/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T15:00:14.385282
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_ofm_mismatch_map_v4_20261201_153131/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T15:33:29.666051
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/deployment/heatstroke_tcn_v6_e8_u55_128_20261121_220242/program/ospi1.bin
+EXISTS=True
+SIZE=9789936
+MTIME=2026-11-21T21:41:56.481834
+SHA256=4731f162c51ed9c48e630aff6acb2136484e70656aae8fc8f439050c0adad870
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_op30_register_stream_20261126_104557.bin
+EXISTS=True
+SIZE=896
+MTIME=2026-11-26T10:46:00.835598
+SHA256=ea3ba4189f5a880f31c967c163224676fc5e20d9718511e8ec5ddfc1022808d0
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_sample164_build_backup_fcfix_20261123_153726/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T15:09:57.081695
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_gather_build_backup_20261123_162251/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T16:10:38.874407
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_ethosu_u55_backup_20261123_164834/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T16:22:56.085487
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_sample164_pre_fc_rebuild_20261123_153945/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T15:09:57.081695
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_broadcast_to_build_backup_20261123_161034/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T15:39:50.865381
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_tcn_v6_gather_build_backup_20261123_162002/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T16:10:38.874407
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/beeinventor/test_heatstroke/checkpoints/heatstroke_tcn_v6_op75_verified_before_mirrorpad_stageA_20261205_175028/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-05T17:30:31.230341
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_control_directlink_20261207_195942/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T19:59:43.440807
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_e8_hp_u55_256_directout_arena1a0000_int64castsum_mul_floormod_sub_add_splitv_20261118/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11026208
+MTIME=2026-11-18T14:03:26.836055
+SHA256=b8056848e68ecdb1fc1cd35f65639db6f836b53abf603033f58f90ec7f1003b3
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_boundary_capture_cachefix_20261201_143859/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T14:40:56.680104
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v16_fallback_before_v17_20261207_115125/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T11:34:44.343894
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_forced_range_fullrebuild_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T20:40:12.812871
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_second_partition_capture_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T14:26:30.150212
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_mul_op45_dispatch_fastpath_quiet_uart_v20_20261207_121827/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T12:18:32.596842
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128_broadcastfix_gather_int32_offline_meta_fix_v2/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9789416
+MTIME=2026-11-22T16:24:50.738419
+SHA256=75d34feb05a3501ff8d69dbd8def086455b539e3440efce10d7e8d0b10518197
+
+FILE: /home/user/sdk-alif/build_heatstroke_e8_hp_u55_256_directout_arena1a0000_int64castsum_mul_floormod_sub_20261118/zephyr/ospi1.bin
+EXISTS=True
+SIZE=11026208
+MTIME=2026-11-18T13:52:11.825641
+SHA256=b8056848e68ecdb1fc1cd35f65639db6f836b53abf603033f58f90ec7f1003b3
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_ge_fastpath_quiet_uart_v7e_fallback_20261206_181122/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T17:17:18.840363
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_ifm_shadow_bypass_20261203_094455/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-03T09:46:52.435258
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v10_edge_source_trace_20261201/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T17:58:45.508175
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_work_demand_e8_hp_u55_256_tflm_probe_20261119_125012/zephyr/ospi1.bin
+EXISTS=True
+SIZE=18652944
+MTIME=2026-11-19T13:17:35.715024
+SHA256=9f28f06f16074252125cf71749156ddf8a840fdc2002464200d2e6f1786a22a0
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_div_reconstructed_v14_equivalent_channel_scalar_same_shape_e8_u55_20261207_152224/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T14:06:20.565350
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_third_partition_capture_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T14:54:19.613748
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_e8_u55_128_sample164_validation_20261123_150652/zephyr/ospi1.bin
+EXISTS=True
+SIZE=39586336
+MTIME=2026-11-23T17:41:58.487645
+SHA256=f86bfd3db21cb85ebd31feaf1edf1c949ec1a3b05a7bcad39af4bf622c21a90a
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_first_ethosu_immediate_20261127_153400/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-27T15:35:55.987844
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_ifm_scan_crc_20261127_222019/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-27T22:22:17.669292
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_scalar_mul_fastpath_quiet_uart_v8a_fallback_before_v9b_20261206_225545/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T18:11:26.692676
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_asr_e8/zephyr/ospi1.bin
+EXISTS=True
+SIZE=14488992
+MTIME=2026-11-16T16:06:39.295551
+SHA256=6ca1901ef4cb811eb3fa4cf3bebf78024661f8e3e92e1c4c217a04688792ec7b
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_quiet_repeat_capture_v2_retry_20261127_201459_49922/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-11-27T20:16:58.300408
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_div_scalar_broadcast_fastpath_quiet_uart_v7d_20261206_165353/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-06T16:55:53.025780
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_cvf1_gather_repeat15_cvf5_staging_callback_20261204/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9689984
+MTIME=2026-12-04T19:09:02.921365
+SHA256=4d6f0e2a3f39ddcec4971a597288ee1a51ea5bc3233fc07f8ba2a4a597063cae
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_repeat_finalconv_ifm_v8_1_20261201_fixdecl/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9684208
+MTIME=2026-12-01T16:48:54.406352
+SHA256=0cd9abb79a559017dfebaf75b11c597f9af10fc97cf8f41385d60dbcf6c1cf1d
+
+==============================================================================
+9. BUILD-DIRECTORY BINARY INVENTORY
+==============================================================================
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/zephyr_pre0_repeat500.elf
+EXISTS=True
+SIZE=29432744
+MTIME=2026-12-09T15:09:57.494190
+SHA256=fe0657711a3da026572b8d4e49a59c5f513215665b03a5833d85e4bebfe1460b
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/zephyr_repeat500.elf
+EXISTS=True
+SIZE=29430764
+MTIME=2026-12-09T15:28:22.136635
+SHA256=fbcf078fc58915b3742ad01e11822889f4407fd560c9252990b6321179c947f9
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/zephyr_repeat500_he_reproduced.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-09T15:23:54.754649
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T23:08:55.110481
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_irq97_relinked_candidate_20261208_101907.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-08T10:19:08.898849
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_repeat500_direct_candidate_from_stageelf_20261209_152354.bin
+EXISTS=True
+SIZE=262360
+MTIME=2026-12-09T15:28:22.255632
+SHA256=d3fecb00515cd6ddf7850bf16228d6990d586d0d62e5bf3926266a34fd5bf5d7
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/ospi1_irq97_relinked_check_20261208_101907.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-08T10:19:08.857851
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.elf
+EXISTS=True
+SIZE=29434360
+MTIME=2026-12-08T08:44:55.052820
+SHA256=37a3a3e0c288dfda2d09ce7b5716246b5392c9d64be5a3f5b1c2c5fa11c2ab89
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_pre0.elf
+EXISTS=True
+SIZE=29436488
+MTIME=2026-12-08T08:44:53.988848
+SHA256=4c016a845d5847c62c3d21e685771aeaef81370c8445dac3a3eb6586f95678f9
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_soak2000_recovered_candidate_20261209_164752.bin
+EXISTS=True
+SIZE=262624
+MTIME=2026-12-09T16:47:53.562723
+SHA256=3d5dec6d1d1231e7dc2feeec8f42c12cd9bcdc284e24cb0598b3d160793d8b6d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-08T16:32:37.533803
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_repeat500_direct_candidate_20261209_150953.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-09T15:23:54.754649
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_repeat50_direct_candidate_20261209_103752.bin
+EXISTS=True
+SIZE=262360
+MTIME=2026-12-09T14:24:11.271842
+SHA256=d072889f80040e72cd8ffbbed5bfb3897d467f265e4fe007e0de8417957f86b9
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_linkercmd_refresh_backup_20261208_101907/zephyr.elf
+EXISTS=True
+SIZE=29434360
+MTIME=2026-12-08T08:44:55.052820
+SHA256=37a3a3e0c288dfda2d09ce7b5716246b5392c9d64be5a3f5b1c2c5fa11c2ab89
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/zephyr.elf
+EXISTS=True
+SIZE=29434464
+MTIME=2026-12-08T08:04:29.600681
+SHA256=24a8fa0e2d8dcfde36f666358596efec4178f3ace9aacebd71b40fc5924d9a32
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/zephyr_pre0.elf
+EXISTS=True
+SIZE=29432592
+MTIME=2026-12-07T14:06:19.668375
+SHA256=1d84d33ee2a94eb19935da898fe11bcd653fd6c2d4f3b6405cdf52bdd96981b1
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/zephyr_pre0_soak2000.elf
+EXISTS=True
+SIZE=29433856
+MTIME=2026-12-09T16:11:18.766900
+SHA256=d445a683f7eccbd36bb2f9de3f00beacd627cbca9c4cb61df6a3bee43f0171fa
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/baseline_reproduced.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-09T16:47:53.552723
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/soak2000_ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-09T16:47:53.476725
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/zephyr_soak2000.elf
+EXISTS=True
+SIZE=29431892
+MTIME=2026-12-09T16:49:59.907835
+SHA256=959d364adf4b965d6f3a8038eb8a853de41872d6b4cd6f0262a1c634ccc19719
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/candidate_audit_20261209_164959/baseline_reproduced.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-09T16:49:59.518847
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/candidate_audit_20261209_164959/soak2000_ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-09T16:49:59.870836
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/recovery_validation_v2_20261209_164752/candidate_audit_20261209_164959/soak2000_candidate_recreated.bin
+EXISTS=True
+SIZE=262624
+MTIME=2026-12-09T16:49:59.506847
+SHA256=3d5dec6d1d1231e7dc2feeec8f42c12cd9bcdc284e24cb0598b3d160793d8b6d
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/ospi1.bin
+EXISTS=True
+SIZE=9690576
+MTIME=2026-12-07T23:08:55.110481
+SHA256=0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.elf
+EXISTS=True
+SIZE=29434360
+MTIME=2026-12-08T16:02:53.506864
+SHA256=37a3a3e0c288dfda2d09ce7b5716246b5392c9d64be5a3f5b1c2c5fa11c2ab89
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr_pre0.elf
+EXISTS=True
+SIZE=29436488
+MTIME=2026-12-08T08:44:53.988848
+SHA256=4c016a845d5847c62c3d21e685771aeaef81370c8445dac3a3eb6586f95678f9
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-08T16:32:37.533803
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/zephyr_baseline_reproduced.bin
+EXISTS=True
+SIZE=262796
+MTIME=2026-12-09T14:24:11.261842
+SHA256=e683c59dc07a36457e89dce3555aa098c865611b932d153f4b557025b2223253
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/zephyr_pre0_repeat50.elf
+EXISTS=True
+SIZE=29432736
+MTIME=2026-12-09T10:37:56.972423
+SHA256=1775065ea5ed3fcf2625375fc283c8ed44db4b6738ff34baa50702d24bb4df7a
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/zephyr_repeat50.bin
+EXISTS=True
+SIZE=262360
+MTIME=2026-12-09T14:24:11.271842
+SHA256=d072889f80040e72cd8ffbbed5bfb3897d467f265e4fe007e0de8417957f86b9
+
+FILE: /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/zephyr_repeat50.elf
+EXISTS=True
+SIZE=29430756
+MTIME=2026-12-09T13:59:13.222356
+SHA256=87782b0e485245a96b58f540c5156812bd13f4d46a28901543be1dd45bc7d481
+
+==============================================================================
+10. SOURCE-TO-BUILD TIMESTAMP CHECK
+==============================================================================
+SOURCE /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc mtime=2026-12-04T23:23:45.540132
+SOURCE_MISSING /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.hpp
+OBJECT /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/MainLoop.cc.obj mtime=2026-12-09T15:09:56.981203 size=4533264
+OBJECT /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/MainLoop.cc.obj mtime=2026-12-09T16:11:18.343911 size=4534964
+OBJECT /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/MainLoop.cc.obj mtime=2026-12-09T10:23:50.116105 size=4533180
+OBJECT /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/CMakeFiles/app.dir/src/MainLoop.cc.obj mtime=2026-12-06T17:17:00.457804 size=4533204
+OBJECT /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/CMakeFiles/app.dir/src/MainLoop.cc.obj mtime=2026-12-06T17:17:00.457804 size=4533204
+OBJECT /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/MainLoop.cc.obj mtime=2026-12-09T10:37:56.383438 size=4533256
+
+==============================================================================
+11. SUMMARY
+==============================================================================
+SOAK_BINARY_EXISTS=True
+QDQ_MODEL_EXISTS=True
+VELA_MODEL_EXISTS=True
+FIRMWARE_PROJECT_EXISTS=True
+BUILD_DIRECTORY_EXISTS=True
+TcnV6Model_FILE_COUNT=2
+EXACT_39586336_BYTE_FILE_COUNT=9
+BUILD_MAINLOOP_OBJECT_COUNT=6
+
+AUDIT FINISHED
