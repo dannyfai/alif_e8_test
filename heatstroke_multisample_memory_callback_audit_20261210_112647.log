@@ -1,0 +1,1983 @@
+======================================================================
+HEAT-STROKE TCN V6 - MEMORY AND CALLBACK AUDIT
+======================================================================
+Date:       Thu Dec 10 11:26:47 AM HKT 2026
+Source:     /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+Build:      /home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853
+Input pack: /home/user/sdk-alif/beeinventor/test_heatstroke/generated_multisample_inputs/seed20261210_20261210_100034
+Toolchain:  /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin
+Log:        /home/user/sdk-alif/beeinventor/test_heatstroke/log/heatstroke_multisample_memory_callback_audit_20261210_112647.log
+
+READ-ONLY: no source edits, no build, no flash.
+======================================================================
+
+1. MAINLOOP CALLBACK IMPLEMENTATIONS
+
+--------------------------------------------------------------------
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+--------------------------------------------------------------------
+   100	}  // namespace
+   101	
+   102	extern "C" void tcn_v6_sample317_ethosu_boundary(
+   103	    const int8_t* data,
+   104	    uint32_t bytes,
+   105	    uint32_t invocation_index,
+   106	    uint32_t stage) {
+   107	
+   108	    if (stage == 0U) {
+   109	        printk("TCN_V6_FIRST_ETHOS_INPUT_BEGIN: idx=%u bytes=%u\n",
+   110	               invocation_index, bytes);
+   111	        k_sleep(K_MSEC(35));
+   112	
+   113	        Sample317BoundaryReport(
+   114	            "INPUT", data, bytes,
+   115	            sample317_ethosu_reference::kFirstEthosInput,
+   116	            static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosInput)),
+   117	            invocation_index);
+   118	
+   119	        printk("TCN_V6_FIRST_ETHOS_INPUT_END\n");
+   120	        k_sleep(K_MSEC(35));
+   121	    } else if (stage == 1U) {
+   122	        printk("TCN_V6_FIRST_ETHOS_OUTPUT_BEGIN: idx=%u bytes=%u\n",
+   123	               invocation_index, bytes);
+   124	
+   125	        // Copy immediately before the existing 35ms sleep.
+   126	        // Static storage avoids adding 28.8KB to the thread stack.
+   127	        static int8_t tcn_v6_first_ethos_output_snapshot[28800U];
+   128	
+   129	        const uint32_t tcn_v6_expected_output_bytes =
+   130	            static_cast<uint32_t>(
+   131	                sizeof(sample317_ethosu_reference::kFirstEthosOutput));
+   132	
+   133	        if (bytes == tcn_v6_expected_output_bytes) {
+   134	            for (uint32_t i = 0U; i < bytes; ++i) {
+   135	                tcn_v6_first_ethos_output_snapshot[i] = data[i];
+   136	            }
+   137	
+   138	            printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_BEGIN: idx=%u bytes=%u\n",
+   139	                   invocation_index, bytes);
+   140	
+   141	            Sample317BoundaryReport(
+   142	                "OUTPUT_IMMEDIATE",
+   143	                tcn_v6_first_ethos_output_snapshot,
+   144	                bytes,
+   145	                sample317_ethosu_reference::kFirstEthosOutput,
+   146	                tcn_v6_expected_output_bytes,
+   147	                invocation_index);
+   148	
+   149	            printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_END\n");
+   150	        } else {
+   151	            printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_SKIP: bytes=%u expected=%u\n",
+   152	                   bytes, tcn_v6_expected_output_bytes);
+   153	        }
+   154	
+   155	        k_sleep(K_MSEC(35));
+   156	
+   157	        Sample317BoundaryReport(
+   158	            "OUTPUT_AFTER_35MS", data, bytes,
+   159	            sample317_ethosu_reference::kFirstEthosOutput,
+   160	            static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosOutput)),
+   161	            invocation_index);
+   162	
+   163	
+   164	        // Compare the live output with the snapshot captured at callback entry.
+   165	        if (bytes == tcn_v6_expected_output_bytes) {
+   166	            uint32_t changed_bytes = 0U;
+   167	            uint32_t first_changed = 0xFFFFFFFFU;
+   168	            uint32_t max_change = 0U;
+   169	
+   170	            for (uint32_t i = 0U; i < bytes; ++i) {
+   171	                const int delta =
+   172	                    static_cast<int>(data[i]) -
+   173	                    static_cast<int>(
+   174	                        tcn_v6_first_ethos_output_snapshot[i]);
+   175	
+   176	                if (delta != 0) {
+   177	                    ++changed_bytes;
+   178	
+   179	                    if (first_changed == 0xFFFFFFFFU) {
+   180	                        first_changed = i;
+   181	                    }
+   182	
+   183	                    const uint32_t abs_delta =
+   184	                        static_cast<uint32_t>(
+   185	                            delta < 0 ? -delta : delta);
+   186	
+   187	                    if (abs_delta > max_change) {
+   188	                        max_change = abs_delta;
+   189	                    }
+   190	                }
+   191	            }
+   192	
+   193	            printk("TCN_V6_FIRST_ETHOS_BUFFER_STABILITY: "
+   194	                   "bytes=%u changed_bytes=%u first_changed=%u "
+   195	                   "max_change=%u\n",
+   196	                   bytes, changed_bytes, first_changed, max_change);
+   197	        }
+   198	
+   199	        // Time/channel localization of the first Ethos-U output mismatch.
+   200	        // Tensor 54 is [1, 900, 32] INT8.
+   201	        if (bytes == static_cast<uint32_t>(
+   202	                sizeof(sample317_ethosu_reference::kFirstEthosOutput))) {
+   203	            constexpr uint32_t kRows = 900U;
+   204	            constexpr uint32_t kChannels = 32U;
+   205	            constexpr uint32_t kWindowRows = 60U;
+   206	            constexpr uint32_t kWindows = 15U;
+   207	            constexpr uint32_t kBitmapBytes = (kRows + 7U) / 8U;
+   208	            constexpr uint32_t kFirstSamples = 30U;
+   209	            constexpr uint32_t kSavedRuns = 16U;
+   210	
+   211	            struct MismatchSample {
+   212	                uint16_t time;
+   213	                uint8_t channel;
+   214	                int8_t actual;
+   215	                int8_t reference;
+   216	            };
+   217	
+   218	            const int8_t* actual = tcn_v6_first_ethos_output_snapshot;
+   219	            const int8_t* reference =
+   220	                sample317_ethosu_reference::kFirstEthosOutput;
+   221	
+   222	            uint8_t affected_time_bitmap[kBitmapBytes] = {};
+   223	            uint32_t channel_count[kChannels] = {};
+   224	            uint32_t channel_max[kChannels] = {};
+   225	            uint32_t window_count[kWindows] = {};
+   226	            uint32_t window_rows[kWindows] = {};
+   227	            uint32_t window_max[kWindows] = {};
+   228	            uint32_t window_first[kWindows];
+   229	            uint32_t window_last[kWindows] = {};
+   230	            MismatchSample first_samples[kFirstSamples] = {};
+   231	            uint32_t first_sample_count = 0U;
+   232	
+   233	            uint32_t total_mismatches = 0U;
+   234	            uint32_t affected_rows = 0U;
+   235	            uint32_t global_max_abs = 0U;
+   236	            uint32_t run_count = 0U;
+   237	            uint32_t singleton_runs = 0U;
+   238	            uint32_t longest_run = 0U;
+   239	            uint32_t longest_run_start = 0U;
+   240	            uint32_t longest_run_end = 0U;
+   241	            uint32_t current_run = 0U;
+   242	            uint32_t current_run_start = 0U;
+   243	            uint32_t saved_run_count = 0U;
+   244	            uint16_t saved_run_start[kSavedRuns] = {};
+   245	            uint16_t saved_run_end[kSavedRuns] = {};
+   246	            bool in_run = false;
+   247	
+   248	            for (uint32_t w = 0U; w < kWindows; ++w) {
+   249	                window_first[w] = 0xFFFFFFFFU;
+   250	            }
+   251	
+   252	            for (uint32_t t = 0U; t < kRows; ++t) {
+   253	                const uint32_t window = t / kWindowRows;
+   254	                uint32_t row_mismatches = 0U;
+   255	                uint32_t row_max_abs = 0U;
+   256	                uint32_t channel_mask = 0U;
+   257	
+   258	                for (uint32_t c = 0U; c < kChannels; ++c) {
+   259	                    const uint32_t index = t * kChannels + c;
+   260	                    const int diff =
+   261	                        static_cast<int>(actual[index]) -
+   262	                        static_cast<int>(reference[index]);
+   263	
+   264	                    if (diff != 0) {
+   265	                        const uint32_t abs_diff =
+   266	                            static_cast<uint32_t>(diff < 0 ? -diff : diff);
+   267	
+   268	                        channel_mask |= (1UL << c);
+   269	                        ++row_mismatches;
+   270	                        ++channel_count[c];
+   271	
+   272	                        if (abs_diff > channel_max[c])
+   273	                            channel_max[c] = abs_diff;
+   274	                        if (abs_diff > row_max_abs)
+   275	                            row_max_abs = abs_diff;
+   276	                        if (abs_diff > global_max_abs)
+   277	                            global_max_abs = abs_diff;
+   278	
+   279	                        if (first_sample_count < kFirstSamples) {
+   280	                            MismatchSample& sample =
+   281	                                first_samples[first_sample_count++];
+   282	                            sample.time = static_cast<uint16_t>(t);
+   283	                            sample.channel = static_cast<uint8_t>(c);
+   284	                            sample.actual = actual[index];
+   285	                            sample.reference = reference[index];
+   286	                        }
+   287	                    }
+   288	                }
+   289	
+   290	                if (channel_mask != 0U) {
+   291	                    affected_time_bitmap[t >> 3U] |=
+   292	                        static_cast<uint8_t>(1U << (7U - (t & 7U)));
+   293	
+   294	                    ++affected_rows;
+   295	                    total_mismatches += row_mismatches;
+   296	                    window_count[window] += row_mismatches;
+   297	                    ++window_rows[window];
+   298	
+   299	                    if (window_first[window] == 0xFFFFFFFFU)
+   300	                        window_first[window] = t;
+   301	                    window_last[window] = t;
+   302	
+   303	                    if (row_max_abs > window_max[window])
+   304	                        window_max[window] = row_max_abs;
+   305	
+   306	                    if (!in_run) {
+   307	                        in_run = true;
+   308	                        current_run = 0U;
+   309	                        current_run_start = t;
+   310	                    }
+   311	                    ++current_run;
+   312	                } else if (in_run) {
+   313	                    ++run_count;
+   314	                    if (current_run == 1U)
+   315	                        ++singleton_runs;
+   316	
+   317	                    if (current_run > longest_run) {
+   318	                        longest_run = current_run;
+   319	                        longest_run_start = current_run_start;
+   320	                        longest_run_end = t - 1U;
+   321	                    }
+   322	
+   323	                    if (saved_run_count < kSavedRuns) {
+   324	                        saved_run_start[saved_run_count] =
+   325	                            static_cast<uint16_t>(current_run_start);
+   326	                        saved_run_end[saved_run_count] =
+   327	                            static_cast<uint16_t>(t - 1U);
+   328	                        ++saved_run_count;
+   329	                    }
+   330	                    in_run = false;
+   331	                }
+   332	            }
+   333	
+   334	            if (in_run) {
+   335	                ++run_count;
+   336	                if (current_run == 1U)
+   337	                    ++singleton_runs;
+   338	
+   339	                if (current_run > longest_run) {
+   340	                    longest_run = current_run;
+   341	                    longest_run_start = current_run_start;
+   342	                    longest_run_end = kRows - 1U;
+   343	                }
+   344	
+   345	                if (saved_run_count < kSavedRuns) {
+   346	                    saved_run_start[saved_run_count] =
+   347	                        static_cast<uint16_t>(current_run_start);
+   348	                    saved_run_end[saved_run_count] =
+   349	                        static_cast<uint16_t>(kRows - 1U);
+   350	                    ++saved_run_count;
+   351	                }
+   352	            }
+   353	
+   354	            printk("TCN_V6_FIRST_ETHOS_TIMELINE: rows=%u channels=%u "
+   355	                   "bytes=%u mismatches=%u affected_rows=%u max_abs=%u "
+   356	                   "runs=%u singleton_runs=%u longest_run=%u "
+   357	                   "longest_range=%u-%u\n",
+   358	                   kRows, kChannels, bytes, total_mismatches, affected_rows,
+   359	                   global_max_abs, run_count, singleton_runs, longest_run,
+   360	                   longest_run_start, longest_run_end);
+   361	
+   362	            for (uint32_t base = 0U; base < kChannels; base += 8U) {
+   363	                printk("TCN_V6_FIRST_ETHOS_TIMELINE_CHANNELS: base=%u "
+   364	                       "count=%u,%u,%u,%u,%u,%u,%u,%u "
+   365	                       "max=%u,%u,%u,%u,%u,%u,%u,%u\n",
+   366	                       base,
+   367	                       channel_count[base + 0U], channel_count[base + 1U],
+   368	                       channel_count[base + 2U], channel_count[base + 3U],
+   369	                       channel_count[base + 4U], channel_count[base + 5U],
+   370	                       channel_count[base + 6U], channel_count[base + 7U],
+   371	                       channel_max[base + 0U], channel_max[base + 1U],
+   372	                       channel_max[base + 2U], channel_max[base + 3U],
+   373	                       channel_max[base + 4U], channel_max[base + 5U],
+   374	                       channel_max[base + 6U], channel_max[base + 7U]);
+   375	                k_sleep(K_MSEC(10));
+   376	            }
+   377	
+   378	            for (uint32_t w = 0U; w < kWindows; ++w) {
+   379	                printk("TCN_V6_FIRST_ETHOS_TIMELINE_WINDOW: range=%u-%u "
+   380	                       "mismatches=%u affected_rows=%u max_abs=%u "
+   381	                       "first=%u last=%u\n",
+   382	                       w * kWindowRows, (w + 1U) * kWindowRows - 1U,
+   383	                       window_count[w], window_rows[w], window_max[w],
+   384	                       window_rows[w] ? window_first[w] : 0U,
+   385	                       window_rows[w] ? window_last[w] : 0U);
+   386	                k_sleep(K_MSEC(10));
+   387	            }
+   388	
+   389	            printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUNS: saved=%u total=%u\n",
+   390	                   saved_run_count, run_count);
+   391	
+   392	            for (uint32_t r = 0U; r < saved_run_count; ++r) {
+   393	                printk("TCN_V6_FIRST_ETHOS_TIMELINE_RUN: start=%u end=%u "
+   394	                       "rows=%u\n",
+   395	                       static_cast<unsigned int>(saved_run_start[r]),
+   396	                       static_cast<unsigned int>(saved_run_end[r]),
+   397	                       static_cast<unsigned int>(
+   398	                           saved_run_end[r] - saved_run_start[r] + 1U));
+   399	                k_sleep(K_MSEC(5));
+   400	            }
+   401	
+   402	            // 900-bit bitmap: time 0 is the most significant bit of byte 0.
+   403	            // A set bit means at least one of the 32 channels differs.
+   404	            for (uint32_t offset = 0U; offset < kBitmapBytes; offset += 16U) {
+   405	                printk("TCN_V6_FIRST_ETHOS_TIMELINE_BITMAP: byte_offset=%u hex=",
+   406	                       offset);
+   407	                const uint32_t end =
+   408	                    (offset + 16U < kBitmapBytes) ?
+   409	                    offset + 16U : kBitmapBytes;
+   410	
+   411	                for (uint32_t j = offset; j < end; ++j) {
+   412	                    printk("%02x",
+   413	                           static_cast<unsigned int>(affected_time_bitmap[j]));
+   414	                }
+   415	                printk("\n");
+   416	                k_sleep(K_MSEC(10));
+   417	            }
+   418	
+   419	            printk("TCN_V6_FIRST_ETHOS_TIMELINE_FIRST_MISMATCHES: count=%u\n",
+   420	                   first_sample_count);
+   421	
+   422	            for (uint32_t i = 0U; i < first_sample_count; ++i) {
+   423	                const MismatchSample& sample = first_samples[i];
+   424	                printk("TCN_V6_FIRST_ETHOS_TIMELINE_DIFF: time=%u channel=%u "
+   425	                       "actual=%d reference=%d\n",
+   426	                       static_cast<unsigned int>(sample.time),
+   427	                       static_cast<unsigned int>(sample.channel),
+   428	                       static_cast<int>(sample.actual),
+   429	                       static_cast<int>(sample.reference));
+   430	                if ((i % 5U) == 4U)
+   431	                    k_sleep(K_MSEC(10));
+   432	            }
+   433	
+   434	            printk("TCN_V6_FIRST_ETHOS_TIMELINE_END: mismatches=%u "
+   435	                   "expected_bytes=%u\n",
+   436	                   total_mismatches,
+   437	                   static_cast<uint32_t>(
+   438	                       sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+   439	        } else {
+   440	            printk("TCN_V6_FIRST_ETHOS_TIMELINE_SKIP: bytes=%u expected=%u\n",
+   441	                   bytes,
+   442	                   static_cast<uint32_t>(
+   443	                       sizeof(sample317_ethosu_reference::kFirstEthosOutput)));
+   444	        }
+   445	
+   446	        printk("TCN_V6_FIRST_ETHOS_OUTPUT_END\n");
+   447	        k_sleep(K_MSEC(35));
+   448	    } else {
+   449	        printk("TCN_V6_FIRST_ETHOS_INVALID_STAGE=%u\n", stage);
+   450	        k_sleep(K_MSEC(35));
+   451	    }
+   452	}
+   453	#include "BufAttributes.hpp"
+   454	#include "TcnV6Model.hpp"
+   455	#include "sample317_tcn_v6_vectors.hpp"
+
+2. ETHOS-U INVOKE WRAPPER
+
+--------------------------------------------------------------------
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc
+--------------------------------------------------------------------
+     1	#include <stddef.h>
+     2	#include <stdint.h>
+     3	
+     4	#include <ethosu_driver.h>
+     5	#include <zephyr/kernel.h>
+     6	#include <zephyr/sys/printk.h>
+     7	
+     8	extern "C" int __real_ethosu_invoke_v3(
+     9	    struct ethosu_driver *drv,
+    10	    const void *custom_data_ptr,
+    11	    const int custom_data_size,
+    12	    uint64_t *const base_addr,
+    13	    const size_t *base_addr_size,
+    14	    const int num_base_addr,
+    15	    void *user_arg);
+    16	
+    17	namespace {
+    18	
+    19	constexpr uint32_t kRunCount = 3U;
+    20	constexpr uint32_t kKnownPartitionCount = 4U;
+    21	constexpr uint32_t kCapturePartitionCount = 6U;
+    22	
+    23	constexpr uint32_t kOrdinal5InputCount = 7U;
+    24	constexpr uint32_t kOrdinal5OutputCount = 7U;
+    25	
+    26	constexpr uint32_t kOrdinal6DescriptorCount = 6U;
+    27	
+    28	constexpr uint32_t kOrdinal6DescriptorBytes[kOrdinal6DescriptorCount] = {
+    29	    9526608U,
+    30	    2372448U,
+    31	    2372448U,
+    32	    14400U,
+    33	    28800U,
+    34	    28800U
+    35	};
+    36	
+    37	constexpr const char *kOrdinal6DescriptorNames[kOrdinal6DescriptorCount] = {
+    38	    "MODEL",
+    39	    "SCRATCH_A",
+    40	    "SCRATCH_B",
+    41	    "IFM_TRANSPOSE2",
+    42	    "OFM_RELU_COPY",
+    43	    "OFM_POINTWISE"
+    44	};
+    45	
+    46	
+    47	/*
+    48	 * The first four partitions retain their previously validated mapping.
+    49	 */
+    50	constexpr uint32_t kIfmBytes[kKnownPartitionCount] = {
+    51	    5412U, 14464U, 28992U, 58112U
+    52	};
+    53	
+    54	constexpr uint32_t kOfmBytes[kKnownPartitionCount] = {
+    55	    14400U, 28800U, 57600U, 115200U
+    56	};
+    57	
+    58	constexpr uint32_t kIfmExpectedCrc[kKnownPartitionCount] = {
+    59	    0x725A35A4U,
+    60	    0x8E12EACEU,
+    61	    0xD45769C6U,
+    62	    0x2E28ED14U
+    63	};
+    64	
+    65	constexpr uint32_t kOfmExpectedCrc[kKnownPartitionCount] = {
+    66	    0xDD790162U,
+    67	    0x44C775FEU,
+    68	    0x3E530291U,
+    69	    0x2358722EU
+    70	};
+    71	
+    72	/*
+    73	 * Ordinal 5 is graph op index 118.
+    74	 *
+    75	 * The ethosu.cc Prepare() function allocates its address arrays using
+    76	 * node->inputs->size + node->outputs->size. For this node that is
+    77	 * 11 + 7 = 18 entries.
+    78	 *
+    79	 * Eval() skips input[0] (the command stream), fills 17 descriptors,
+    80	 * and then limits the count passed to the driver to 8.
+    81	 *
+    82	 * Therefore, for this exact model and source revision, the wrapper's
+    83	 * backing arrays contain descriptors [0..16], even though
+    84	 * num_base_addr passed to the driver is 8.
+    85	 *
+    86	 * We inspect descriptors [8..16] only after checking the known
+    87	 * ordinal-5 call position and validating the complete first-eight
+    88	 * descriptor prefix. These extra entries are diagnostic reads only:
+    89	 * they are not added to the driver call and do not change driver behavior.
+    90	 */
+    91	
+    92	constexpr uint32_t kOrdinal5DriverCount = 8U;
+    93	constexpr uint32_t kOrdinal5DescriptorCount = 17U;
+    94	
+    95	constexpr uint32_t kOrdinal5PrefixBytes[kOrdinal5DriverCount] = {
+    96	    9526608U,   // descriptor 0: read-only model tensor
+    97	    2372448U,   // descriptor 1: scratch
+    98	    2372448U,   // descriptor 2: scratch
+    99	    116480U,    // descriptor 3: CVF8 padded feature IFM
+   100	    1800U,      // descriptor 4: Gather_5
+   101	    1800U,      // descriptor 5: Gather_4
+   102	    1800U,      // descriptor 6: Gather_3
+   103	    1800U       // descriptor 7: Gather_2
+   104	};
+   105	
+   106	constexpr uint32_t kOrdinal5AllDescriptorBytes[kOrdinal5DescriptorCount] = {
+   107	    9526608U,
+   108	    2372448U,
+   109	    2372448U,
+   110	    116480U,
+   111	    1800U,
+   112	    1800U,
+   113	    1800U,
+   114	    1800U,
+   115	    1800U,      // descriptor 8: Gather_1
+   116	    1800U,      // descriptor 9: Gather
+   117	    5400U,      // descriptor 10: CVF8 Conv output
+   118	    900U,       // descriptor 11: SVF5 Gemm output
+   119	    900U,       // descriptor 12: SVF4 Gemm output
+   120	    900U,       // descriptor 13: SVF3 Gemm output
+   121	    900U,       // descriptor 14: SVF2 Gemm output
+   122	    900U,       // descriptor 15: SVF1 Gemm output
+   123	    900U        // descriptor 16: SVF0 Gemm output
+   124	};
+   125	
+   126	constexpr uint32_t kOrdinal5InputSlots[kOrdinal5InputCount] = {
+   127	    3U, 4U, 5U, 6U, 7U, 8U, 9U
+   128	};
+   129	
+   130	constexpr uint32_t kOrdinal5InputBytes[kOrdinal5InputCount] = {
+   131	    116480U, 1800U, 1800U, 1800U, 1800U, 1800U, 1800U
+   132	};
+   133	
+   134	constexpr const char *kOrdinal5InputNames[kOrdinal5InputCount] = {
+   135	    "CVF8_PADDED_IFM",
+   136	    "GATHER_5",
+   137	    "GATHER_4",
+   138	    "GATHER_3",
+   139	    "GATHER_2",
+   140	    "GATHER_1",
+   141	    "GATHER"
+   142	};
+   143	
+   144	constexpr uint32_t kOrdinal5OutputSlots[kOrdinal5OutputCount] = {
+   145	    10U, 11U, 12U, 13U, 14U, 15U, 16U
+   146	};
+   147	
+   148	constexpr uint32_t kOrdinal5OutputBytes[kOrdinal5OutputCount] = {
+   149	    5400U, 900U, 900U, 900U, 900U, 900U, 900U
+   150	};
+   151	
+   152	constexpr const char *kOrdinal5OutputNames[kOrdinal5OutputCount] = {
+   153	    "CVF8_CONV",
+   154	    "SVF5_GEMM",
+   155	    "SVF4_GEMM",
+   156	    "SVF3_GEMM",
+   157	    "SVF2_GEMM",
+   158	    "SVF1_GEMM",
+   159	    "SVF0_GEMM"
+   160	};
+   161	
+   162	struct TensorRecord {
+   163	    uint32_t seen;
+   164	    uint32_t valid;
+   165	    uint32_t bytes;
+   166	    uint32_t crc;
+   167	    uint32_t expected_crc;
+   168	    /*
+   169	     * match meanings:
+   170	     * 0 = reference CRC mismatch
+   171	     * 1 = reference CRC match
+   172	     * 2 = no reference CRC supplied; capture only
+   173	     */
+   174	    uint32_t match;
+   175	    int32_t min_value;
+   176	    int32_t max_value;
+   177	};
+   178	
+   179	struct CallRecord {
+   180	    uint32_t seen;
+   181	    uint32_t layout_ok;
+   182	    uint32_t driver_valid;
+   183	    int32_t status;
+   184	    uint32_t duration_ms;
+   185	    uint32_t base_count;
+   186	    uint32_t ifm_bytes;
+   187	    uint32_t ofm_bytes;
+   188	};
+   189	
+   190	struct Ordinal5CallRecord {
+   191	    uint32_t seen;
+   192	    uint32_t base_count;
+   193	    uint32_t prefix_ok;
+   194	    uint32_t layout_ok;
+   195	    uint32_t descriptor_count;
+   196	    uint32_t driver_valid;
+   197	    int32_t status;
+   198	    uint32_t duration_ms;
+   199	
+   200	    uintptr_t addresses[kOrdinal5DescriptorCount];
+   201	    uint32_t sizes[kOrdinal5DescriptorCount];
+   202	    int32_t contained_by[kOrdinal5DescriptorCount];
+   203	};
+   204	
+   205	
+   206	struct Ordinal6CallRecord {
+   207	    uint32_t seen;
+   208	    uint32_t layout_ok;
+   209	    uint32_t base_count;
+   210	    uint32_t driver_valid;
+   211	    int32_t status;
+   212	    uint32_t duration_ms;
+   213	
+   214	    uintptr_t addresses[kOrdinal6DescriptorCount];
+   215	    uint32_t sizes[kOrdinal6DescriptorCount];
+   216	    int32_t contained_by[kOrdinal6DescriptorCount];
+   217	};
+   218	
+   219	static TensorRecord g_ifm[kRunCount][kKnownPartitionCount] = {};
+   220	static TensorRecord g_ofm[kRunCount][kKnownPartitionCount] = {};
+   221	static CallRecord g_calls[kRunCount][kKnownPartitionCount] = {};
+   222	
+   223	static Ordinal5CallRecord g_ordinal5_calls[kRunCount] = {};
+   224	static TensorRecord g_ordinal5_inputs[kRunCount][kOrdinal5InputCount] = {};
+   225	static TensorRecord g_ordinal5_outputs[kRunCount][kOrdinal5OutputCount] = {};
+   226	
+   227	static Ordinal6CallRecord g_ordinal6_calls[kRunCount] = {};
+   228	static TensorRecord g_ordinal6_ifm[kRunCount] = {};
+   229	static TensorRecord g_ordinal6_outputs[kRunCount][2] = {};
+   230	
+   231	
+   232	static uint32_t g_wrapper_call_index = 0U;
+   233	
+   234	uint32_t Crc32(const void *data_ptr, uint32_t bytes) {
+   235	    const uint8_t *data = static_cast<const uint8_t *>(data_ptr);
+   236	    uint32_t crc = 0xFFFFFFFFU;
+   237	
+   238	    for (uint32_t i = 0U; i < bytes; ++i) {
+   239	        crc ^= data[i];
+   240	
+   241	        for (uint32_t bit = 0U; bit < 8U; ++bit) {
+   242	            const uint32_t mask = 0U - (crc & 1U);
+   243	            crc = (crc >> 1U) ^ (0xEDB88320U & mask);
+   244	        }
+   245	    }
+   246	
+   247	    return crc ^ 0xFFFFFFFFU;
+   248	}
+   249	
+   250	void RecordTensor(
+   251	    TensorRecord *record,
+   252	    const void *data,
+   253	    uint32_t bytes,
+   254	    uint32_t expected_bytes,
+   255	    uint32_t expected_crc) {
+   256	
+   257	    record->seen = 1U;
+   258	    record->valid = 0U;
+   259	    record->bytes = bytes;
+   260	    record->crc = 0U;
+   261	    record->expected_crc = expected_crc;
+   262	    record->match = (expected_crc == 0U) ? 2U : 0U;
+   263	    record->min_value = 0;
+   264	    record->max_value = 0;
+   265	
+   266	    if (data == nullptr || bytes != expected_bytes) {
+   267	        return;
+   268	    }
+   269	
+   270	    record->crc = Crc32(data, bytes);
+   271	
+   272	    const int8_t *values = static_cast<const int8_t *>(data);
+   273	    record->min_value = 127;
+   274	    record->max_value = -128;
+   275	
+   276	    for (uint32_t i = 0U; i < bytes; ++i) {
+   277	        const int32_t value = static_cast<int32_t>(values[i]);
+   278	
+   279	        if (value < record->min_value) {
+   280	            record->min_value = value;
+   281	        }
+   282	        if (value > record->max_value) {
+   283	            record->max_value = value;
+   284	        }
+   285	    }
+   286	
+   287	    record->valid = 1U;
+   288	
+   289	    if (expected_crc != 0U) {
+   290	        record->match = (record->crc == expected_crc) ? 1U : 0U;
+   291	    }
+   292	}
+   293	
+   294	bool MapTargetCall(
+   295	    uint32_t call_index,
+   296	    uint32_t *run_index,
+   297	    uint32_t *partition_index) {
+   298	
+   299	    for (uint32_t run = 0U; run < kRunCount; ++run) {
+   300	        const uint32_t first = 1U + (run * 16U);
+
+3. BUFFER AND MODEL SECTION ATTRIBUTES
+
+--------------------------------------------------------------------
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/include/BufAttributes.hpp
+--------------------------------------------------------------------
+     1	#ifndef TCN_V6_BUF_ATTRIBUTES_HPP
+     2	#define TCN_V6_BUF_ATTRIBUTES_HPP
+     3	
+     4	#include <zephyr/devicetree.h>
+     5	
+     6	#define BYTE_ALIGNMENT              16
+     7	#define ALIGNMENT_REQ               aligned(BYTE_ALIGNMENT)
+     8	#define ACTIVATION_BUF_SECTION      section(CONFIG_ACTIVATION_BUF_SECTION)
+     9	
+    10	#if CONFIG_MODEL_IN_EXT_FLASH
+    11	#define MODEL_SECTION \
+    12	    section(".alif_extflash_" DT_PROP(DT_NODELABEL(ext_flash_xip), zephyr_memory_region))
+    13	#else
+    14	#define MODEL_SECTION               section(CONFIG_MODEL_SECTION)
+    15	#endif
+    16	
+    17	#define MAKE_ATTRIBUTE(x)           __attribute__((ALIGNMENT_REQ, x))
+    18	#define ACTIVATION_BUF_ATTRIBUTE    MAKE_ATTRIBUTE(ACTIVATION_BUF_SECTION)
+    19	#define MODEL_SECTION_ATTRIBUTE     MAKE_ATTRIBUTE(MODEL_SECTION)
+    20	
+    21	#endif
+
+4. APPLICATION BUILD CONFIGURATION
+
+--------------------------------------------------------------------
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/CMakeLists.txt
+--------------------------------------------------------------------
+     1	cmake_minimum_required(VERSION 3.20.0)
+     2	
+     3	# Ensure the OSPI flash snippet is enabled for external model storage.
+     4	if(NOT ospi-flash IN_LIST SNIPPET)
+     5	    set(SNIPPET ospi-flash ${SNIPPET} CACHE STRING "" FORCE)
+     6	endif()
+     7	
+     8	# Locate MLEK in the current west workspace.
+     9	execute_process(
+    10	    COMMAND west list --format "{abspath}" alif-mlek
+    11	    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    12	    OUTPUT_VARIABLE MLEK_ROOT
+    13	    OUTPUT_STRIP_TRAILING_WHITESPACE
+    14	    RESULT_VARIABLE MLEK_LIST_RESULT
+    15	    ERROR_QUIET
+    16	)
+    17	
+    18	if(MLEK_LIST_RESULT OR NOT EXISTS "${MLEK_ROOT}")
+    19	    message(FATAL_ERROR "alif-mlek west module not found")
+    20	endif()
+    21	
+    22	# MLEK's Zephyr port is a nested module and must be registered explicitly.
+    23	list(APPEND ZEPHYR_EXTRA_MODULES
+    24	    "${MLEK_ROOT}/source/lib/ports/zephyr")
+    25	
+    26	# This model was compiled for Ethos-U55-128 (Vela H128).
+    27	set(ETHOS_U_NPU_CONFIG_ID "H128")
+    28	set(ETHOS_U_NPU_MEMORY_MODE "Shared_Sram")
+    29	set(CONFIG_ARM_ETHOS_U55_128 y
+    30	    CACHE INTERNAL "Select Ethos-U55-128 for V6" FORCE)
+    31	
+    32	# Force the application-local E8 OSPI overlay.
+    33	set(DTC_OVERLAY_FILE
+    34	    "${CMAKE_CURRENT_SOURCE_DIR}/boards/alif_e8_common.overlay"
+    35	    CACHE STRING "E8 OSPI and external model flash overlay" FORCE)
+    36	
+    37	find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+    38	
+    39	project(heatstroke_tcn_v6_e8)
+    40	
+    41	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-psabi")
+    42	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-psabi")
+    43	
+    44	set(ML_FRAMEWORK TensorFlowLiteMicro)
+    45	set(MLEK_SCRIPTS_DIR "${MLEK_ROOT}/scripts")
+    46	set(RESOURCES_PATH "${MLEK_ROOT}/resources_downloaded" CACHE PATH
+    47	    "MLEK resources")
+    48	
+    49	setup_source_generator()
+    50	
+    51	set(SRC_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/src")
+    52	set(INC_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+    53	file(MAKE_DIRECTORY "${SRC_GEN_DIR}" "${INC_GEN_DIR}")
+    54	
+    55	set(POLYU_MODEL_PATH
+    56	    "/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/vela_v5_2_0_u55_128_regor_ignore_mirrorpad_20261204/symmetric394_int8mask_cast_cvf1_gather_vela.tflite")
+    57	
+    58	set(POLYU_MODEL_SHA256_EXPECTED
+    59	    "0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681")
+    60	
+    61	if(NOT EXISTS "${POLYU_MODEL_PATH}")
+    62	    message(FATAL_ERROR "V6 Vela model not found: ${POLYU_MODEL_PATH}")
+    63	endif()
+    64	
+    65	file(SHA256 "${POLYU_MODEL_PATH}" POLYU_MODEL_SHA256_ACTUAL)
+    66	if(NOT POLYU_MODEL_SHA256_ACTUAL STREQUAL POLYU_MODEL_SHA256_EXPECTED)
+    67	    message(FATAL_ERROR
+    68	        "V6 Vela model SHA256 mismatch: ${POLYU_MODEL_SHA256_ACTUAL}")
+    69	endif()
+    70	
+    71	message(STATUS "TCN V6 model: ${POLYU_MODEL_PATH}")
+    72	message(STATUS "TCN V6 model SHA256: ${POLYU_MODEL_SHA256_ACTUAL}")
+    73	message(STATUS "Ethos-U config: ${ETHOS_U_NPU_CONFIG_ID}")
+    74	message(STATUS "Ethos-U memory mode: ${ETHOS_U_NPU_MEMORY_MODE}")
+    75	
+    76	generate_model_code(
+    77	    MODEL_PATH "${POLYU_MODEL_PATH}"
+    78	    DESTINATION "${SRC_GEN_DIR}"
+    79	    NAMESPACE "arm" "app" "polyu_heatstroke"
+    80	)
+    81	
+    82	get_filename_component(POLYU_MODEL_FILENAME "${POLYU_MODEL_PATH}" NAME)
+    83	set(POLYU_MODEL_CPP "${SRC_GEN_DIR}/${POLYU_MODEL_FILENAME}.cc")
+    84	set_source_files_properties("${POLYU_MODEL_CPP}" PROPERTIES GENERATED TRUE)
+    85	
+    86	target_include_directories(app PRIVATE
+    87	    "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
+    88	    "${INC_GEN_DIR}"
+    89	)
+    90	
+    91	target_compile_definitions(app PRIVATE
+    92	    ACTIVATION_BUF_SZ=CONFIG_ACTIVATION_BUF_SZ
+    93	)
+    94	
+    95	target_sources(app PRIVATE
+    96	    src/Main.cc
+    97	    src/MainLoop.cc
+    98	    src/ethosu_invoke_wrap.cc
+    99	    src/TcnV6Model.cc
+   100	    "${POLYU_MODEL_CPP}"
+   101	)
+   102	
+   103	target_link_libraries(app PRIVATE
+   104	    mlek::ml_framework_impl
+   105	)
+   106	
+   107	# App-local GNU ld wrapper for the Ethos-U invoke boundary audit.
+   108	target_link_options(zephyr_interface INTERFACE "-Wl,--wrap=ethosu_invoke_v3")
+
+--------------------------------------------------------------------
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/prj.conf
+--------------------------------------------------------------------
+     1	# C++ and diagnostics
+     2	CONFIG_LOG=y
+     3	CONFIG_PRINTK=y
+     4	CONFIG_SERIAL=y
+     5	CONFIG_CONSOLE=y
+     6	CONFIG_UART_CONSOLE=y
+     7	CONFIG_STDOUT_CONSOLE=y
+     8	
+     9	CONFIG_MAIN_STACK_SIZE=8192
+    10	CONFIG_HEAP_MEM_POOL_SIZE=65536
+    11	
+    12	# MLEK / TFLM
+    13	CONFIG_MLEK_EXAMPLES_LIB=y
+    14	CONFIG_MLEK_EXAMPLES_FWK_TFLM=y
+    15	CONFIG_TENSORFLOW_LITE_MICRO=y
+    16	
+    17	# CMSIS-DSP required by the MLEK Zephyr port
+    18	CONFIG_CMSIS_DSP=y
+    19	CONFIG_CMSIS_DSP_TRANSFORM=y
+    20	CONFIG_CMSIS_DSP_FASTMATH=y
+    21	CONFIG_CMSIS_DSP_STATISTICS=y
+    22	CONFIG_CMSIS_DSP_COMPLEXMATH=y
+    23	
+    24	# Ethos-U; selected specifically as U55-128 by the build command
+    25	CONFIG_ARM_ETHOS_U=y
+    26	
+    27	# V6 model stored in external OSPI flash
+    28	CONFIG_MODEL_IN_EXT_FLASH=y
+    29	CONFIG_ALIF_OSPI_FLASH_XIP=y
+    30	CONFIG_OSPI_FLASH_IS25WX=y
+    31	CONFIG_OSPI=y
+    32	CONFIG_OSPI_FLASH=y
+    33	CONFIG_USE_ALIF_HAL_OSPI=y
+    34	
+    35	# IMPORTANT: E8 RTSS-HE SRAM0 section, not .alif_sram0
+    36	CONFIG_ACTIVATION_BUF_SECTION="SRAM0.activation_buf"
+    37	
+    38	# Initial experimental arena capacity: 2.5 MiB
+    39	CONFIG_ACTIVATION_BUF_SZ=0x280000
+    40	
+    41	# TFLM checkout uses C++17 language/library features.
+    42	CONFIG_CPP=y
+    43	CONFIG_STD_CPP17=y
+
+5. ACTUAL ELF SECTION HEADERS
+ELF=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.elf
+ELF Header:
+  Magic:   7f 45 4c 46 01 01 01 00 00 00 00 00 00 00 00 00 
+  Class:                             ELF32
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              EXEC (Executable file)
+  Machine:                           ARM
+  Version:                           0x1
+  Entry point address:               0x80004afd
+  Start of program headers:          52 (bytes into file)
+  Start of section headers:          29432560 (bytes into file)
+  Flags:                             0x5000400, Version5 EABI, hard-float ABI
+  Size of this header:               52 (bytes)
+  Size of program headers:           32 (bytes)
+  Number of program headers:         8
+  Size of section headers:           40 (bytes)
+  Number of section headers:         45
+  Section header string table index: 44
+There are 45 section headers, starting at offset 0x1c11af0:
+
+Section Headers:
+  [Nr] Name              Type            Addr     Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            00000000 000000 000000 00      0   0  0
+  [ 1] .alif_sram0       NOBITS          02000000 000140 010000 00  WA  0   0  8
+  [ 2] rom_start         PROGBITS        80000000 000140 0007c0 00 WAX  0   0  4
+  [ 3] text              PROGBITS        800007c0 000900 01df24 00  AX  0   0  8
+  [ 4] .ARM.extab        PROGBITS        8001e6e4 01e824 000130 00   A  0   0  4
+  [ 5] .ARM.exidx        ARM_EXIDX       8001e814 01e954 000228 00  AL  3   0  4
+  [ 6] initlevel         PROGBITS        8001ea3c 01eb7c 0000d0 00   A  0   0  4
+  [ 7] device_area       PROGBITS        8001eb0c 01ec4c 00017c 00   A  0   0  4
+  [ 8] sw_isr_table      PROGBITS        8001ec88 01edc8 000f00 00  WA  0   0  4
+  [ 9] _static_thread_data_area PROGBITS        8001fb88 01fcc8 000030 00  WA  0   0  8
+  [10] gpio_driver_api_area PROGBITS        8001fbb8 01fcf8 000024 00   A  0   0  4
+  [11] clock_control_driver_api_area PROGBITS        8001fbdc 01fd1c 00001c 00   A  0   0  4
+  [12] uart_driver_api_area PROGBITS        8001fbf8 01fd38 00004c 00   A  0   0  4
+  [13] ctors             PROGBITS        8001fc44 01fd84 00000c 00  WA  0   0  1
+  [14] init_array        INIT_ARRAY      8001fc50 01fd90 000008 04  WA  0   0  4
+  [15] log_const_area    PROGBITS        8001fc58 01fd98 000070 00   A  0   0  4
+  [16] log_backend_area  PROGBITS        8001fcc8 01fe08 000010 00   A  0   0  4
+  [17] tbss              NOBITS          8001fcd8 01fe18 000008 00 WAT  0   0  4
+  [18] rodata            PROGBITS        8001fce0 01fe20 02030c 00   A  0   0 16
+  [19] .ramfunc          PROGBITS        20000000 97e1a0 000000 00   W  0   0  1
+  [20] datas             PROGBITS        20000000 04012c 0001d8 00  WA  0   0  4
+  [21] device_states     PROGBITS        200001d8 040304 000026 00  WA  0   0  1
+  [22] log_mpsc_pbuf_area PROGBITS        20000200 04032c 00003c 00  WA  0   0  4
+  [23] log_msg_ptr_area  PROGBITS        2000023c 040368 000004 00  WA  0   0  4
+  [24] k_heap_area       PROGBITS        20000240 04036c 000018 00  WA  0   0  4
+  [25] k_mutex_area      PROGBITS        20000258 040384 000014 00  WA  0   0  4
+  [26] k_sem_area        PROGBITS        2000026c 040398 000030 00  WA  0   0  4
+  [27] ospi1             PROGBITS        c0000000 0403d0 93ddd0 00   A  0   0 16
+  [28] .comment          PROGBITS        00000000 97e1a0 000020 01  MS  0   0  1
+  [29] .debug_aranges    PROGBITS        00000000 97e1c0 004078 00      0   0  8
+  [30] .debug_info       PROGBITS        00000000 982238 f7ec8e 00      0   0  1
+  [31] .debug_abbrev     PROGBITS        00000000 1900ec6 03b80d 00      0   0  1
+  [32] .debug_line       PROGBITS        00000000 193c6d3 09479b 00      0   0  1
+  [33] .debug_frame      PROGBITS        00000000 19d0e70 01012c 00      0   0  4
+  [34] .debug_str        PROGBITS        00000000 19e0f9c 12042b 01  MS  0   0  1
+  [35] .debug_loc        PROGBITS        00000000 1b013c7 0c5522 00      0   0  1
+  [36] .debug_ranges     PROGBITS        00000000 1bc68f0 0225f0 00      0   0  8
+  [37] .ARM.attributes   ARM_ATTRIBUTES  00000000 1be8ee0 000040 00      0   0  1
+  [38] SRAM0             NOBITS          02010000 000140 280000 00  WA  0   0 16
+  [39] .last_section     PROGBITS        80040288 0403c8 000004 00   A  0   0  1
+  [40] bss               NOBITS          200002a0 000140 002412 00  WA  0   0 32
+  [41] noinit            NOBITS          200026b8 000140 003040 00  WA  0   0  8
+  [42] .symtab           SYMTAB          00000000 1be8f20 013890 10     43 3128  4
+  [43] .strtab           STRTAB          00000000 1bfc7b0 01512e 00      0   0  1
+  [44] .shstrtab         STRTAB          00000000 1c118de 000212 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  D (mbind), y (purecode), p (processor specific)
+
+6. ACTUAL ELF LOAD SEGMENTS
+
+Elf file type is EXEC (Executable file)
+Entry point 0x80004afd
+There are 8 program headers, starting at offset 52
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  EXIDX          0x01e954 0x8001e814 0x8001e814 0x00228 0x00228 R   0x4
+  LOAD           0x000000 0x02000000 0x02000000 0x00000 0x290000 RW  0x10
+  LOAD           0x000000 0x200002a0 0x200002a0 0x00000 0x05458 RW  0x20
+  LOAD           0x000140 0x80000000 0x80000000 0x3ffec 0x3ffec RWE 0x10
+  LOAD           0x04012c 0x20000000 0x8003ffec 0x0029c 0x0029c RW  0x4
+  LOAD           0x0403c8 0x80040288 0x80040288 0x00004 0x00004 R   0x1
+  LOAD           0x0403d0 0xc0000000 0xc0000000 0x93ddd0 0x93ddd0 R   0x10
+  TLS            0x01fe18 0x8001fcd8 0x8001fcd8 0x00000 0x00008 R   0x4
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .ARM.exidx 
+   01     .alif_sram0 SRAM0 
+   02     bss noinit 
+   03     rom_start text .ARM.extab .ARM.exidx initlevel device_area sw_isr_table _static_thread_data_area gpio_driver_api_area clock_control_driver_api_area uart_driver_api_area ctors init_array log_const_area log_backend_area rodata 
+   04     datas device_states log_mpsc_pbuf_area log_msg_ptr_area k_heap_area k_mutex_area k_sem_area 
+   05     .last_section 
+   06     ospi1 
+   07     tbss 
+
+7. ELF SECTION ADDRESSES AND SIZES
+
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.elf:     file format elf32-littlearm
+
+Sections:
+Idx Name          Size      VMA       LMA       File off  Algn
+  0 .alif_sram0   00010000  02000000  02000000  00000140  2**3
+                  ALLOC
+  1 rom_start     000007c0  80000000  80000000  00000140  2**2
+                  CONTENTS, ALLOC, LOAD, CODE
+  2 text          0001df24  800007c0  800007c0  00000900  2**3
+                  CONTENTS, ALLOC, LOAD, READONLY, CODE
+  3 .ARM.extab    00000130  8001e6e4  8001e6e4  0001e824  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+  4 .ARM.exidx    00000228  8001e814  8001e814  0001e954  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+  5 initlevel     000000d0  8001ea3c  8001ea3c  0001eb7c  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+  6 device_area   0000017c  8001eb0c  8001eb0c  0001ec4c  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+  7 sw_isr_table  00000f00  8001ec88  8001ec88  0001edc8  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+  8 _static_thread_data_area 00000030  8001fb88  8001fb88  0001fcc8  2**3
+                  CONTENTS, ALLOC, LOAD, DATA
+  9 gpio_driver_api_area 00000024  8001fbb8  8001fbb8  0001fcf8  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 10 clock_control_driver_api_area 0000001c  8001fbdc  8001fbdc  0001fd1c  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 11 uart_driver_api_area 0000004c  8001fbf8  8001fbf8  0001fd38  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 12 ctors         0000000c  8001fc44  8001fc44  0001fd84  2**0
+                  CONTENTS, ALLOC, LOAD, DATA
+ 13 init_array    00000008  8001fc50  8001fc50  0001fd90  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+ 14 log_const_area 00000070  8001fc58  8001fc58  0001fd98  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 15 log_backend_area 00000010  8001fcc8  8001fcc8  0001fe08  2**2
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 16 tbss          00000008  8001fcd8  8001fcd8  0001fe18  2**2
+                  ALLOC, THREAD_LOCAL
+ 17 rodata        0002030c  8001fce0  8001fce0  0001fe20  2**4
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 18 .ramfunc      00000000  20000000  20000000  0097e1a0  2**0
+                  CONTENTS
+ 19 datas         000001d8  20000000  8003ffec  0004012c  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+ 20 device_states 00000026  200001d8  800401c4  00040304  2**0
+                  CONTENTS, ALLOC, LOAD, DATA
+ 21 log_mpsc_pbuf_area 0000003c  20000200  800401ec  0004032c  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+ 22 log_msg_ptr_area 00000004  2000023c  80040228  00040368  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+ 23 k_heap_area   00000018  20000240  8004022c  0004036c  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+ 24 k_mutex_area  00000014  20000258  80040244  00040384  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+ 25 k_sem_area    00000030  2000026c  80040258  00040398  2**2
+                  CONTENTS, ALLOC, LOAD, DATA
+ 26 ospi1         0093ddd0  c0000000  c0000000  000403d0  2**4
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 27 .comment      00000020  00000000  00000000  0097e1a0  2**0
+                  CONTENTS, READONLY
+ 28 .debug_aranges 00004078  00000000  00000000  0097e1c0  2**3
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 29 .debug_info   00f7ec8e  00000000  00000000  00982238  2**0
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 30 .debug_abbrev 0003b80d  00000000  00000000  01900ec6  2**0
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 31 .debug_line   0009479b  00000000  00000000  0193c6d3  2**0
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 32 .debug_frame  0001012c  00000000  00000000  019d0e70  2**2
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 33 .debug_str    0012042b  00000000  00000000  019e0f9c  2**0
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 34 .debug_loc    000c5522  00000000  00000000  01b013c7  2**0
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 35 .debug_ranges 000225f0  00000000  00000000  01bc68f0  2**3
+                  CONTENTS, READONLY, DEBUGGING, OCTETS
+ 36 .ARM.attributes 00000040  00000000  00000000  01be8ee0  2**0
+                  CONTENTS, READONLY
+ 37 SRAM0         00280000  02010000  02010000  00000140  2**4
+                  ALLOC
+ 38 .last_section 00000004  80040288  80040288  000403c8  2**0
+                  CONTENTS, ALLOC, LOAD, READONLY, DATA
+ 39 bss           00002412  200002a0  200002a0  00000140  2**5
+                  ALLOC
+ 40 noinit        00003040  200026b8  200026b8  00000140  2**3
+                  ALLOC
+
+8. RELEVANT LINKER SYMBOLS
+00000000 A CONFIG_FLASH_LOAD_OFFSET
+00000000 A CONFIG_FLASH_LOAD_SIZE
+00000000 A CONFIG_ROM_END_OFFSET
+00000001 A CONFIG_ACTIVATION_BUF_SECTION
+00000001 A CONFIG_ALIF_OSPI_FLASH_XIP
+00000001 A CONFIG_ARCH_HAS_CODE_DATA_RELOCATION
+00000001 A CONFIG_DT_HAS_ALIF_MRAM_FLASH_CONTROLLER_ENABLED
+00000001 A CONFIG_DT_HAS_ISSI_XSPI_FLASH_CONTROLLER_ENABLED
+00000001 A CONFIG_DT_HAS_SOC_NV_FLASH_ENABLED
+00000001 A CONFIG_FLASH
+00000001 A CONFIG_FLASH_ADDRESS_IN_SINGLE_FIFO_LOCATION
+00000001 A CONFIG_FLASH_HAS_DRIVER_ENABLED
+00000001 A CONFIG_FLASH_HAS_EXPLICIT_ERASE
+00000001 A CONFIG_FLASH_HAS_NO_EXPLICIT_ERASE
+00000001 A CONFIG_FLASH_HAS_PAGE_LAYOUT
+00000001 A CONFIG_FLASH_LOG_LEVEL_DEFAULT
+00000001 A CONFIG_FLASH_PAGE_LAYOUT
+00000001 A CONFIG_HAS_FLASH_LOAD_OFFSET
+00000001 A CONFIG_LITTLE_ENDIAN
+00000001 A CONFIG_LOG_BACKEND_UART_OUTPUT_TEXT
+00000001 A CONFIG_MODEL_IN_EXT_FLASH
+00000001 A CONFIG_MRAM_FLASH_ALIF
+00000001 A CONFIG_OSPI_FLASH
+00000001 A CONFIG_OSPI_FLASH_IS25WX
+00000003 A CONFIG_FLASH_LOG_LEVEL
+00000003 A CONFIG_FLASH_PREPARE_CMD_LEN
+00000010 A CONFIG_KOBJECT_RODATA_AREA_EXTRA_BYTES
+0000001f A CONFIG_BLE_ADV_DATA_MAX
+00000020 A CONFIG_FLASH_FILL_BUFFER_SIZE
+00000032 A CONFIG_FLASH_INIT_PRIORITY
+00000064 A CONFIG_KOBJECT_DATA_AREA_RESERVE_EXTRA_PERCENT
+00000100 A CONFIG_KOBJECT_TEXT_AREA
+000001d8 A __data_size
+00001600 A CONFIG_FLASH_SIZE
+000056f8 B _image_ram_size
+0004028c A _flash_used
+00280000 A CONFIG_ACTIVATION_BUF_SZ
+02010000 00280000 b _ZN12_GLOBAL__N_1L13activationBufE
+02290000 B __SRAM0_end
+02400000 B __SRAM1_end
+1a000000 B __HOST_PERIPHERAL_end
+20000000 D __data_region_start
+20000000 D __data_start
+20000000 R _image_ram_start
+20000000 ? __ramfunc_end
+20000038 00000030 D alif_flash_ospi_config
+200000a4 0000001c d uart_ns16550_dev_data_0
+200001d8 D __data_end
+200001fe D __device_states_end
+2000023c D _log_mpsc_pbuf_list_end
+20000240 D _k_mem_slab_list_end
+20000240 D _k_timer_list_end
+20000240 D _log_dynamic_list_end
+20000240 D _log_msg_ptr_list_end
+20000258 D _k_heap_list_end
+2000026c D _k_mbox_list_end
+2000026c D _k_msgq_list_end
+2000026c D _k_mutex_list_end
+2000026c D _k_pipe_list_end
+2000026c D _k_stack_list_end
+2000029c D __data_region_end
+2000029c D _k_condvar_list_end
+2000029c D _k_event_list_end
+2000029c D _k_fifo_list_end
+2000029c D _k_lifo_list_end
+2000029c D _k_queue_list_end
+2000029c D _k_sem_list_end
+2000029c D _net_buf_pool_list_end
+2000029c D _sys_mem_blocks_ptr_list_end
+200002a0 B __bss_start
+200009a0 00000048 b ethosu_data_0
+20001fec 00000018 b lbu_data
+20002068 00000444 b flash_ospi_data
+200024ac 0000000c b mhuv2_data_11
+200024b8 0000000c b mhuv2_data_10
+200024c4 0000000c b mhuv2_data_9
+200024d0 0000000c b mhuv2_data_8
+200024dc 0000000c b mhuv2_data_7
+200024e8 0000000c b mhuv2_data_6
+200024f4 0000000c b mhuv2_data_5
+20002500 0000000c b mhuv2_data_4
+2000250c 0000000c b mhuv2_data_3
+20002518 0000000c b mhuv2_data_2
+20002524 0000000c b mhuv2_data_1
+20002530 0000000c b mhuv2_data_0
+200025fc 00000004 b se_service_recv_data
+200026b4 B __bss_end
+200056f8 B _end
+200056f8 B _image_ram_end
+200056f8 B z_mapped_end
+20040000 A __kernel_ram_end
+80000000 A CONFIG_FLASH_BASE_ADDRESS
+80000000 A __rom_region_start
+80000000 t __rom_start_address
+800007c0 T __text_region_start
+800007c0 T _vector_end
+800085e4 00000108 T _ZN6tflite33CalculateActivationRangeQuantizedEP13TfLiteContext21TfLiteFusedActivationP12TfLiteTensorPiS5_
+8000b244 0000004c W _ZN6tflite24CalculateActivationRangeIfEEv21TfLiteFusedActivationPT_S3_
+8000cc14 0000004c T _ZN6tflite25FullyConnectedParamsFloatE21TfLiteFusedActivation
+8000cc60 00000188 T _ZN6tflite29CalculateOpDataFullyConnectedEP13TfLiteContext21TfLiteFusedActivation10TfLiteTypePK12TfLiteTensorS6_S6_PS4_PNS_20OpDataFullyConnectedE
+80011550 00000018 T z_bss_zero
+80011b90 00000090 T move_thread_to_end_of_prio_q
+800121dc 00000038 T z_data_copy
+800163ca 00000018 t dw_get_data_port
+8001d90e 00000002 W ethosu_inference_end
+8001dd50 T __cxa_end_cleanup
+8001ddd0 00000032 T __gnu_end_cleanup
+8001de8e 00000048 T __cxa_end_catch
+8001e6e4 T __text_region_end
+8001ea3c R __exidx_end
+8001ea3c R __rodata_region_start
+8001eb0c R __deferred_init_list_end
+8001eb0c R __init_end
+8001ec88 R _device_list_end
+8001fb88 D __app_shmem_regions_end
+8001fb88 D _k_p4wq_initparam_list_end
+8001fb88 00000030 D _k_thread_data_tcn_v6_diag_heartbeat
+8001fb88 D __static_thread_data_list_start
+8001fbb8 D __device_deps_end
+8001fbb8 D _flash_driver_api_list_end
+8001fbb8 D _flash_driver_api_list_start
+8001fbb8 D __static_thread_data_list_end
+8001fbdc R _adc_driver_api_list_end
+8001fbdc R _auxdisplay_driver_api_list_end
+8001fbdc R _bbram_driver_api_list_end
+8001fbdc R _bt_hci_driver_api_list_end
+8001fbdc R _can_driver_api_list_end
+8001fbdc R _cellular_driver_api_list_end
+8001fbdc R _charger_driver_api_list_end
+8001fbdc R _crypto_driver_api_list_end
+8001fbdc R _gpio_driver_api_list_end
+8001fbdc R _i2s_sync_driver_api_list_end
+8001fbdc R _ipm_driver_api_list_end
+8001fbdc R _shared_irq_driver_api_list_end
+8001fbf8 R _can_transceiver_driver_api_list_end
+8001fbf8 R _clock_control_driver_api_list_end
+8001fbf8 R _comparator_driver_api_list_end
+8001fbf8 R _coredump_driver_api_list_end
+8001fbf8 R _counter_driver_api_list_end
+8001fbf8 R _crc_driver_api_list_end
+8001fbf8 R _dac_driver_api_list_end
+8001fbf8 R _dai_driver_api_list_end
+8001fbf8 R _display_driver_api_list_end
+8001fbf8 R _dma_driver_api_list_end
+8001fbf8 R _edac_driver_api_list_end
+8001fbf8 R _eeprom_driver_api_list_end
+8001fbf8 R _emul_bbram_driver_api_list_end
+8001fbf8 R _emul_sensor_driver_api_list_end
+8001fbf8 R _entropy_driver_api_list_end
+8001fbf8 R _espi_driver_api_list_end
+8001fbf8 R _espi_saf_driver_api_list_end
+8001fbf8 R _fpga_driver_api_list_end
+8001fbf8 R _fuel_gauge_driver_api_list_end
+8001fbf8 R _fuel_gauge_emul_driver_api_list_end
+8001fbf8 R _gnss_driver_api_list_end
+8001fbf8 R _haptics_driver_api_list_end
+8001fbf8 R _hwsem_ipm_driver_api_list_end
+8001fbf8 R _hwspinlock_driver_api_list_end
+8001fbf8 R _i2c_driver_api_list_end
+8001fbf8 R _i2c_target_driver_api_list_end
+8001fbf8 R _i2s_driver_api_list_end
+8001fbf8 R _i3c_driver_api_list_end
+8001fbf8 R _i3c_target_driver_api_list_end
+8001fbf8 R _its_driver_api_list_end
+8001fbf8 R _kscan_driver_api_list_end
+8001fbf8 R _led_driver_api_list_end
+8001fbf8 R _led_strip_driver_api_list_end
+8001fbf8 R _lora_driver_api_list_end
+8001fbf8 R _mbox_driver_api_list_end
+8001fbf8 R _mdio_driver_api_list_end
+8001fbf8 R _mipi_dbi_driver_api_list_end
+8001fbf8 R _mipi_dsi_driver_api_list_end
+8001fbf8 R _mspi_driver_api_list_end
+8001fbf8 R _nrf_clock_control_driver_api_list_end
+8001fbf8 R _pcie_ctrl_driver_api_list_end
+8001fbf8 R _pcie_ep_driver_api_list_end
+8001fbf8 R _peci_driver_api_list_end
+8001fbf8 R _ps2_driver_api_list_end
+8001fbf8 R _ptp_clock_driver_api_list_end
+8001fbf8 R _pwm_driver_api_list_end
+8001fbf8 R _regulator_driver_api_list_end
+8001fbf8 R _regulator_parent_driver_api_list_end
+8001fbf8 R _reset_driver_api_list_end
+8001fbf8 R _retained_mem_driver_api_list_end
+8001fbf8 R _rtc_driver_api_list_end
+8001fbf8 R _sdhc_driver_api_list_end
+8001fbf8 R _sensor_driver_api_list_end
+8001fbf8 R _smbus_driver_api_list_end
+8001fbf8 R _spi_driver_api_list_end
+8001fbf8 R _stepper_driver_api_list_end
+8001fbf8 R _svc_driver_api_list_end
+8001fbf8 R _syscon_driver_api_list_end
+8001fbf8 R _tee_driver_api_list_end
+8001fbf8 R _tgpio_driver_api_list_end
+8001fbf8 R _video_driver_api_list_end
+8001fbf8 R _vtd_driver_api_list_end
+8001fbf8 R _w1_driver_api_list_end
+8001fbf8 R _wdt_driver_api_list_end
+8001fc44 D _bc12_driver_api_list_end
+8001fc44 D _bc12_emul_driver_api_list_end
+8001fc44 D _ethphy_driver_api_list_end
+8001fc44 D _ivshmem_driver_api_list_end
+8001fc44 D _tcpc_driver_api_list_end
+8001fc44 R _uart_driver_api_list_end
+8001fc44 D _usbc_ppc_driver_api_list_end
+8001fc44 D _usbc_vbus_driver_api_list_end
+8001fc44 D _ztest_expected_result_entry_list_end
+8001fc44 D _ztest_suite_node_list_end
+8001fc44 D _ztest_test_rule_list_end
+8001fc44 D _ztest_unit_test_list_end
+8001fc4c D __ZEPHYR_CTOR_END__
+8001fc50 D __CTOR_END__
+8001fc50 D __init_array_end
+8001fc58 D _bt_gatt_service_static_list_end
+8001fc58 D _bt_l2cap_fixed_chan_list_end
+8001fc58 00000008 R log_const_OSPI_FLASH
+8001fc58 D _log_stmesp_ptr_list_end
+8001fc58 D _log_stmesp_str_list_end
+8001fc58 D _log_strings_list_end
+8001fc58 D __zephyr_init_array_end
+8001fc78 00000008 R log_const_flash
+8001fc80 00000008 R log_const_flash_mram_alif
+8001fcc8 R _log_const_list_end
+8001fcd8 R _cfb_font_list_end
+8001fcd8 R _intc_table_list_end
+8001fcd8 R _log_backend_list_end
+8001fcd8 R _log_link_list_end
+8001fcd8 R _shell_dynamic_subcmds_list_end
+8001fcd8 R _shell_list_end
+8001fcd8 R _shell_root_cmds_list_end
+8001fcd8 R _shell_subcmds_list_end
+8001fcd8 R __symbol_to_keep_end
+8001fcd8 R _tracing_backend_list_end
+8001fd70 00005460 r _ZN17sample317_vectorsL16kReferenceOutputE
+800251d0 0000a8c0 r _ZN17sample317_vectorsL14kCompactValuesE
+8002fa90 00000048 r _ZN17sample317_vectorsL17kWorkerFeatures18E
+8002fae0 00002a30 r _ZN17sample317_vectorsL6kXMarkE
+80032510 00001518 r _ZN17sample317_vectorsL12kMissingMaskE
+80033a30 00005460 r _ZN17sample317_vectorsL8kXValuesE
+80039be8 00000004 R _ZN6tflite24kActivationsOutputTensorE
+80039bec 00000004 R _ZN6tflite23kActivationsInputTensorE
+8003ffec A __data_load_start
+8003ffec A __data_region_load_start
+8003ffec R __rodata_region_end
+80040000 A __rom_region_end
+c093ddd0 B __OSPI1_end
+
+9. LINKER SCRIPT AND GENERATED MEMORY FILE INVENTORY
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/isr_tables_swi.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/isr_tables_vt.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/linker_repeat500.cmd
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/linker_repeat500.cmd.dep
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/original_isr_tables_swi.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat500_direct_stage_20261209_150953/original_isr_tables_vt.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/isr_tables_swi.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/isr_tables_vt.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/linker_repeat50.cmd
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/linker_repeat50.cmd.d
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/original_isr_tables_swi_v5.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/original_isr_tables_vt_v5.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/.resume_swi_20261209_110533_615722.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_direct_stage_20261209_103752/.resume_vt_20261209_110533_615722.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/isr_tables_swi.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/isr_tables_vt.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/linker.cmd
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/repeat50_stage_20261209_102344/backup/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/linker.cmd.dep
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/isr_tables_swi.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/isr_tables_vt.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/soak2000_direct_stage_20261209_160525/resume2/linker_soak2000.cmd
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/app_data_alignment.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/app_smem_aligned.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/app_smem.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/app_smem_unaligned.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/device-api-sections.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-data-sections.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-dtcm-section.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-itcm-section.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-nocache-section.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-noinit.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-pinned-data-sections.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-pinned-ram-sections.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-pinned-rodata.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-ramfunc-section.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-ram-sections.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-rodata.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-rom-sections.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-rom-start.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-rwdata.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/include/generated/snippets-sections.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/isr_tables_swi.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/isr_tables_vt.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/linker.cmd
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/linker.cmd.dep
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/linker_zephyr_pre0.cmd
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/linker_zephyr_pre0.cmd.dep
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/isr_tables_swi.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_irq97_relink_backup_20261208_084453/isr_tables_vt.ld
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_linkercmd_refresh_backup_20261208_101907/linker.cmd
+/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.v22_linkercmd_refresh_backup_20261208_101907/linker.cmd.dep
+
+10. LINKER MAP HEADER
+Archive member included to satisfy reference by file (symbol)
+
+app/libapp.a(Main.cc.obj)     (--whole-archive)
+app/libapp.a(MainLoop.cc.obj)
+                              (--whole-archive)
+app/libapp.a(ethosu_invoke_wrap.cc.obj)
+                              (--whole-archive)
+app/libapp.a(TcnV6Model.cc.obj)
+                              (--whole-archive)
+app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(cpp_dtors.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(heap.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(cbprintf_packaged.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(printk.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(sem.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(thread_entry.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(cbprintf_complete.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(assert.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(mpsc_pbuf.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(reboot.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(dec.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(hex.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(rb.c.obj)  (--whole-archive)
+zephyr/libzephyr.a(timeutil.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(bitarray.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(ring_buffer.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(configs.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(soc_common.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(startup.S.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(mpu_regions.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(log_core.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(log_mgmt.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(log_cache.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(log_msg.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(log_output.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(log_backend_uart.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(mem_attr.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(tracing_none.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(flash_util.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(sau_tcm_ns_setup.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(tgu.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(system.c.obj)
+                              (--whole-archive)
+zephyr/libzephyr.a(mram_rw.c.obj)
+                              (--whole-archive)
+zephyr/arch/common/libarch__common.a(sw_isr_common.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/libarch__arm__core.a(fatal.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/libarch__arm__core.a(nmi.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/libarch__arm__core.a(nmi_on_reset.S.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/libarch__arm__core.a(__aeabi_atexit.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/libarch__arm__core.a(tls.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(exc_exit.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(fault.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(fault_s.S.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(fpu.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(reset.S.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(scb.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(thread_abort.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(vector_table.S.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(swap_helper.S.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(irq_manage.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(prep_c.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(thread.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(cpu_idle.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(irq_init.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(isr_wrapper.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(__aeabi_read_tp.S.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a(cache.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/cortex_m/cmse/libarch__arm__core__cortex_m__cmse.a(arm_core_cmse.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/mpu/libarch__arm__core__mpu.a(arm_core_mpu.c.obj)
+                              (--whole-archive)
+zephyr/arch/arch/arm/core/mpu/libarch__arm__core__mpu.a(arm_mpu.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/picolibc/liblib__libc__picolibc.a(assert.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/picolibc/liblib__libc__picolibc.a(cbprintf.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/picolibc/liblib__libc__picolibc.a(chk_fail.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/picolibc/liblib__libc__picolibc.a(errno_wrap.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/picolibc/liblib__libc__picolibc.a(exit.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/picolibc/liblib__libc__picolibc.a(locks.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/picolibc/liblib__libc__picolibc.a(stdio.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/common/liblib__libc__common.a(abort.c.obj)
+                              (--whole-archive)
+zephyr/lib/libc/common/liblib__libc__common.a(malloc.c.obj)
+                              (--whole-archive)
+zephyr/drivers/misc/ethos_u/libdrivers__misc__ethos_u.a(ethos_u.c.obj)
+                              (--whole-archive)
+zephyr/drivers/clock_control/libdrivers__clock_control.a(clock_control_alif_ensemble.c.obj)
+                              (--whole-archive)
+
+11. LINKER MAP MEMORY AND APPLICATION DATA SYMBOLS
+67:zephyr/libzephyr.a(flash_util.c.obj)
+75:zephyr/libzephyr.a(mram_rw.c.obj)
+153:zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+155:zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+157:zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+1043:modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+1045:modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+1052:                              zephyr/libzephyr.a(flash_util.c.obj) (z_impl_device_is_ready)
+1078:                              zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj) (z_impl_k_event_init)
+1939: .text          0x0000000000000000        0x0 zephyr/libzephyr.a(flash_util.c.obj)
+1940: .data          0x0000000000000000        0x0 zephyr/libzephyr.a(flash_util.c.obj)
+1941: .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(flash_util.c.obj)
+1942: .rodata.z_impl_flash_fill.str1.1
+1943:                0x0000000000000000       0x75 zephyr/libzephyr.a(flash_util.c.obj)
+1944: .text.z_impl_flash_fill
+1945:                0x0000000000000000       0x94 zephyr/libzephyr.a(flash_util.c.obj)
+1946: .text.z_impl_flash_flatten
+1947:                0x0000000000000000       0x36 zephyr/libzephyr.a(flash_util.c.obj)
+1948: .text.z_impl_flash_copy
+1949:                0x0000000000000000       0xf0 zephyr/libzephyr.a(flash_util.c.obj)
+1984: .text          0x0000000000000000        0x0 zephyr/libzephyr.a(mram_rw.c.obj)
+1985: .data          0x0000000000000000        0x0 zephyr/libzephyr.a(mram_rw.c.obj)
+1986: .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(mram_rw.c.obj)
+1988:                0x0000000000000000       0x34 zephyr/libzephyr.a(mram_rw.c.obj)
+1990:                0x0000000000000000       0xa8 zephyr/libzephyr.a(mram_rw.c.obj)
+1992:                0x0000000000000000       0x70 zephyr/libzephyr.a(mram_rw.c.obj)
+2298: .text          0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2299: .data          0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2300: .bss           0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2301: .text.flash_get_page_info
+2302:                0x0000000000000000       0x66 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2303: .text.z_impl_flash_get_page_info_by_offs
+2304:                0x0000000000000000        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2305: .text.z_impl_flash_get_page_info_by_idx
+2306:                0x0000000000000000        0xa zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2307: .text.z_impl_flash_get_page_count
+2308:                0x0000000000000000       0x28 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2309: .text.flash_page_foreach
+2310:                0x0000000000000000       0x58 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2311: .debug_info    0x0000000000000000      0x7af zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2312: .debug_abbrev  0x0000000000000000      0x1f2 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2313: .debug_loc     0x0000000000000000      0x393 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2315:                0x0000000000000000       0x40 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2316: .debug_ranges  0x0000000000000000       0x48 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2317: .debug_line    0x0000000000000000      0x40c zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2318: .debug_str     0x0000000000000000      0x5b5 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2319: .comment       0x0000000000000000       0x21 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2320: .debug_frame   0x0000000000000000       0xa0 zephyr/drivers/flash/libdrivers__flash.a(flash_page_layout.c.obj)
+2321: .text          0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+2322: .data          0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+2323: .bss           0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+2324: .rodata.mram_write_16bytes.part.0.isra.0.str1.1
+2325:                0x0000000000000000       0x34 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+2326: .text.mram_write_16bytes.part.0.isra.0
+2327:                0x0000000000000000       0x30 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+2328: .text          0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+2329: .data          0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+2330: .bss           0x0000000000000000        0x0 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+12166: .text          0x0000000000000000        0x0 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12167: .data          0x0000000000000000        0x0 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12168: .bss           0x0000000000000000        0x0 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12169: .text.ospi_set_mode
+12170:                0x0000000000000000       0x30 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12171: .text.ospi_set_tmod
+12172:                0x0000000000000000       0x30 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12173: .text.ospi_control_xip_ss
+12174:                0x0000000000000000       0x28 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12175: .text.ospi_dma_send
+12176:                0x0000000000000000       0x4e modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12177: .text.ospi_dma_transfer
+12178:                0x0000000000000000       0x5e modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12179: .text.ospi_hyperbus_xip_init
+12180:                0x0000000000000000       0x3e modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12181: .text.ospi_psram_xip_init
+12182:                0x0000000000000000       0x68 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12183: .text.ospi_hyperbus_send
+12184:                0x0000000000000000       0x96 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12185: .text.ospi_xip_disable
+12186:                0x0000000000000000       0x50 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+12187: .text          0x0000000000000000        0x0 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+12188: .data          0x0000000000000000        0x0 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+12189: .bss           0x0000000000000000        0x0 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+12190: .text.alif_hal_ospi_deinit
+12191:                0x0000000000000000       0x50 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+12192: .text.alif_hal_ospi_receive
+12193:                0x0000000000000000        0x4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+12194: .text.alif_hal_ospi_xip_disable
+12195:                0x0000000000000000       0x48 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+16892:Memory Configuration
+16895:FLASH            0x0000000080000000 0x0000000000580000 xr
+16897:SRAM0            0x0000000002000000 0x0000000000400000 rw
+16899:SRAM1            0x0000000002400000 0x0000000000400000 rw
+16900:OSPI1            0x00000000c0000000 0x0000000004000000 rw
+16923:LOAD zephyr/drivers/flash/libdrivers__flash.a
+16931:LOAD modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a
+16945:.alif_sram0     0x0000000002000000    0x10000
+16946: *(SORT_BY_ALIGNMENT(.alif_sram0))
+16947: *(SORT_BY_ALIGNMENT(.alif_sram0.*))
+16955:.alif_sram1
+16956: *(SORT_BY_ALIGNMENT(.alif_sram1))
+16957: *(SORT_BY_ALIGNMENT(.alif_sram1.*))
+16983:                0x0000000080000000                __rom_region_start = 0x80000000
+17406: .text.flash_mram_page_layout
+17407:                0x0000000080005bb8       0x10 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+17408: .text.flash_mram_get_parameters
+17409:                0x0000000080005bc8        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+17410: .text.flash_mram_erase
+17411:                0x0000000080005bd0       0xd8 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+17412: .text.flash_mram_write
+17413:                0x0000000080005ca8       0xfc zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+17414: .text.flash_mram_read
+17415:                0x0000000080005da4       0x78 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+17416: .text.flash_is25wx_ospi_init
+17417:                0x0000000080005e1c      0x220 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+17418: .text.flash_is25wx_ospi_erase
+17419:                0x000000008000603c      0x1f4 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+17420: .text.flash_is25wx_ospi_read
+17421:                0x0000000080006230      0x2dc zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+17422: .text.flash_is25wx_ospi_write
+17423:                0x000000008000650c      0x49c zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+17905: .text.ospi_xip_enable
+17906:                0x0000000080010848       0x58 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+17907:                0x0000000080010848                ospi_xip_enable
+17908: .text.alif_hal_ospi_initialize
+17909:                0x00000000800108a0      0x13c modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+17910:                0x00000000800108a0                alif_hal_ospi_initialize
+17911: .text.alif_hal_ospi_prepare_transfer
+17912:                0x00000000800109dc       0x50 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+17913:                0x00000000800109dc                alif_hal_ospi_prepare_transfer
+17914: .text.alif_hal_ospi_cs_enable
+17915:                0x0000000080010a2c       0x3c modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+17916:                0x0000000080010a2c                alif_hal_ospi_cs_enable
+17917: .text.alif_hal_ospi_send
+17918:                0x0000000080010a68       0x54 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+17919:                0x0000000080010a68                alif_hal_ospi_send
+17920: .text.alif_hal_ospi_transfer
+17921:                0x0000000080010abc       0x6c modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+17922:                0x0000000080010abc                alif_hal_ospi_transfer
+17923: .text.alif_hal_ospi_irq_handler
+17924:                0x0000000080010b28       0x64 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+17925:                0x0000000080010b28                alif_hal_ospi_irq_handler
+17926: .text.alif_hal_ospi_xip_enable
+17927:                0x0000000080010b8c       0x40 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi_hal.c.obj)
+17928:                0x0000000080010b8c                alif_hal_ospi_xip_enable
+18565:                0x000000008001613e       0x4e zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+18566: .text.flash_mram_init
+18567:                0x000000008001618c       0x10 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+18568: .text.mram_write_16bytes.isra.0
+18569:                0x000000008001619c       0x16 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+18571:                0x00000000800161b2       0x3a zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18572: .text.flash_alif_ospi_page_layout
+18573:                0x00000000800161ec        0xc zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18574:                0x00000000800161ec                flash_alif_ospi_page_layout
+18575: .text.flash_is25wx_ospi_get_parameters
+18576:                0x00000000800161f8        0x6 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18577: .text.flash_alif_ospi_irq_config_func
+18578:                0x00000000800161fe       0x16 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18579: .text.flash_is25wx_ospi_isr
+18580:                0x0000000080016214        0xa zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18582:                0x000000008001621e       0x1c zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18584:                0x000000008001623a        0xa zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18586:                0x0000000080016244        0x6 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18588:                0x000000008001624a        0xc zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18589: .text.flash_ospi_wait_event.constprop.0.isra.0
+18590:                0x0000000080016256       0x44 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18592:                0x000000008001629a       0x96 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+18594:                0x0000000080016330       0x9a zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+19554:                0x000000008001cb56       0x24 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19555: .text.ospi_set_dfs
+19556:                0x000000008001cb7a       0x16 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19557:                0x000000008001cb7a                ospi_set_dfs
+19558: .text.ospi_set_tx_threshold
+19559:                0x000000008001cb90        0xc modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19560:                0x000000008001cb90                ospi_set_tx_threshold
+19561: .text.ospi_set_rx_sample_delay
+19562:                0x000000008001cb9c        0xe modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19563:                0x000000008001cb9c                ospi_set_rx_sample_delay
+19564: .text.ospi_set_ddr_drive_edge
+19565:                0x000000008001cbaa        0xe modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19566:                0x000000008001cbaa                ospi_set_ddr_drive_edge
+19567: .text.ospi_control_ss
+19568:                0x000000008001cbb8       0x22 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19569:                0x000000008001cbb8                ospi_control_ss
+19570: .text.ospi_send
+19571:                0x000000008001cbda       0x38 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19572:                0x000000008001cbda                ospi_send
+19573: .text.ospi_receive
+19574:                0x000000008001cc12       0x3c modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19575:                0x000000008001cc12                ospi_receive
+19576: .text.ospi_transfer
+19577:                0x000000008001cc4e        0x4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19578:                0x000000008001cc4e                ospi_transfer
+19579: .text.ospi_irq_handler
+19580:                0x000000008001cc52      0x1a4 modules/alif/drivers/ospi/lib..__modules__hal__alif__drivers__ospi.a(ospi.c.obj)
+19581:                0x000000008001cc52                ospi_irq_handler
+20472:                0x000000008001eafc        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+20474:                0x000000008001eb04        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+20518:                0x000000008001ec60       0x14 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+20521:                0x000000008001ec74       0x14 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+20566:flash_driver_api_area
+20568:                0x000000008001fbb8                _flash_driver_api_list_start = .
+20569: *(SORT_BY_NAME(SORT_BY_ALIGNMENT(._flash_driver_api.static.*)))
+20570:                0x000000008001fbb8                _flash_driver_api_list_end = .
+21150: ._log_const.static.log_const_OSPI_FLASH_
+21151:                0x000000008001fc58        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+21152:                0x000000008001fc58                log_const_OSPI_FLASH
+21162: ._log_const.static.log_const_flash_
+21163:                0x000000008001fc78        0x8 zephyr/libzephyr.a(flash_util.c.obj)
+21164:                0x000000008001fc78                log_const_flash
+21165: ._log_const.static.log_const_flash_mram_alif_
+21166:                0x000000008001fc80        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21167:                0x000000008001fc80                log_const_flash_mram_alif
+21180: ._log_const.static.log_const_mram_rw_
+21181:                0x000000008001fca8        0x8 zephyr/libzephyr.a(mram_rw.c.obj)
+21182:                0x000000008001fca8                log_const_mram_rw
+21283: .rodata._ZN17sample317_vectorsL16kReferenceOutputE
+21295: .rodata._ZN17sample317_vectorsL8kXValuesE
+21372: .rodata.flash_mram_api
+21373:                0x00000000800394a4       0x18 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21374: .rodata.flash_mram_pages_layout
+21375:                0x00000000800394bc        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21376: .rodata.flash_mram_parameters
+21377:                0x00000000800394c4       0x14 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21378: .rodata.flash_alif_ospi_driver_api
+21379:                0x00000000800394d8       0x18 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+21381:                0x00000000800394f0        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+21383:                0x00000000800394f8        0x8 zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+21385:                0x0000000080039500       0x2c zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+21657:                0x000000008003b1d7        0x6 zephyr/libzephyr.a(flash_util.c.obj)
+21659:                0x000000008003b1dd        0x8 zephyr/libzephyr.a(mram_rw.c.obj)
+21699: .rodata.flash_mram_erase.str1.1
+21700:                0x000000008003b85f       0x8f zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21701: .rodata.flash_mram_write.str1.1
+21702:                0x000000008003b8ee       0x55 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21703: .rodata.flash_mram_read.str1.1
+21704:                0x000000008003b943       0x53 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21706:                0x000000008003b996       0x24 zephyr/drivers/flash/libdrivers__flash.a(flash_mram_alif.c.obj)
+21707: .rodata.flash_is25wx_ospi_erase.str1.1
+21708:                0x000000008003b9ba       0x3f zephyr/drivers/flash/libdrivers__flash.a(flash_ospi_is25wx.c.obj)
+21709: .rodata.flash_is25wx_ospi_read.str1.1
+
+12. ZEPHYR CONFIGURATION - MEMORY SETTINGS
+CONFIG_FLASH_SIZE=5632
+CONFIG_FLASH_BASE_ADDRESS=0x80000000
+CONFIG_MAIN_STACK_SIZE=8192
+CONFIG_ROM_START_OFFSET=0
+CONFIG_XIP=y
+CONFIG_FLASH_LOAD_OFFSET=0
+# CONFIG_CODE_DATA_RELOCATION_SRAM is not set
+# CONFIG_CODE_DATA_RELOCATION is not set
+CONFIG_SRAM_SIZE=256
+CONFIG_SRAM_BASE_ADDRESS=0x20000000
+CONFIG_HEAP_MEM_POOL_SIZE=65536
+CONFIG_MRAM_FLASH_ALIF=y
+CONFIG_FLASH_LOAD_SIZE=0
+CONFIG_ROM_END_OFFSET=0
+
+13. DEVICE TREE MEMORY AND FLASH NODES
+7:	chosen {
+9:		zephyr,flash-controller = &mram_flash;
+11:		zephyr,flash = &mram_storage;
+12:		zephyr,code-partition = &slot0_partition;
+25:		spi-flash0 = &ospi_flash;
+36:			reg = < 0xe000e100 0xc00 >;
+44:			reg = < 0xe000e010 0x10 >;
+48:			reg = < 0x400e1000 0x1000 >;
+57:			reg = < 0x1a602000 0x2c 0x4903f000 0xb0 0x4902f000 0xbc 0x1a604000 0x44 0x1a609000 0x14 0x43007000 0x2c 0x400f0000 0x14 >;
+63:		mram_flash: mram_flash@80000000 {
+64:			compatible = "alif,mram-flash-controller";
+67:			reg = < 0x80000000 0x580000 >;
+68:			mram_storage: mram_storage@80000000 {
+72:				reg = < 0x80000000 0x580000 >;
+73:				partitions {
+74:					compatible = "fixed-partitions";
+77:					boot_partition: partition@0 {
+79:						reg = < 0x0 0x10000 >;
+82:					slot0_partition: partition@10000 {
+84:						reg = < 0x10000 0xc0000 >;
+86:					slot1_partition: partition@D0000 {
+88:						reg = < 0xd0000 0xc0000 >;
+90:					scratch_partition: partition@190000 {
+92:						reg = < 0x190000 0x10000 >;
+94:					storage_partition: partition@1A0000 {
+96:						reg = < 0x1a0000 0x2800 >;
+102:			compatible = "zephyr,memory-region", "mmio-sram";
+103:			zephyr,memory-region = "SRAM0";
+105:			reg = < 0x2000000 0x400000 >;
+108:			compatible = "zephyr,memory-region";
+109:			reg = < 0x20018000 0x18000 >;
+110:			zephyr,memory-region = "NON_SECURE0";
+114:			compatible = "zephyr,memory-region";
+115:			zephyr,memory-region = "HOST_PERIPHERAL";
+116:			reg = < 0x1a000000 0x1000000 >;
+120:			reg = < 0x1a603000 0x1000 >, < 0x42007000 0x1000 >;
+532:			pinctrl_ospi0: pinctrl_ospi0 {
+541:			pinctrl_ospi1: pinctrl_ospi1 {
+1130:			reg = < 0x42000000 0x1000 >;
+1139:			reg = < 0x48102000 0xf70 >;
+1164:				reg = < 0x40040000 0x1000 >;
+1171:				reg = < 0x40050000 0x1000 >;
+1178:				reg = < 0x40060000 0x1000 >;
+1184:				reg = < 0x40070000 0x1000 >;
+1190:				reg = < 0x40080000 0x1000 >;
+1196:				reg = < 0x40090000 0x1000 >;
+1202:				reg = < 0x400a0000 0x1000 >;
+1208:				reg = < 0x400b0000 0x1000 >;
+1214:				reg = < 0x40000000 0x1000 >;
+1220:				reg = < 0x40010000 0x1000 >;
+1226:				reg = < 0x40020000 0x1000 >;
+1232:				reg = < 0x40030000 0x1000 >;
+1239:			reg = < 0x48200000 0xca04 >;
+1249:			reg = < 0x4902e000 0x10 >;
+1254:			reg = < 0x4902e010 0x10 >;
+1259:			reg = < 0x4902e020 0x10 >;
+1264:			reg = < 0x4902e030 0x10 >;
+1269:			reg = < 0x4902e040 0x10 >;
+1274:			reg = < 0x4902e050 0x10 >;
+1279:			reg = < 0x4902e060 0x10 >;
+1284:			reg = < 0x4902e070 0x10 >;
+1289:			reg = < 0x4902e080 0x10 >;
+1294:			reg = < 0x4902e090 0x10 >;
+1299:			reg = < 0x4902e0a0 0x10 >;
+1304:			reg = < 0x4902e0b0 0x10 >;
+1309:			reg = < 0x4902e0c0 0x10 >;
+1314:			reg = < 0x4902e0d0 0x10 >;
+1319:			reg = < 0x4902e0e0 0x10 >;
+1324:			reg = < 0x4902e0f0 0x10 >;
+1329:			reg = < 0x49018000 0x100 >;
+1344:			reg = < 0x49019000 0x100 >;
+1359:			reg = < 0x4901a000 0x100 >;
+1374:			reg = < 0x4901b000 0x100 >;
+1389:			reg = < 0x4901c000 0x100 >;
+1404:			reg = < 0x4901d000 0x100 >;
+1425:			reg = < 0x48103000 0x1000 >;
+1442:			reg = < 0x48104000 0x1000 >;
+1459:			reg = < 0x48105000 0x1000 >;
+1476:			reg = < 0x48106000 0x1000 >;
+1487:			reg = < 0x49080000 0x1000 >;
+1500:			reg = < 0x49035000 0x100 >;
+1509:			reg = < 0x42001000 0x14 >;
+1516:			reg = < 0x42001014 0x14 >;
+1523:			reg = < 0x42001028 0x14 >;
+1530:			reg = < 0x4200103c 0x14 >;
+1537:			reg = < 0x48001000 0x1000 0x48000000 0x24 >;
+1571:			reg = < 0x48002000 0x1000 0x48000000 0x24 >;
+1605:			reg = < 0x48003000 0x1000 0x48000000 0x24 >;
+1639:			reg = < 0x48004000 0x1000 0x48000000 0x24 >;
+1673:			reg = < 0x48005000 0x1000 0x48000000 0x24 >;
+1707:			reg = < 0x48006000 0x1000 0x48000000 0x24 >;
+1741:			reg = < 0x48007000 0x1000 0x48000000 0x24 >;
+1775:			reg = < 0x48008000 0x1000 0x48000000 0x24 >;
+1809:			reg = < 0x48009000 0x1000 0x48000000 0x24 >;
+1843:			reg = < 0x4800a000 0x1000 0x48000000 0x24 >;
+1877:			reg = < 0x4800b000 0x1000 0x48000000 0x24 >;
+1911:			reg = < 0x4800c000 0x1000 0x48000000 0x24 >;
+1945:			reg = < 0x49028000 0x1000 >, < 0x49023000 0x100 >, < 0x1a60a000 0x100 >, < 0x4902b000 0x100 >;
+1955:			reg = < 0x49029000 0x1000 >, < 0x49023000 0x100 >, < 0x1a60a000 0x100 >, < 0x4902b000 0x100 >;
+1965:			reg = < 0x49000000 0x1000 >;
+1976:			reg = < 0x49001000 0x1000 >;
+1987:			reg = < 0x49002000 0x1000 >;
+1998:			reg = < 0x49003000 0x1000 >;
+2010:			reg = < 0x49004000 0x1000 >;
+2021:			reg = < 0x49005000 0x1000 >;
+2032:			reg = < 0x49006000 0x1000 >;
+2044:			reg = < 0x49007000 0x1000 >;
+2056:			reg = < 0x49008000 0x1000 >;
+2067:			reg = < 0x49009000 0x1000 >;
+2078:			reg = < 0x42002000 0x1000 >;
+2090:			reg = < 0x48107000 0x1000 >;
+2096:			reg = < 0x48108000 0x1000 >;
+2102:			reg = < 0x4902d000 0x1000 >;
+2115:			reg = < 0x49020000 0x1000 >, < 0x49020000 0x100 >, < 0x49023000 0x100 >, < 0x1a604000 0x100 >, < 0x4902b000 0x100 >;
+2140:			reg = < 0x49021000 0x1000 >, < 0x49020000 0x100 >, < 0x49023000 0x100 >, < 0x1a604000 0x100 >, < 0x4902b000 0x100 >;
+2165:			reg = < 0x49022000 0x1000 >, < 0x49020000 0x100 >, < 0x49023000 0x100 >, < 0x1a604000 0x100 >, < 0x4902b000 0x100 >;
+2190:			reg = < 0x49027000 0x1000 >, < 0x49020000 0x100 >, < 0x49023000 0x100 >, < 0x1a604000 0x100 >, < 0x4902b000 0x100 >;
+2215:			reg = < 0x49023000 0x1000 >, < 0x49023000 0x100 >, < 0x4902a000 0x100 >, < 0x4902b000 0x100 >;
+2232:			reg = < 0x49024000 0x1000 >, < 0x49023000 0x100 >, < 0x4902a000 0x100 >, < 0x4902b000 0x100 >;
+2249:			reg = < 0x49025000 0x1000 >, < 0x49023000 0x100 >, < 0x4902a000 0x100 >, < 0x4902b000 0x100 >;
+2266:			reg = < 0x49026000 0x1000 >, < 0x49023000 0x100 >, < 0x4902a000 0x100 >, < 0x4902b000 0x100 >;
+2291:			reg = < 0x49010000 0x1000 >;
+2311:			reg = < 0x49011000 0x1000 >;
+2322:				reg = < 0x1a >;
+2332:			reg = < 0x43009000 0x100 >;
+2340:			reg = < 0x49034000 0x1000 >;
+2354:			reg = < 0x49036000 0x1000 0x49037000 0x1000 >;
+2364:			can-fd-ctrl-reg = < 0x4902f00c >;
+2370:			reg = < 0x49014000 0x1000 >;
+2381:			reg = < 0x49015000 0x1000 >;
+2392:			reg = < 0x43001000 0x1000 >;
+2400:		ospi0: ospi0@83000000 {
+2401:			compatible = "snps,designware-ospi";
+2402:			reg = < 0x83000000 0x1000 >;
+2403:			pinctrl-0 = < &pinctrl_ospi0 >;
+2407:			aes-reg = < 0x83001000 0x100 >;
+2426:			reg = < 0x48100000 0x1000 >;
+2440:					reg = < 0x1 >;
+2448:			reg = < 0x49031000 0x1000 >;
+2495:			reg = < 0x49032000 0x1000 >;
+2512:				reg = < 0x0 >;
+2525:			reg = < 0x4903f000 0x40 >, < 0x49033000 0x1000 >, < 0x49032000 0x1000 >;
+2537:			reg = < 0x4901e000 0x100 >;
+2552:			reg = < 0x4901f000 0x100 >;
+2567:			reg = < 0x4900a000 0x1000 >;
+2578:			reg = < 0x4900b000 0x1000 >;
+2589:			reg = < 0x4900c000 0x1000 >;
+2600:			reg = < 0x4900d000 0x1000 >;
+2611:			reg = < 0x4900e000 0x1000 >;
+2631:			reg = < 0x49012000 0x1000 >;
+2651:			reg = < 0x49013000 0x1000 >;
+2663:			reg = < 0x49016000 0x1000 >;
+2674:			reg = < 0x49017000 0x1000 >;
+2685:			reg = < 0x49030000 0x1000 >;
+2698:			reg = < 0x49033000 0x1000 >;
+2714:		ospi1: ospi1@83002000 {
+2715:			compatible = "snps,designware-ospi";
+2718:			reg = < 0x83002000 0x1000 >;
+2723:			aes-reg = < 0x83003000 0x100 >;
+2733:			ospi_flash: ospi_flash@0 {
+2735:				reg = < 0x0 >;
+2746:					reg = < 0x0 0x8000000 >;
+2753:			compatible = "zephyr,memory-region", "mmio-sram";
+2754:			reg = < 0x2400000 0x400000 >;
+2755:			zephyr,memory-region = "SRAM1";
+2760:			reg = < 0x49042000 0x1000 >;
+2770:			reg = < 0x4300a000 0x1000 >;
+2781:			reg = < 0x4300b000 0x1000 >;
+2792:			reg = < 0x49046000 0x1000 >;
+2807:			reg = < 0x43005000 0x1000 >;
+2818:			reg = < 0x4300d000 0x1000 0x4300c000 0x24 >;
+2852:			reg = < 0x4300e000 0x1000 0x4300c000 0x24 >;
+2880:			reg = < 0x4300f000 0x1000 0x4300c000 0x24 >;
+2910:			reg = < 0x43006000 0x1000 >;
+2927:			reg = < 0x42003000 0x10 >, < 0x1a60a03c 0x10 >;
+2940:			reg = < 0x49044000 0x1000 >;
+2949:			reg = < 0x0 0x40000 >;
+2951:			zephyr,memory-region = "ITCM";
+2955:			reg = < 0x20000000 0x40000 >;
+2957:			zephyr,memory-region = "DTCM";
+
+14. EXACT INPUT AND REFERENCE DATA SIZES
+sample_id,input_bytes,reference_bytes
+0,81072,21600
+50,81072,21600
+100,81072,21600
+150,81072,21600
+200,81072,21600
+250,81072,21600
+300,81072,21600
+317,81072,21600
+350,81072,21600
+400,81072,21600
+448,81072,21600
+TOTAL_INPUT_BYTES=891792
+TOTAL_REFERENCE_BYTES=237600
+TOTAL_COMBINED_BYTES=1129392
+TOTAL_COMBINED_MIB=1.077
+
+15. FINAL STATUS
+CALLBACK_CODE_INSPECTED=True
+ELF_MEMORY_LAYOUT_INSPECTED=True
+INPUT_DATA_SIZE_INSPECTED=True
+SOURCE_FILES_MODIFIED=False
+BUILD_PERFORMED=False
+FIRMWARE_FLASHED=False
+OSPI_IMAGE_MODIFIED=False
+AUDIT_FINISHED
