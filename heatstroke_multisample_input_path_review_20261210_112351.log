@@ -1,0 +1,1419 @@
+
+========================================================================================
+1. SOURCE AND BUILD IDENTITY
+========================================================================================
+SOURCE_ROOT=/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237
+SOURCE_EXISTS=True
+BUILD_ROOT=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853
+BUILD_EXISTS=True
+SOURCE_GIT_HEAD=
+SOURCE_GIT_STATUS=128
+SOURCE_GIT_ERROR=fatal: not a git repository (or any of the parent directories): .git
+
+========================================================================================
+2. MAINLOOP INCLUDES AND GLOBAL DECLARATIONS
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+TOTAL_LINES=1471
+SHOWING_LINES=1-180
+    1: #include <stddef.h>
+    2: #include <stdint.h>
+    3: #include <zephyr/kernel.h>
+    4: #include <zephyr/sys/printk.h>
+    5: #include "sample317_ethosu_first_node_reference_20261125_090938.hpp"
+    6: #include "sample317_second_ethosu_builtin_ref_20261204.hpp"
+    7: #include "sample317_third_ethosu_builtin_ref_20261204.hpp"
+    8: #include "sample317_cvf4_cvf5_builtin_ref_20261204.hpp"
+    9: 
+   10: namespace {
+   11: 
+   12: uint32_t Sample317BoundaryCrc32(const uint8_t* data, uint32_t bytes) {
+   13:     uint32_t crc = 0xFFFFFFFFU;
+   14: 
+   15:     for (uint32_t i = 0; i < bytes; ++i) {
+   16:         crc ^= data[i];
+   17:         for (int bit = 0; bit < 8; ++bit) {
+   18:             crc = (crc >> 1) ^
+   19:                   ((crc & 1U) ? 0xEDB88320U : 0U);
+   20:         }
+   21:     }
+   22: 
+   23:     return crc ^ 0xFFFFFFFFU;
+   24: }
+   25: 
+   26: void Sample317BoundaryReport(
+   27:     const char* label,
+   28:     const int8_t* actual,
+   29:     uint32_t actual_bytes,
+   30:     const int8_t* reference,
+   31:     uint32_t reference_bytes,
+   32:     uint32_t invocation_index) {
+   33: 
+   34:     if (actual == nullptr) {
+   35:         printk("TCN_V6_FIRST_ETHOS_%s: NULL_ACTUAL_BUFFER idx=%u\n",
+   36:                label, invocation_index);
+   37:         k_sleep(K_MSEC(40));
+   38:         return;
+   39:     }
+   40: 
+   41:     if (actual_bytes != reference_bytes) {
+   42:         printk("TCN_V6_FIRST_ETHOS_%s: SIZE_MISMATCH idx=%u actual=%u reference=%u\n",
+   43:                label, invocation_index, actual_bytes, reference_bytes);
+   44:         k_sleep(K_MSEC(40));
+   45:         return;
+   46:     }
+   47: 
+   48:     const uint32_t actual_crc = Sample317BoundaryCrc32(
+   49:         reinterpret_cast<const uint8_t*>(actual), actual_bytes);
+   50: 
+   51:     const uint32_t reference_crc = Sample317BoundaryCrc32(
+   52:         reinterpret_cast<const uint8_t*>(reference), reference_bytes);
+   53: 
+   54:     uint32_t mismatches = 0;
+   55:     uint32_t max_abs_diff = 0;
+   56:     uint64_t sum_abs_diff = 0;
+   57: 
+   58:     int32_t actual_min = 127;
+   59:     int32_t actual_max = -128;
+   60:     int32_t reference_min = 127;
+   61:     int32_t reference_max = -128;
+   62: 
+   63:     for (uint32_t i = 0; i < actual_bytes; ++i) {
+   64:         const int32_t a = static_cast<int32_t>(actual[i]);
+   65:         const int32_t r = static_cast<int32_t>(reference[i]);
+   66:         const int32_t diff = a - r;
+   67:         const uint32_t abs_diff =
+   68:             static_cast<uint32_t>(diff < 0 ? -diff : diff);
+   69: 
+   70:         if (diff != 0) {
+   71:             ++mismatches;
+   72:         }
+   73:         if (abs_diff > max_abs_diff) {
+   74:             max_abs_diff = abs_diff;
+   75:         }
+   76: 
+   77:         sum_abs_diff += abs_diff;
+   78: 
+   79:         if (a < actual_min) actual_min = a;
+   80:         if (a > actual_max) actual_max = a;
+   81:         if (r < reference_min) reference_min = r;
+   82:         if (r > reference_max) reference_max = r;
+   83:     }
+   84: 
+   85:     const uint32_t mae_milli_code = static_cast<uint32_t>(
+   86:         (sum_abs_diff * 1000ULL) / actual_bytes);
+   87: 
+   88:     printk("TCN_V6_FIRST_ETHOS_%s: idx=%u bytes=%u actual_crc=%08x ref_crc=%08x crc_match=%u\n",
+   89:            label, invocation_index, actual_bytes,
+   90:            actual_crc, reference_crc,
+   91:            (actual_crc == reference_crc) ? 1U : 0U);
+   92:     k_sleep(K_MSEC(45));
+   93: 
+   94:     printk("TCN_V6_FIRST_ETHOS_%s_METRICS: mismatches=%u max_abs_diff=%u mae_milli_code=%u actual_range=[%d,%d] ref_range=[%d,%d]\n",
+   95:            label, mismatches, max_abs_diff, mae_milli_code,
+   96:            actual_min, actual_max, reference_min, reference_max);
+   97:     k_sleep(K_MSEC(45));
+   98: }
+   99: 
+  100: }  // namespace
+  101: 
+  102: extern "C" void tcn_v6_sample317_ethosu_boundary(
+  103:     const int8_t* data,
+  104:     uint32_t bytes,
+  105:     uint32_t invocation_index,
+  106:     uint32_t stage) {
+  107: 
+  108:     if (stage == 0U) {
+  109:         printk("TCN_V6_FIRST_ETHOS_INPUT_BEGIN: idx=%u bytes=%u\n",
+  110:                invocation_index, bytes);
+  111:         k_sleep(K_MSEC(35));
+  112: 
+  113:         Sample317BoundaryReport(
+  114:             "INPUT", data, bytes,
+  115:             sample317_ethosu_reference::kFirstEthosInput,
+  116:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosInput)),
+  117:             invocation_index);
+  118: 
+  119:         printk("TCN_V6_FIRST_ETHOS_INPUT_END\n");
+  120:         k_sleep(K_MSEC(35));
+  121:     } else if (stage == 1U) {
+  122:         printk("TCN_V6_FIRST_ETHOS_OUTPUT_BEGIN: idx=%u bytes=%u\n",
+  123:                invocation_index, bytes);
+  124: 
+  125:         // Copy immediately before the existing 35ms sleep.
+  126:         // Static storage avoids adding 28.8KB to the thread stack.
+  127:         static int8_t tcn_v6_first_ethos_output_snapshot[28800U];
+  128: 
+  129:         const uint32_t tcn_v6_expected_output_bytes =
+  130:             static_cast<uint32_t>(
+  131:                 sizeof(sample317_ethosu_reference::kFirstEthosOutput));
+  132: 
+  133:         if (bytes == tcn_v6_expected_output_bytes) {
+  134:             for (uint32_t i = 0U; i < bytes; ++i) {
+  135:                 tcn_v6_first_ethos_output_snapshot[i] = data[i];
+  136:             }
+  137: 
+  138:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_BEGIN: idx=%u bytes=%u\n",
+  139:                    invocation_index, bytes);
+  140: 
+  141:             Sample317BoundaryReport(
+  142:                 "OUTPUT_IMMEDIATE",
+  143:                 tcn_v6_first_ethos_output_snapshot,
+  144:                 bytes,
+  145:                 sample317_ethosu_reference::kFirstEthosOutput,
+  146:                 tcn_v6_expected_output_bytes,
+  147:                 invocation_index);
+  148: 
+  149:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_END\n");
+  150:         } else {
+  151:             printk("TCN_V6_FIRST_ETHOS_IMMEDIATE_SKIP: bytes=%u expected=%u\n",
+  152:                    bytes, tcn_v6_expected_output_bytes);
+  153:         }
+  154: 
+  155:         k_sleep(K_MSEC(35));
+  156: 
+  157:         Sample317BoundaryReport(
+  158:             "OUTPUT_AFTER_35MS", data, bytes,
+  159:             sample317_ethosu_reference::kFirstEthosOutput,
+  160:             static_cast<uint32_t>(sizeof(sample317_ethosu_reference::kFirstEthosOutput)),
+  161:             invocation_index);
+  162: 
+  163: 
+  164:         // Compare the live output with the snapshot captured at callback entry.
+  165:         if (bytes == tcn_v6_expected_output_bytes) {
+  166:             uint32_t changed_bytes = 0U;
+  167:             uint32_t first_changed = 0xFFFFFFFFU;
+  168:             uint32_t max_change = 0U;
+  169: 
+  170:             for (uint32_t i = 0U; i < bytes; ++i) {
+  171:                 const int delta =
+  172:                     static_cast<int>(data[i]) -
+  173:                     static_cast<int>(
+  174:                         tcn_v6_first_ethos_output_snapshot[i]);
+  175: 
+  176:                 if (delta != 0) {
+  177:                     ++changed_bytes;
+  178: 
+  179:                     if (first_changed == 0xFFFFFFFFU) {
+  180:                         first_changed = i;
+
+========================================================================================
+3. MAINLOOP INPUT ARRAYS, VALIDATION, AND POINTER TABLE
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+TOTAL_LINES=1471
+SHOWING_LINES=450-570
+  450:         k_sleep(K_MSEC(35));
+  451:     }
+  452: }
+  453: #include "BufAttributes.hpp"
+  454: #include "TcnV6Model.hpp"
+  455: #include "sample317_tcn_v6_vectors.hpp"
+  456: 
+  457: #include <zephyr/kernel.h>
+  458: #include <zephyr/sys/printk.h>
+  459: 
+  460: #include <cmath>
+  461: #include <cstddef>
+  462: #include <cstdint>
+  463: #include <cstring>
+  464: 
+  465: #include "tensorflow/lite/c/common.h"
+  466: extern "C" void tcn_v6_repeat_emit_summary(void);
+  467: extern "C" void tcn_v6_repeat_emit_second_summary(void);
+  468: extern "C" void tcn_v6_repeat_emit_third_summary(void);
+  469: extern "C" void tcn_v6_wrap_capture_emit_summary(void);
+  470: 
+  471: 
+  472: namespace arm::app::polyu_heatstroke {
+  473: extern const uint8_t* GetModelPointer();
+  474: extern size_t GetModelLen();
+  475: }
+  476: 
+  477: namespace {
+  478: 
+  479: static uint8_t activationBuf[ACTIVATION_BUF_SZ] ACTIVATION_BUF_ATTRIBUTE;
+  480: 
+  481: constexpr size_t kInputCount = 5;
+  482: constexpr size_t kOutputElements = 900U * 6U;
+  483: 
+  484: const int kExpectedRanks[kInputCount] = {3, 3, 3, 2, 3};
+  485: 
+  486: const int kExpectedDimensions[kInputCount][3] = {
+  487:     {1,  900,    6},
+  488:     {1,  900,    6},
+  489:     {1,  900,    3},
+  490:     {1,   18,    0},
+  491:     {1, 1800,    6}
+  492: };
+  493: 
+  494: const TfLiteType kExpectedTypes[kInputCount] = {
+  495:     kTfLiteFloat32,
+  496:     kTfLiteInt8,
+  497:     kTfLiteFloat32,
+  498:     kTfLiteFloat32,
+  499:     kTfLiteFloat32
+  500: };
+  501: 
+  502: bool ValidateAndPopulateInputs(tflite::MicroInterpreter* interpreter)
+  503: {
+  504:     using namespace sample317_vectors;
+  505: 
+  506:     if (interpreter == nullptr) {
+  507:         printk("TCN_V6_ERROR: null interpreter\n");
+  508:         return false;
+  509:     }
+  510: 
+  511:     const void* source_data[kInputCount] = {
+  512:         kXValues,
+  513:         kMissingMask,
+  514:         kXMark,
+  515:         kWorkerFeatures18,
+  516:         kCompactValues
+  517:     };
+  518: 
+  519:     const size_t expected_bytes[kInputCount] = {
+  520:         sizeof(kXValues),
+  521:         sizeof(kMissingMask),
+  522:         sizeof(kXMark),
+  523:         sizeof(kWorkerFeatures18),
+  524:         sizeof(kCompactValues)
+  525:     };
+  526: 
+  527:     for (size_t i = 0; i < kInputCount; ++i) {
+  528:         TfLiteTensor* tensor = interpreter->input(i);
+  529: 
+  530:         if (tensor == nullptr || tensor->dims == nullptr ||
+  531:             tensor->data.raw == nullptr) {
+  532:             printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+  533:                    static_cast<unsigned int>(i));
+  534:             return false;
+  535:         }
+  536: 
+  537:         if (tensor->type != kExpectedTypes[i]) {
+  538:             printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+  539:                    static_cast<unsigned int>(i),
+  540:                    static_cast<int>(tensor->type),
+  541:                    static_cast<int>(kExpectedTypes[i]));
+  542:             return false;
+  543:         }
+  544: 
+  545:         if (tensor->dims->size != kExpectedRanks[i]) {
+  546:             printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+  547:                    static_cast<unsigned int>(i));
+  548:             return false;
+  549:         }
+  550: 
+  551:         for (int d = 0; d < kExpectedRanks[i]; ++d) {
+  552:             if (tensor->dims->data[d] != kExpectedDimensions[i][d]) {
+  553:                 printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+  554:                        static_cast<unsigned int>(i),
+  555:                        static_cast<unsigned int>(d));
+  556:                 return false;
+  557:             }
+  558:         }
+  559: 
+  560:         if (tensor->bytes != expected_bytes[i]) {
+  561:             printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+  562:                    static_cast<unsigned int>(i),
+  563:                    static_cast<unsigned int>(tensor->bytes),
+  564:                    static_cast<unsigned int>(expected_bytes[i]));
+  565:             return false;
+  566:         }
+  567: 
+  568:         std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+  569: 
+  570:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+
+========================================================================================
+4. MAINLOOP REFERENCE OUTPUT AND ERROR METRICS
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+TOTAL_LINES=1471
+SHOWING_LINES=570-700
+  570:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  571:                static_cast<unsigned int>(i),
+  572:                static_cast<int>(tensor->type),
+  573:                static_cast<unsigned int>(tensor->bytes));
+  574:     }
+  575: 
+  576:     printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  577:     return true;
+  578: }
+  579: 
+  580: bool ValidateOutput(tflite::MicroInterpreter* interpreter)
+  581: {
+  582:     if (interpreter == nullptr) {
+  583:         return false;
+  584:     }
+  585: 
+  586:     TfLiteTensor* output = interpreter->output(0);
+  587: 
+  588:     if (output == nullptr || output->dims == nullptr ||
+  589:         output->type != kTfLiteFloat32 ||
+  590:         output->dims->size != 3 ||
+  591:         output->dims->data[0] != 1 ||
+  592:         output->dims->data[1] != 900 ||
+  593:         output->dims->data[2] != 6 ||
+  594:         output->bytes != kOutputElements * sizeof(float) ||
+  595:         output->data.raw == nullptr) {
+  596:         printk("TCN_V6_ERROR: output metadata mismatch\n");
+  597:         return false;
+  598:     }
+  599: 
+  600:     printk("TCN_V6_OUTPUT: type=FP32 shape=[1,900,6] bytes=%u\n",
+  601:            static_cast<unsigned int>(output->bytes));
+  602:     return true;
+  603: }
+  604: 
+  605: void ReportOutput(tflite::MicroInterpreter* interpreter)
+  606: {
+  607:     using namespace sample317_vectors;
+  608: 
+  609:     TfLiteTensor* output = interpreter->output(0);
+  610:     const float* values = reinterpret_cast<const float*>(output->data.raw);
+  611:     const float* reference = kReferenceOutput;
+  612: 
+  613:     size_t finite_count = 0;
+  614:     size_t nonfinite_count = 0;
+  615:     size_t count_gt_1e6 = 0;
+  616:     size_t count_gt_1e5 = 0;
+  617:     size_t count_gt_1e4 = 0;
+  618:     size_t count_gt_1e3 = 0;
+  619: 
+  620:     double absolute_error_sum = 0.0;
+  621:     double squared_error_sum = 0.0;
+  622:     double maximum_absolute_error = 0.0;
+  623:     size_t maximum_error_index = 0;
+  624: 
+  625:     double output_sum = 0.0;
+  626:     float minimum = 0.0f;
+  627:     float maximum = 0.0f;
+  628:     bool have_finite_output = false;
+  629: 
+  630:     double channel_squared_error[6] = {};
+  631:     double channel_maximum_absolute_error[6] = {};
+  632:     size_t channel_count[6] = {};
+  633: 
+  634:     for (size_t i = 0; i < kOutputElements; ++i) {
+  635:         const float actual = values[i];
+  636:         const float expected = reference[i];
+  637: 
+  638:         if (!std::isfinite(actual)) {
+  639:             ++nonfinite_count;
+  640:             continue;
+  641:         }
+  642: 
+  643:         if (!have_finite_output) {
+  644:             minimum = actual;
+  645:             maximum = actual;
+  646:             have_finite_output = true;
+  647:         } else {
+  648:             if (actual < minimum) minimum = actual;
+  649:             if (actual > maximum) maximum = actual;
+  650:         }
+  651: 
+  652:         output_sum += static_cast<double>(actual);
+  653: 
+  654:         const double error =
+  655:             static_cast<double>(actual) - static_cast<double>(expected);
+  656:         const double absolute_error = std::fabs(error);
+  657:         const size_t channel = i % 6U;
+  658: 
+  659:         ++finite_count;
+  660:         absolute_error_sum += absolute_error;
+  661:         squared_error_sum += error * error;
+  662: 
+  663:         channel_squared_error[channel] += error * error;
+  664:         ++channel_count[channel];
+  665: 
+  666:         if (absolute_error > maximum_absolute_error) {
+  667:             maximum_absolute_error = absolute_error;
+  668:             maximum_error_index = i;
+  669:         }
+  670: 
+  671:         if (absolute_error > channel_maximum_absolute_error[channel]) {
+  672:             channel_maximum_absolute_error[channel] = absolute_error;
+  673:         }
+  674: 
+  675:         if (absolute_error > 1.0e-6) ++count_gt_1e6;
+  676:         if (absolute_error > 1.0e-5) ++count_gt_1e5;
+  677:         if (absolute_error > 1.0e-4) ++count_gt_1e4;
+  678:         if (absolute_error > 1.0e-3) ++count_gt_1e3;
+  679:     }
+  680: 
+  681:     const double mae = finite_count
+  682:         ? absolute_error_sum / static_cast<double>(finite_count) : 0.0;
+  683: 
+  684:     const double rmse = finite_count
+  685:         ? std::sqrt(squared_error_sum / static_cast<double>(finite_count)) : 0.0;
+  686: 
+  687:     const double mean_output = finite_count
+  688:         ? output_sum / static_cast<double>(finite_count) : 0.0;
+  689: 
+  690:     printk("TCN_V6_OUTPUT_STATS: elements=%u finite=%u nonfinite=%u "
+  691:            "min=%f max=%f mean=%f\n",
+  692:            static_cast<unsigned int>(kOutputElements),
+  693:            static_cast<unsigned int>(finite_count),
+  694:            static_cast<unsigned int>(nonfinite_count),
+  695:            static_cast<double>(minimum),
+  696:            static_cast<double>(maximum),
+  697:            mean_output);
+  698: 
+  699:     printk("TCN_V6_SAMPLE317_COMPARE: count=%u finite=%u nonfinite=%u "
+  700:            "MAE=%f RMSE=%f max_abs=%f max_index=%u\n",
+
+========================================================================================
+5. MAINLOOP MODEL INITIALIZATION AND INPUT TENSOR SETUP
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+TOTAL_LINES=1471
+SHOWING_LINES=700-830
+  700:            "MAE=%f RMSE=%f max_abs=%f max_index=%u\n",
+  701:            static_cast<unsigned int>(kOutputElements),
+  702:            static_cast<unsigned int>(finite_count),
+  703:            static_cast<unsigned int>(nonfinite_count),
+  704:            mae,
+  705:            rmse,
+  706:            maximum_absolute_error,
+  707:            static_cast<unsigned int>(maximum_error_index));
+  708: 
+  709:     printk("TCN_V6_SAMPLE317_ERROR_COUNTS: gt1e-6=%u gt1e-5=%u "
+  710:            "gt1e-4=%u gt1e-3=%u\n",
+  711:            static_cast<unsigned int>(count_gt_1e6),
+  712:            static_cast<unsigned int>(count_gt_1e5),
+  713:            static_cast<unsigned int>(count_gt_1e4),
+  714:            static_cast<unsigned int>(count_gt_1e3));
+  715: 
+  716:     for (size_t c = 0; c < 6U; ++c) {
+  717:         const double channel_rmse = channel_count[c]
+  718:             ? std::sqrt(channel_squared_error[c] /
+  719:                         static_cast<double>(channel_count[c])) : 0.0;
+  720: 
+  721:         printk("TCN_V6_SAMPLE317_CHANNEL: c=%u count=%u RMSE=%f max_abs=%f\n",
+  722:                static_cast<unsigned int>(c),
+  723:                static_cast<unsigned int>(channel_count[c]),
+  724:                channel_rmse,
+  725:                channel_maximum_absolute_error[c]);
+  726:     }
+  727: 
+  728:     if (finite_count == kOutputElements && nonfinite_count == 0U) {
+  729:         printk("TCN_V6_SAMPLE317_OUTPUTS: ALL_FINITE\n");
+  730:     } else {
+  731:         printk("TCN_V6_SAMPLE317_OUTPUTS: NONFINITE_ERROR\n");
+  732:     }
+  733: }
+  734: 
+  735: } // namespace
+  736: 
+  737: void MainLoop()
+  738: {
+  739:     using arm::app::fwk::iface::MemoryRegion;
+  740:     using heatstroke_tcn_v6::TcnV6Model;
+  741: 
+  742:     printk("TCN_V6: activation_buf=%p capacity=%u bytes\n",
+  743:            activationBuf,
+  744:            static_cast<unsigned int>(sizeof(activationBuf)));
+  745: 
+  746:     const uint8_t* model_pointer =
+  747:         arm::app::polyu_heatstroke::GetModelPointer();
+  748:     const size_t model_length =
+  749:         arm::app::polyu_heatstroke::GetModelLen();
+  750: 
+  751:     if (model_pointer == nullptr || model_length == 0U) {
+  752:         printk("TCN_V6_ERROR: generated model pointer/length invalid\n");
+  753:         return;
+  754:     }
+  755: 
+  756:     printk("TCN_V6_MODEL: pointer=%p bytes=%u\n",
+  757:            model_pointer,
+  758:            static_cast<unsigned int>(model_length));
+  759: 
+  760:     MemoryRegion compute_buffer(activationBuf, sizeof(activationBuf));
+  761:     MemoryRegion model_buffer(
+  762:         const_cast<uint8_t*>(model_pointer), model_length);
+  763: 
+  764:     static TcnV6Model model;
+  765: 
+  766:     if (!model.PrepareResolver()) {
+  767:         printk("TCN_V6_ERROR: resolver preparation failed\n");
+  768:         return;
+  769:     }
+  770: 
+  771:     printk("TCN_V6: initializing TFLM model\n");
+  772: 
+  773:     if (!model.Init(compute_buffer, model_buffer)) {
+  774:         printk("TCN_V6_ERROR: TFLM model initialization/AllocateTensors failed\n");
+  775:         return;
+  776:     }
+  777: 
+  778:     if (model.GetNumInputs() != kInputCount ||
+  779:         model.GetNumOutputs() != 1U) {
+  780:         printk("TCN_V6_ERROR: model interface count mismatch inputs=%u outputs=%u\n",
+  781:                static_cast<unsigned int>(model.GetNumInputs()),
+  782:                static_cast<unsigned int>(model.GetNumOutputs()));
+  783:         return;
+  784:     }
+  785: 
+  786:     auto* interpreter = model.GetBackendData().m_pInterpreter.get();
+  787: 
+  788:     if (!ValidateAndPopulateInputs(interpreter) ||
+  789:         !ValidateOutput(interpreter)) {
+  790:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  791:         return;
+  792:     }
+  793: 
+  794:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  795:            model.ContainsEthosUOperator() ? 1U : 0U);
+  796: 
+  797:     printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  798:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  799:            static_cast<unsigned int>(sizeof(activationBuf)));
+  800: 
+  801: 
+  802:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  803: 
+  804:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  805:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  806:            kTcnV6RepeatRuns);
+  807: 
+  808:     auto tcn_v6_crc32 = [](const uint8_t* data, uint32_t bytes) -> uint32_t {
+  809:         uint32_t crc = 0xFFFFFFFFU;
+  810: 
+  811:         for (uint32_t i = 0U; i < bytes; ++i) {
+  812:             crc ^= static_cast<uint32_t>(data[i]);
+  813: 
+  814:             for (uint32_t bit = 0U; bit < 8U; ++bit) {
+  815:                 const uint32_t mask =
+  816:                     0U - static_cast<uint32_t>(crc & 1U);
+  817:                 crc = (crc >> 1U) ^ (0xEDB88320U & mask);
+  818:             }
+  819:         }
+  820: 
+  821:         return ~crc;
+  822:     };
+  823: 
+  824:     uint32_t completed_runs = 0U;
+  825: 
+  826:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  827:         const uint32_t run_number = pass + 1U;
+  828: 
+  829:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  830:                run_number, 1U + (pass * 16U));
+
+========================================================================================
+6. MAINLOOP INFERENCE LOOP AND INPUT RESTORATION
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc
+TOTAL_LINES=1471
+SHOWING_LINES=830-970
+  830:                run_number, 1U + (pass * 16U));
+  831: 
+  832:         // Restore every original input tensor before each Invoke().
+  833:         if (!ValidateAndPopulateInputs(interpreter)) {
+  834:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  835:                    run_number);
+  836:             return;
+  837:         }
+  838: 
+  839:         const uint64_t start_cycles = k_cycle_get_64();
+  840:         const bool inference_ok = model.RunInference();
+  841:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+  842:         const uint64_t elapsed_us = k_cyc_to_us_floor64(elapsed_cycles);
+  843: 
+  844:         printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  845:                "cycles=%llu elapsed_us=%llu\n",
+  846:                run_number,
+  847:                inference_ok ? 1U : 0U,
+  848:                static_cast<unsigned long long>(elapsed_cycles),
+  849:                static_cast<unsigned long long>(elapsed_us));
+  850: 
+  851:         if (!inference_ok) {
+  852:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=invoke_failed\n",
+  853:                    run_number);
+  854:             return;
+  855:         }
+  856: 
+  857:         if (!ValidateOutput(interpreter)) {
+  858:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  859:                    run_number);
+  860:             return;
+  861:         }
+  862: 
+  863:         TfLiteTensor* repeat_output = interpreter->output(0);
+  864:         const uint32_t output_crc = tcn_v6_crc32(
+  865:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  866:             static_cast<uint32_t>(repeat_output->bytes));
+  867: 
+  868:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  869:                run_number,
+  870:                static_cast<unsigned int>(repeat_output->bytes),
+  871:                static_cast<unsigned int>(output_crc));
+  872: 
+  873:         ++completed_runs;
+  874: 
+  875:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  876:                run_number, completed_runs);
+  877: 
+  878:         // Allow deferred UART/log output to drain between runs.
+  879:         k_sleep(K_MSEC(120));
+  880:     }
+  881: 
+  882:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  883:     k_sleep(K_MSEC(500));
+  884:     tcn_v6_wrap_capture_emit_summary();
+  885:     k_sleep(K_MSEC(300));
+  886: 
+  887: 
+  888:     if (completed_runs != kTcnV6RepeatRuns) {
+  889:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  890:         return;
+  891:     }
+  892: 
+  893:     // Preserve the existing detailed numerical comparison for the final run.
+  894:     ReportOutput(interpreter);
+  895: 
+  896: 
+  897:     printk("TCN_V6_ARENA_FINAL: used=%u capacity=%u bytes\n",
+  898:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  899:            static_cast<unsigned int>(sizeof(activationBuf)));
+  900: 
+  901:     printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+  902: }
+  903: 
+  904: 
+  905: namespace {
+  906: 
+  907: struct TcnV6RepeatTensorStats {
+  908:   uint32_t seen;
+  909:   uint32_t bytes;
+  910:   uint32_t crc;
+  911:   uint32_t ref_crc;
+  912:   uint32_t ref_mismatches;
+  913:   int32_t min_value;
+  914:   int32_t max_value;
+  915: };
+  916: 
+  917: struct TcnV6RepeatProfile {
+  918:   uint32_t seen;
+  919:   int32_t status;
+  920:   uint32_t driver_valid;
+  921:   uint32_t invoke_ms;
+  922:   uint32_t irq_delta;
+  923: };
+  924: 
+  925: static TcnV6RepeatTensorStats g_tcn_v6_input_stats[3] = {};
+  926: static TcnV6RepeatTensorStats g_tcn_v6_output_stats[3] = {};
+  927: static TcnV6RepeatProfile g_tcn_v6_profile[3] = {};
+  928: 
+  929: static TcnV6RepeatTensorStats g_tcn_v6_second_input_stats[3] = {};
+  930: static TcnV6RepeatTensorStats g_tcn_v6_second_output_stats[3] = {};
+  931: static TcnV6RepeatProfile g_tcn_v6_second_profile[3] = {};
+  932: 
+  933: 
+  934: static int TcnV6RepeatSlot(uint32_t index) {
+  935:   if (index == 1u) return 0;
+  936:   if (index == 16u) return 1;
+  937:   if (index == 31u) return 2;
+  938:   return -1;
+  939: }
+  940: 
+  941: static int TcnV6RepeatSecondSlot(uint32_t index) {
+  942:   if (index == 2u) return 0;
+  943:   if (index == 17u) return 1;
+  944:   if (index == 32u) return 2;
+  945:   return -1;
+  946: }
+  947: 
+  948: 
+  949: static uint32_t TcnV6RepeatCrc32(
+  950:     const int8_t* data, uint32_t bytes) {
+  951:   uint32_t crc = 0xffffffffu;
+  952: 
+  953:   for (uint32_t i = 0; i < bytes; ++i) {
+  954:     crc ^= static_cast<uint8_t>(data[i]);
+  955: 
+  956:     for (unsigned bit = 0; bit < 8; ++bit) {
+  957:       crc = (crc >> 1) ^
+  958:           (0xedb88320u & (0u - (crc & 1u)));
+  959:     }
+  960:   }
+  961: 
+  962:   return crc ^ 0xffffffffu;
+  963: }
+  964: 
+  965: static void TcnV6RepeatFillStats(
+  966:     TcnV6RepeatTensorStats* stats,
+  967:     const int8_t* data,
+  968:     uint32_t bytes,
+  969:     const int8_t* reference) {
+  970: 
+
+========================================================================================
+7. TCN MODEL RESOLVER AND MODEL API
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/TcnV6Model.cc
+TOTAL_LINES=142
+SHOWING_LINES=1-142
+    1: #include "TcnV6Model.hpp"
+    2: 
+    3: #include <zephyr/sys/printk.h>
+    4: 
+    5: #include "tensorflow/lite/micro/kernels/ethosu.h"
+    6: 
+    7: namespace heatstroke_tcn_v6 {
+    8: 
+    9: const tflite::MicroOpResolver& TcnV6Model::GetOpResolver()
+   10: {
+   11:     return m_resolver;
+   12: }
+   13: 
+   14: bool TcnV6Model::PrepareResolver()
+   15: {
+   16:     return EnlistOperations();
+   17: }
+   18: 
+   19: bool TcnV6Model::EnlistOperations()
+   20: {
+   21:     // TflmModel::Init() calls this again. Cache the result so that the
+   22:     // resolver is not populated twice.
+   23:     if (m_resolverAttempted) {
+   24:         return m_resolverOk;
+   25:     }
+   26: 
+   27:     m_resolverAttempted = true;
+   28:     bool ok = true;
+   29: 
+   30: #define TCN6_ADD_OP(label, expression)                                  \
+   31:     do {                                                                \
+   32:         const TfLiteStatus status = (expression);                       \
+   33:         if (status != kTfLiteOk) {                                      \
+   34:             printk("TCN_V6_RESOLVER: Add%s failed: %d\n",               \
+   35:                    label, static_cast<int>(status));                    \
+   36:             ok = false;                                                 \
+   37:         }                                                               \
+   38:     } while (0)
+   39: 
+   40:     // Exactly the 25 built-in operators in the INT8-mask Vela model.
+   41:     TCN6_ADD_OP("Abs",             m_resolver.AddAbs());
+   42:     TCN6_ADD_OP("Add",             m_resolver.AddAdd());
+   43:     TCN6_ADD_OP("BroadcastArgs",   m_resolver.AddBroadcastArgs());
+   44:     TCN6_ADD_OP("BroadcastTo",     m_resolver.AddBroadcastTo());
+   45:     TCN6_ADD_OP("Cast",            m_resolver.AddCast());
+   46:     TCN6_ADD_OP("Concatenation",   m_resolver.AddConcatenation());
+   47: TCN6_ADD_OP("Dequantize",      m_resolver.AddDequantize());
+   48:     TCN6_ADD_OP("Div",             m_resolver.AddDiv());
+   49:     TCN6_ADD_OP("Exp",             m_resolver.AddExp());
+   50:     TCN6_ADD_OP("FullyConnected", m_resolver.AddFullyConnected());
+   51:     TCN6_ADD_OP("Gather",          m_resolver.AddGather());
+   52:     TCN6_ADD_OP("GreaterEqual",    m_resolver.AddGreaterEqual());
+   53: TCN6_ADD_OP("Maximum",         m_resolver.AddMaximum());
+   54:     TCN6_ADD_OP("Mean",            m_resolver.AddMean());
+   55:     TCN6_ADD_OP("MirrorPad",       m_resolver.AddMirrorPad());
+   56:     TCN6_ADD_OP("Mul",             m_resolver.AddMul());
+   57:     TCN6_ADD_OP("Neg",             m_resolver.AddNeg());
+   58:     TCN6_ADD_OP("Quantize",        m_resolver.AddQuantize());
+   59:     TCN6_ADD_OP("Relu",            m_resolver.AddRelu());
+   60:     TCN6_ADD_OP("Reshape",         m_resolver.AddReshape());
+   61:     TCN6_ADD_OP("SelectV2",        m_resolver.AddSelectV2());
+   62:     TCN6_ADD_OP("Sqrt",            m_resolver.AddSqrt());
+   63:     TCN6_ADD_OP("Sub",             m_resolver.AddSub());
+   64:     TCN6_ADD_OP("Sum",             m_resolver.AddSum());
+   65:     TCN6_ADD_OP("Transpose",       m_resolver.AddTranspose());
+   66: 
+   67: #undef TCN6_ADD_OP
+   68: 
+   69:     // AddEthosU() in this SDK can return kTfLiteOk even when the
+   70:     // underlying Register_ETHOSU() returns nullptr. Check it explicitly.
+   71:     TFLMRegistration* native_ethos_registration =
+   72:         tflite::Register_ETHOSU();
+   73: 
+   74:     if (native_ethos_registration == nullptr ||
+   75:         native_ethos_registration->invoke == nullptr) {
+   76:         printk("TCN_V6_RESOLVER: native Ethos-U registration/invoke missing\n");
+   77:         ok = false;
+   78:     } else {
+   79:         const TfLiteStatus status = m_resolver.AddEthosU();
+   80:         if (status != kTfLiteOk) {
+   81:             printk("TCN_V6_RESOLVER: AddEthosU failed: %d\n",
+   82:                    static_cast<int>(status));
+   83:             ok = false;
+   84:         }
+   85:     }
+   86: 
+   87:     // Verify that every built-in registration exists and has an invoke.
+   88:     const tflite::BuiltinOperator expected_ops[] = {
+   89:         tflite::BuiltinOperator_ABS,
+   90:         tflite::BuiltinOperator_ADD,
+   91:         tflite::BuiltinOperator_BROADCAST_ARGS,
+   92:         tflite::BuiltinOperator_BROADCAST_TO,
+   93:         tflite::BuiltinOperator_CAST,
+   94:         tflite::BuiltinOperator_CONCATENATION,
+   95:         tflite::BuiltinOperator_DEQUANTIZE,
+   96:         tflite::BuiltinOperator_DIV,
+   97:         tflite::BuiltinOperator_EXP,
+   98:         tflite::BuiltinOperator_FULLY_CONNECTED,
+   99:         tflite::BuiltinOperator_GATHER,
+  100:         tflite::BuiltinOperator_GREATER_EQUAL,
+  101:         tflite::BuiltinOperator_MAXIMUM,
+  102:         tflite::BuiltinOperator_MEAN,
+  103:         tflite::BuiltinOperator_MIRROR_PAD,
+  104:         tflite::BuiltinOperator_MUL,
+  105:         tflite::BuiltinOperator_NEG,
+  106:         tflite::BuiltinOperator_QUANTIZE,
+  107:         tflite::BuiltinOperator_RELU,
+  108:         tflite::BuiltinOperator_RESHAPE,
+  109:         tflite::BuiltinOperator_SELECT_V2,
+  110:         tflite::BuiltinOperator_SQRT,
+  111:         tflite::BuiltinOperator_SUB,
+  112:         tflite::BuiltinOperator_SUM,
+  113:         tflite::BuiltinOperator_TRANSPOSE
+  114:     };
+  115: 
+  116:     for (const auto op : expected_ops) {
+  117:         const TFLMRegistration* registration = m_resolver.FindOp(op);
+  118:         if (registration == nullptr || registration->invoke == nullptr) {
+  119:             printk("TCN_V6_RESOLVER: missing builtin registration %d\n",
+  120:                    static_cast<int>(op));
+  121:             ok = false;
+  122:         }
+  123:     }
+  124: 
+  125:     const char* ethos_name = tflite::GetString_ETHOSU();
+  126:     const TFLMRegistration* ethos =
+  127:         (ethos_name != nullptr) ? m_resolver.FindOp(ethos_name) : nullptr;
+  128: 
+  129:     if (ethos == nullptr || ethos->invoke == nullptr) {
+  130:         printk("TCN_V6_RESOLVER: custom ethos-u registration not found\n");
+  131:         ok = false;
+  132:     }
+  133: 
+  134:     m_resolverOk = ok;
+  135: 
+  136:     printk("TCN_V6_RESOLVER: builtin_expected=25 custom=ethos-u status=%s\n",
+  137:            m_resolverOk ? "PASS" : "FAIL");
+  138: 
+  139:     return m_resolverOk;
+  140: }
+  141: 
+  142: } // namespace heatstroke_tcn_v6
+
+========================================================================================
+8. APPLICATION CMAKE CONFIGURATION
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/CMakeLists.txt
+TOTAL_LINES=108
+SHOWING_LINES=1-108
+    1: cmake_minimum_required(VERSION 3.20.0)
+    2: 
+    3: # Ensure the OSPI flash snippet is enabled for external model storage.
+    4: if(NOT ospi-flash IN_LIST SNIPPET)
+    5:     set(SNIPPET ospi-flash ${SNIPPET} CACHE STRING "" FORCE)
+    6: endif()
+    7: 
+    8: # Locate MLEK in the current west workspace.
+    9: execute_process(
+   10:     COMMAND west list --format "{abspath}" alif-mlek
+   11:     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+   12:     OUTPUT_VARIABLE MLEK_ROOT
+   13:     OUTPUT_STRIP_TRAILING_WHITESPACE
+   14:     RESULT_VARIABLE MLEK_LIST_RESULT
+   15:     ERROR_QUIET
+   16: )
+   17: 
+   18: if(MLEK_LIST_RESULT OR NOT EXISTS "${MLEK_ROOT}")
+   19:     message(FATAL_ERROR "alif-mlek west module not found")
+   20: endif()
+   21: 
+   22: # MLEK's Zephyr port is a nested module and must be registered explicitly.
+   23: list(APPEND ZEPHYR_EXTRA_MODULES
+   24:     "${MLEK_ROOT}/source/lib/ports/zephyr")
+   25: 
+   26: # This model was compiled for Ethos-U55-128 (Vela H128).
+   27: set(ETHOS_U_NPU_CONFIG_ID "H128")
+   28: set(ETHOS_U_NPU_MEMORY_MODE "Shared_Sram")
+   29: set(CONFIG_ARM_ETHOS_U55_128 y
+   30:     CACHE INTERNAL "Select Ethos-U55-128 for V6" FORCE)
+   31: 
+   32: # Force the application-local E8 OSPI overlay.
+   33: set(DTC_OVERLAY_FILE
+   34:     "${CMAKE_CURRENT_SOURCE_DIR}/boards/alif_e8_common.overlay"
+   35:     CACHE STRING "E8 OSPI and external model flash overlay" FORCE)
+   36: 
+   37: find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+   38: 
+   39: project(heatstroke_tcn_v6_e8)
+   40: 
+   41: set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-psabi")
+   42: set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-psabi")
+   43: 
+   44: set(ML_FRAMEWORK TensorFlowLiteMicro)
+   45: set(MLEK_SCRIPTS_DIR "${MLEK_ROOT}/scripts")
+   46: set(RESOURCES_PATH "${MLEK_ROOT}/resources_downloaded" CACHE PATH
+   47:     "MLEK resources")
+   48: 
+   49: setup_source_generator()
+   50: 
+   51: set(SRC_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/src")
+   52: set(INC_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+   53: file(MAKE_DIRECTORY "${SRC_GEN_DIR}" "${INC_GEN_DIR}")
+   54: 
+   55: set(POLYU_MODEL_PATH
+   56:     "/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/onnx_qdq_cvf_svf_int8_symmetry_sweep394_20261124_135637_12002/cvf1_baseline_gather_flatbuffer_20261202_retry7/vela_v5_2_0_u55_128_regor_ignore_mirrorpad_20261204/symmetric394_int8mask_cast_cvf1_gather_vela.tflite")
+   57: 
+   58: set(POLYU_MODEL_SHA256_EXPECTED
+   59:     "0681cb13544c456dc8ababbf8b7b3b6aeeab95b939a52af7bd5309096506d681")
+   60: 
+   61: if(NOT EXISTS "${POLYU_MODEL_PATH}")
+   62:     message(FATAL_ERROR "V6 Vela model not found: ${POLYU_MODEL_PATH}")
+   63: endif()
+   64: 
+   65: file(SHA256 "${POLYU_MODEL_PATH}" POLYU_MODEL_SHA256_ACTUAL)
+   66: if(NOT POLYU_MODEL_SHA256_ACTUAL STREQUAL POLYU_MODEL_SHA256_EXPECTED)
+   67:     message(FATAL_ERROR
+   68:         "V6 Vela model SHA256 mismatch: ${POLYU_MODEL_SHA256_ACTUAL}")
+   69: endif()
+   70: 
+   71: message(STATUS "TCN V6 model: ${POLYU_MODEL_PATH}")
+   72: message(STATUS "TCN V6 model SHA256: ${POLYU_MODEL_SHA256_ACTUAL}")
+   73: message(STATUS "Ethos-U config: ${ETHOS_U_NPU_CONFIG_ID}")
+   74: message(STATUS "Ethos-U memory mode: ${ETHOS_U_NPU_MEMORY_MODE}")
+   75: 
+   76: generate_model_code(
+   77:     MODEL_PATH "${POLYU_MODEL_PATH}"
+   78:     DESTINATION "${SRC_GEN_DIR}"
+   79:     NAMESPACE "arm" "app" "polyu_heatstroke"
+   80: )
+   81: 
+   82: get_filename_component(POLYU_MODEL_FILENAME "${POLYU_MODEL_PATH}" NAME)
+   83: set(POLYU_MODEL_CPP "${SRC_GEN_DIR}/${POLYU_MODEL_FILENAME}.cc")
+   84: set_source_files_properties("${POLYU_MODEL_CPP}" PROPERTIES GENERATED TRUE)
+   85: 
+   86: target_include_directories(app PRIVATE
+   87:     "${CMAKE_CURRENT_SOURCE_DIR}/src/include"
+   88:     "${INC_GEN_DIR}"
+   89: )
+   90: 
+   91: target_compile_definitions(app PRIVATE
+   92:     ACTIVATION_BUF_SZ=CONFIG_ACTIVATION_BUF_SZ
+   93: )
+   94: 
+   95: target_sources(app PRIVATE
+   96:     src/Main.cc
+   97:     src/MainLoop.cc
+   98:     src/ethosu_invoke_wrap.cc
+   99:     src/TcnV6Model.cc
+  100:     "${POLYU_MODEL_CPP}"
+  101: )
+  102: 
+  103: target_link_libraries(app PRIVATE
+  104:     mlek::ml_framework_impl
+  105: )
+  106: 
+  107: # App-local GNU ld wrapper for the Ethos-U invoke boundary audit.
+  108: target_link_options(zephyr_interface INTERFACE "-Wl,--wrap=ethosu_invoke_v3")
+
+========================================================================================
+9. MEMORY SECTION ATTRIBUTES
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/include/BufAttributes.hpp
+TOTAL_LINES=21
+SHOWING_LINES=1-21
+    1: #ifndef TCN_V6_BUF_ATTRIBUTES_HPP
+    2: #define TCN_V6_BUF_ATTRIBUTES_HPP
+    3: 
+    4: #include <zephyr/devicetree.h>
+    5: 
+    6: #define BYTE_ALIGNMENT              16
+    7: #define ALIGNMENT_REQ               aligned(BYTE_ALIGNMENT)
+    8: #define ACTIVATION_BUF_SECTION      section(CONFIG_ACTIVATION_BUF_SECTION)
+    9: 
+   10: #if CONFIG_MODEL_IN_EXT_FLASH
+   11: #define MODEL_SECTION \
+   12:     section(".alif_extflash_" DT_PROP(DT_NODELABEL(ext_flash_xip), zephyr_memory_region))
+   13: #else
+   14: #define MODEL_SECTION               section(CONFIG_MODEL_SECTION)
+   15: #endif
+   16: 
+   17: #define MAKE_ATTRIBUTE(x)           __attribute__((ALIGNMENT_REQ, x))
+   18: #define ACTIVATION_BUF_ATTRIBUTE    MAKE_ATTRIBUTE(ACTIVATION_BUF_SECTION)
+   19: #define MODEL_SECTION_ATTRIBUTE     MAKE_ATTRIBUTE(MODEL_SECTION)
+   20: 
+   21: #endif
+
+========================================================================================
+10. SAMPLE-317 HEADER DECLARATIONS
+========================================================================================
+
+FILE: /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp
+TOTAL_LINES=4383
+SHOWING_LINES=1-12
+    1: #pragma once
+    2: #include <cstdint>
+    3: 
+    4: namespace sample317_vectors {
+    5: 
+    6: alignas(16) static const float kXValues[5400] = {
+    7:     -9.569285437e-03f, -9.998000000e+03f, 3.637775481e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+    8:     -9.569285437e-03f, -9.998000000e+03f, 3.654552996e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+    9:     -8.653381839e-03f, -9.998000000e+03f, 3.671330512e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   10:     -7.737477776e-03f, -1.025105000e+00f, 3.688108325e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   11:     -6.821573712e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   12:     -5.905669648e-03f, -1.025105000e+00f, 3.721663356e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+HEADER_DECLARATION line=2: #include <cstdint>
+HEADER_DECLARATION line=6: alignas(16) static const float kXValues[5400] = {
+HEADER_DECLARATION line=910: alignas(16) static const int8_t kMissingMask[5400] = {
+HEADER_DECLARATION line=1214: alignas(16) static const float kXMark[2700] = {
+HEADER_DECLARATION line=1668: alignas(16) static const float kWorkerFeatures18[18] = {
+HEADER_DECLARATION line=1675: alignas(16) static const float kCompactValues[10800] = {
+HEADER_DECLARATION line=3479: alignas(16) static const float kReferenceOutput[5400] = {
+
+========================================================================================
+11. ALL REFERENCES TO SAMPLE-317 VECTORS AND MODEL INPUTS
+========================================================================================
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:455: #include "sample317_tcn_v6_vectors.hpp"
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:512: kXValues,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:513: kMissingMask,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:514: kXMark,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:515: kWorkerFeatures18,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:516: kCompactValues
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:520: sizeof(kXValues),
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:521: sizeof(kMissingMask),
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:522: sizeof(kXMark),
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:523: sizeof(kWorkerFeatures18),
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:524: sizeof(kCompactValues)
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:568: std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:611: const float* reference = kReferenceOutput;
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc:832: // Restore every original input tensor before each Invoke().
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/ethosu_invoke_wrap.cc:79: * Eval() skips input[0] (the command stream), fills 17 descriptors,
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:6: alignas(16) static const float kXValues[5400] = {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:910: alignas(16) static const int8_t kMissingMask[5400] = {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:1214: alignas(16) static const float kXMark[2700] = {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:1668: alignas(16) static const float kWorkerFeatures18[18] = {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:1675: alignas(16) static const float kCompactValues[10800] = {
+/home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/sample317_tcn_v6_vectors.hpp:3479: alignas(16) static const float kReferenceOutput[5400] = {
+
+========================================================================================
+12. BUILD MEMORY AND LINKER ARTIFACTS
+========================================================================================
+ARTIFACT=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.map EXISTS=True
+SIZE_BYTES=2526083
+ARTIFACT=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.lnk EXISTS=False
+ARTIFACT=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/.config EXISTS=True
+SIZE_BYTES=45036
+ARTIFACT=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.hex EXISTS=False
+ARTIFACT=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/zephyr.bin EXISTS=True
+SIZE_BYTES=262796
+ARTIFACT=/home/user/sdk-alif/build_heatstroke_tcn_v6_v22_uartdiag_control_20261207_230853/zephyr/ospi1.bin EXISTS=True
+SIZE_BYTES=9690576
+
+========================================================================================
+13. LINKER MAP MEMORY REGION SUMMARY
+========================================================================================
+    445: modules/tflite-micro/libmodules__tflite-micro.a(resize_bilinear.cc.obj)
+    447: modules/tflite-micro/libmodules__tflite-micro.a(resize_nearest_neighbor.cc.obj)
+   1128:                               /home/user/zephyr-sdk-0.17.0/arm-zephyr-eabi/bin/../lib/gcc/../../picolibc/arm-zephyr-eabi/lib/thumb/v8-m.main+dp/hard/libstdc++.a(functexcept.o) (__cxa_end_cleanup)
+   1338:  .text          0x0000000000000000        0x0 zephyr/CMakeFiles/zephyr_final.dir/misc/empty_file.c.obj
+   1339:  .data          0x0000000000000000        0x0 zephyr/CMakeFiles/zephyr_final.dir/misc/empty_file.c.obj
+   1340:  .bss           0x0000000000000000        0x0 zephyr/CMakeFiles/zephyr_final.dir/misc/empty_file.c.obj
+   1344:  .text          0x0000000000000000        0x0 zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+   1345:  .data          0x0000000000000000        0x0 zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+   1346:  .bss           0x0000000000000000        0x0 zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+   1347:  .text          0x0000000000000000        0x0 zephyr/CMakeFiles/offsets.dir/./arch/arm/core/offsets/offsets.c.obj
+   1348:  .data          0x0000000000000000        0x0 zephyr/CMakeFiles/offsets.dir/./arch/arm/core/offsets/offsets.c.obj
+   1349:  .bss           0x0000000000000000        0x0 zephyr/CMakeFiles/offsets.dir/./arch/arm/core/offsets/offsets.c.obj
+   1350:  .text          0x0000000000000000        0x0 app/libapp.a(Main.cc.obj)
+   1351:  .data          0x0000000000000000        0x0 app/libapp.a(Main.cc.obj)
+   1352:  .bss           0x0000000000000000        0x0 app/libapp.a(Main.cc.obj)
+   1367:  .text          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+   1368:  .data          0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+   1369:  .bss           0x0000000000000000        0x0 app/libapp.a(MainLoop.cc.obj)
+   1370:  .text._ZN12_GLOBAL__N_122Sample317BoundaryCrc32EPKhj
+   1372:  .text._ZN12_GLOBAL__N_1L16TcnV6RepeatCrc32EPKaj
+   1374:  .text._ZN12_GLOBAL__N_1L20TcnV6RepeatFillStatsEPNS_22TcnV6RepeatTensorStatsEPKajS3_
+   1376:  .text._ZL15TcnV6ThirdCrc32PKaj
+   1378:  .rodata._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE.str1.1
+   1380:  .text._ZN12_GLOBAL__N_1L22TcnV6RepeatPrintTensorEPKcjjRKNS_22TcnV6RepeatTensorStatsE
+   1382:  .rodata._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj.str1.1
+   1384:  .text._ZN12_GLOBAL__N_123Sample317BoundaryReportEPKcPKajS3_jj
+   1386:  .rodata.tcn_v6_sample317_ethosu_boundary.str1.1
+   1388:  .text.tcn_v6_sample317_ethosu_boundary
+   1390:  .text.tcn_v6_repeat_ethosu_boundary
+   1392:  .text.tcn_v6_repeat_ethosu_profile
+   1394:  .text.tcn_v6_repeat_ethosu_boundary2
+   1396:  .text.tcn_v6_repeat_ethosu_profile2
+   1398:  .text.tcn_v6_repeat_cvf5_staging_capture
+   1400:  .text.tcn_v6_repeat_third_ethosu_boundary
+   1402:  .text.tcn_v6_repeat_third_ethosu_profile
+   1404:  .rodata.tcn_v6_repeat_emit_third_summary.str1.1
+   1406:  .text.tcn_v6_repeat_emit_third_summary
+   1408:  .rodata.tcn_v6_repeat_emit_second_summary.str1.1
+   1410:  .text.tcn_v6_repeat_emit_second_summary
+   1412:  .rodata.tcn_v6_repeat_emit_summary.str1.1
+   1414:  .text.tcn_v6_repeat_emit_summary
+   1416:  .rodata._ZZ26tcn_v6_repeat_emit_summaryE7indices
+   1418:  .rodata._ZZ33tcn_v6_repeat_emit_second_summaryE7indices
+   1420:  .rodata._ZZ32tcn_v6_repeat_emit_third_summaryE7indices
+   1422:  .bss._ZL22g_tcn_v6_third_profile
+   1424:  .bss._ZL23g_tcn_v6_third_boundary
+   1426:  .bss._ZN12_GLOBAL__N_1L23g_tcn_v6_second_profileE
+   1428:  .bss._ZN12_GLOBAL__N_1L28g_tcn_v6_second_output_statsE
+   1430:  .bss._ZN12_GLOBAL__N_1L27g_tcn_v6_second_input_statsE
+   1432:  .bss._ZN12_GLOBAL__N_1L16g_tcn_v6_profileE
+   1434:  .bss._ZN12_GLOBAL__N_1L21g_tcn_v6_output_statsE
+   1436:  .bss._ZN12_GLOBAL__N_1L20g_tcn_v6_input_statsE
+   1438:  .bss._ZZ32tcn_v6_sample317_ethosu_boundaryE34tcn_v6_first_ethos_output_snapshot
+   1440:  .rodata._ZN32sample317_third_ethosu_reference17kThirdEthosOutputE
+   1442:  .rodata._ZN32sample317_third_ethosu_reference16kThirdEthosInputE
+   1444:  .rodata._ZN33sample317_second_ethosu_reference18kSecondEthosOutputE
+   1446:  .rodata._ZN33sample317_second_ethosu_reference17kSecondEthosInputE
+   1448:  .rodata._ZN26sample317_ethosu_reference17kFirstEthosOutputE
+   1450:  .rodata._ZN26sample317_ethosu_reference16kFirstEthosInputE
+   1452:  .text          0x0000000000000000        0x0 app/libapp.a(ethosu_invoke_wrap.cc.obj)
+   1453:  .data          0x0000000000000000        0x0 app/libapp.a(ethosu_invoke_wrap.cc.obj)
+   1454:  .bss           0x0000000000000000        0x0 app/libapp.a(ethosu_invoke_wrap.cc.obj)
+   1460:  .text          0x0000000000000000        0x0 app/libapp.a(TcnV6Model.cc.obj)
+   1461:  .data          0x0000000000000000        0x0 app/libapp.a(TcnV6Model.cc.obj)
+   1462:  .bss           0x0000000000000000        0x0 app/libapp.a(TcnV6Model.cc.obj)
+   1463:  .text._ZNSt6vectorISt10shared_ptrIN3arm3app3fwk5iface11TensorIfaceEESaIS6_EED2Ev
+   1465:  .text._ZN3arm3app3fwk4tflm9TflmModelD2Ev
+   1467:  .text._ZN3arm3app3fwk4tflm9TflmModelD0Ev
+   1469:  .text._ZN17heatstroke_tcn_v610TcnV6ModelD2Ev
+   1471:  .text._ZN17heatstroke_tcn_v610TcnV6ModelD0Ev
+   1473:  .text          0x0000000000000000        0x0 app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+   1474:  .data          0x0000000000000000        0x0 app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+   1475:  .bss           0x0000000000000000        0x0 app/libapp.a(symmetric394_int8mask_cast_cvf1_gather_vela.tflite.cc.obj)
+   1476:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(cpp_dtors.c.obj)
+   1477:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(cpp_dtors.c.obj)
+   1478:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(cpp_dtors.c.obj)
+   1479:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(heap.c.obj)
+   1480:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(heap.c.obj)
+   1481:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(heap.c.obj)
+   1482:  .text.sys_heap_usable_size
+   1484:  .text.sys_heap_aligned_realloc
+   1486:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(cbprintf_packaged.c.obj)
+   1487:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(cbprintf_packaged.c.obj)
+   1488:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(cbprintf_packaged.c.obj)
+   1489:  .text.cbprintf_package
+   1491:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(printk.c.obj)
+   1492:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(printk.c.obj)
+   1493:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(printk.c.obj)
+   1494:  .text.__printk_get_hook
+   1496:  .text.vprintk  0x0000000000000000        0x4 zephyr/libzephyr.a(printk.c.obj)
+   1497:  .text.z_impl_k_str_out
+   1499:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(sem.c.obj)
+   1500:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(sem.c.obj)
+   1501:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(sem.c.obj)
+   1502:  .text.sys_sem_init
+   1504:  .text.sys_sem_give
+   1506:  .text.sys_sem_take
+   1508:  .text.sys_sem_count_get
+   1520:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(thread_entry.c.obj)
+   1521:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(thread_entry.c.obj)
+   1522:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(thread_entry.c.obj)
+   1523:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(cbprintf_complete.c.obj)
+   1524:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(cbprintf_complete.c.obj)
+   1525:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(cbprintf_complete.c.obj)
+   1526:  .text._ldiv5   0x0000000000000000       0x30 zephyr/libzephyr.a(cbprintf_complete.c.obj)
+   1527:  .text._get_digit
+   1529:  .text.encode_uint
+   1531:  .text.outs     0x0000000000000000       0x2e zephyr/libzephyr.a(cbprintf_complete.c.obj)
+   1532:  .rodata.z_cbvprintf_impl.str1.1
+   1534:  .text.z_cbvprintf_impl
+   1546:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(assert.c.obj)
+   1547:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(assert.c.obj)
+   1548:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(assert.c.obj)
+   1549:  .text.assert_post_action
+   1551:  .text.assert_print
+   1563:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(mpsc_pbuf.c.obj)
+   1564:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(mpsc_pbuf.c.obj)
+   1565:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(mpsc_pbuf.c.obj)
+   1566:  .text.mpsc_pbuf_put_word
+   1568:  .text.mpsc_pbuf_put_word_ext
+   1570:  .text.mpsc_pbuf_put_data
+   1572:  .text.mpsc_pbuf_get_utilization
+   1574:  .text.mpsc_pbuf_get_max_utilization
+   1576:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(reboot.c.obj)
+   1577:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(reboot.c.obj)
+   1578:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(reboot.c.obj)
+   1579:  .rodata.sys_reboot.str1.1
+   1581:  .text.sys_reboot
+   1593:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(dec.c.obj)
+   1594:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(dec.c.obj)
+   1595:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(dec.c.obj)
+   1596:  .text.u8_to_dec
+   1608:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(hex.c.obj)
+   1609:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(hex.c.obj)
+   1610:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(hex.c.obj)
+   1611:  .text.char2hex
+   1613:  .text.hex2char
+   1615:  .text.bin2hex  0x0000000000000000       0x54 zephyr/libzephyr.a(hex.c.obj)
+   1616:  .text.hex2bin  0x0000000000000000       0x70 zephyr/libzephyr.a(hex.c.obj)
+   1627:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(rb.c.obj)
+   1628:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(rb.c.obj)
+   1629:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(rb.c.obj)
+   1630:  .text.find_and_stack
+   1632:  .text.stack_left_limb
+   1634:  .text.set_child
+   1636:  .text.rotate   0x0000000000000000       0xa8 zephyr/libzephyr.a(rb.c.obj)
+   1637:  .text.z_rb_get_minmax
+   1639:  .text.rb_insert
+   1641:  .text.rb_remove
+   1643:  .text.z_rb_walk
+   1645:  .text.z_rb_child
+   1647:  .text.z_rb_is_black
+   1649:  .text.rb_contains
+   1651:  .text.z_rb_foreach_next
+   1663:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(timeutil.c.obj)
+   1664:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(timeutil.c.obj)
+   1665:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(timeutil.c.obj)
+   1666:  .text.timeutil_timegm64
+   1668:  .text.timeutil_timegm
+   1670:  .text.timeutil_sync_state_update
+   1672:  .text.timeutil_sync_state_set_skew
+   1674:  .text.timeutil_sync_estimate_skew
+   1676:  .text.timeutil_sync_ref_from_local
+   1678:  .text.timeutil_sync_local_from_ref
+   1680:  .text.timeutil_sync_skew_to_ppb
+   1692:  .text          0x0000000000000000        0x0 zephyr/libzephyr.a(bitarray.c.obj)
+   1693:  .data          0x0000000000000000        0x0 zephyr/libzephyr.a(bitarray.c.obj)
+   1694:  .bss           0x0000000000000000        0x0 zephyr/libzephyr.a(bitarray.c.obj)
+   1695:  .text.setup_bundle_data.constprop.0
+   1697:  .text.set_region
+   1699:  .text.set_clear_region
+   1701:  .text.match_region
+   1703:  .text.is_region_set_clear
+   1705:  .text.sys_bitarray_popcount_region
+   1707:  .text.sys_bitarray_xor
+   1709:  .text.sys_bitarray_set_bit
+   1711:  .text.sys_bitarray_clear_bit
+   1713:  .text.sys_bitarray_test_bit
+   1715:  .text.sys_bitarray_test_and_set_bit
+   1717:  .text.sys_bitarray_test_and_clear_bit
+MAP_MATCH_LIMIT_REACHED=True
+
+========================================================================================
+14. CURRENT BUILD CONFIGURATION RELEVANT TO MEMORY
+========================================================================================
+CONFIG_FLASH_SIZE=5632
+CONFIG_FLASH_BASE_ADDRESS=0x80000000
+CONFIG_MAIN_STACK_SIZE=8192
+CONFIG_ROM_START_OFFSET=0
+CONFIG_BUILD_OUTPUT_BIN=y
+CONFIG_XIP=y
+# CONFIG_SRAM_VECTOR_TABLE is not set
+CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=1024
+CONFIG_FLASH_LOAD_OFFSET=0
+CONFIG_FLASH_FILL_BUFFER_SIZE=32
+# CONFIG_CODE_DATA_RELOCATION_SRAM is not set
+CONFIG_LOG=y
+# CONFIG_CODE_DATA_RELOCATION is not set
+# CONFIG_ROMSTART_RELOCATION_ROM is not set
+CONFIG_LOG_DOMAIN_NAME=""
+CONFIG_FLASH_INIT_PRIORITY=50
+CONFIG_SRAM_OFFSET=0
+CONFIG_ARM_MPU_REGION_MIN_ALIGN_AND_SIZE=32
+CONFIG_ARM_MPU=y
+CONFIG_SRAM_SIZE=256
+CONFIG_SRAM_BASE_ADDRESS=0x20000000
+CONFIG_SRAM_REGION_PERMISSIONS=y
+CONFIG_SYSTEM_WORKQUEUE_PRIORITY=-1
+# CONFIG_SYSTEM_WORKQUEUE_NO_YIELD is not set
+CONFIG_HEAP_MEM_POOL_SIZE=65536
+# CONFIG_HEAP_MEM_POOL_IGNORE_MIN is not set
+CONFIG_FLASH=y
+# CONFIG_RAM_CONSOLE is not set
+CONFIG_FLASH_HAS_DRIVER_ENABLED=y
+CONFIG_FLASH_HAS_EXPLICIT_ERASE=y
+CONFIG_FLASH_HAS_NO_EXPLICIT_ERASE=y
+CONFIG_FLASH_HAS_PAGE_LAYOUT=y
+CONFIG_FLASH_PAGE_LAYOUT=y
+CONFIG_MRAM_FLASH_ALIF=y
+CONFIG_FLASH_ADDRESS_IN_SINGLE_FIFO_LOCATION=y
+CONFIG_FLASH_PREPARE_CMD_LEN=3
+# CONFIG_FLASH_LOG_LEVEL_OFF is not set
+# CONFIG_FLASH_LOG_LEVEL_ERR is not set
+# CONFIG_FLASH_LOG_LEVEL_WRN is not set
+# CONFIG_FLASH_LOG_LEVEL_INF is not set
+# CONFIG_FLASH_LOG_LEVEL_DBG is not set
+CONFIG_FLASH_LOG_LEVEL_DEFAULT=y
+CONFIG_FLASH_LOG_LEVEL=3
+# CONFIG_NVS is not set
+CONFIG_LOG_CORE_INIT_PRIORITY=0
+CONFIG_LOG_MODE_DEFERRED=y
+# CONFIG_LOG_MODE_IMMEDIATE is not set
+# CONFIG_LOG_MODE_MINIMAL is not set
+# CONFIG_LOG_FRONTEND is not set
+# CONFIG_LOG_FRONTEND_OPT_API is not set
+# CONFIG_LOG_CUSTOM_HEADER is not set
+# CONFIG_LOG_MULTIDOMAIN is not set
+# CONFIG_LOG_RUNTIME_FILTERING is not set
+CONFIG_LOG_DEFAULT_LEVEL=3
+CONFIG_LOG_OVERRIDE_LEVEL=0
+CONFIG_LOG_MAX_LEVEL=4
+CONFIG_LOG_PRINTK=y
+CONFIG_LOG_MODE_OVERFLOW=y
+# CONFIG_LOG_BLOCK_IN_THREAD is not set
+CONFIG_LOG_PROCESS_TRIGGER_THRESHOLD=10
+CONFIG_LOG_PROCESS_THREAD=y
+CONFIG_LOG_PROCESS_THREAD_STARTUP_DELAY_MS=0
+CONFIG_LOG_PROCESS_THREAD_SLEEP_MS=1000
+CONFIG_LOG_PROCESS_THREAD_STACK_SIZE=768
+# CONFIG_LOG_PROCESS_THREAD_CUSTOM_PRIORITY is not set
+CONFIG_LOG_BUFFER_SIZE=1024
+CONFIG_LOG_TRACE_SHORT_TIMESTAMP=y
+# CONFIG_LOG_TIMESTAMP_64BIT is not set
+# CONFIG_LOG_SPEED is not set
+# CONFIG_LOG_FUNC_NAME_PREFIX_ERR is not set
+# CONFIG_LOG_FUNC_NAME_PREFIX_WRN is not set
+# CONFIG_LOG_FUNC_NAME_PREFIX_INF is not set
+CONFIG_LOG_FUNC_NAME_PREFIX_DBG=y
+# CONFIG_LOG_MIPI_SYST_ENABLE is not set
+# CONFIG_LOG_THREAD_ID_PREFIX is not set
+# CONFIG_LOG_CUSTOM_FORMAT_SUPPORT is not set
+CONFIG_LOG_BACKEND_SHOW_COLOR=y
+# CONFIG_LOG_INFO_COLOR_GREEN is not set
+# CONFIG_LOG_DBG_COLOR_BLUE is not set
+CONFIG_LOG_TAG_MAX_LEN=0
+CONFIG_LOG_BACKEND_SUPPORTS_FORMAT_TIMESTAMP=y
+CONFIG_LOG_BACKEND_FORMAT_TIMESTAMP=y
+CONFIG_LOG_OUTPUT_FORMAT_TIME_TIMESTAMP=y
+# CONFIG_LOG_OUTPUT_FORMAT_LINUX_TIMESTAMP is not set
+# CONFIG_LOG_OUTPUT_FORMAT_CUSTOM_TIMESTAMP is not set
+CONFIG_LOG_BACKEND_UART=y
+CONFIG_LOG_BACKEND_UART_BUFFER_SIZE=1
+CONFIG_LOG_BACKEND_UART_AUTOSTART=y
+CONFIG_LOG_BACKEND_UART_OUTPUT_TEXT=y
+# CONFIG_LOG_BACKEND_UART_OUTPUT_DICTIONARY is not set
+# CONFIG_LOG_BACKEND_UART_OUTPUT_CUSTOM is not set
+CONFIG_LOG_BACKEND_UART_OUTPUT_DEFAULT=0
+# CONFIG_LOG_BACKEND_IPC_SERVICE is not set
+CONFIG_LOG_USE_VLA=y
+CONFIG_LOG_SIMPLE_MSG_OPTIMIZE=y
+# CONFIG_LOG_ALWAYS_RUNTIME is not set
+# CONFIG_LOG_FMT_SECTION is not set
+# CONFIG_LOG_FMT_STRING_VALIDATE is not set
+# CONFIG_LOG_MEM_UTILIZATION is not set
+CONFIG_LOG_FAILURE_REPORT_PERIOD=1000
+CONFIG_LOG_OUTPUT=y
+# CONFIG_FLASH_MAP is not set
+CONFIG_FLASH_LOAD_SIZE=0
+CONFIG_ROM_END_OFFSET=0
+
+========================================================================================
+15. FINAL STATUS
+========================================================================================
+READ_ONLY_INSPECTION_COMPLETED=True
+SOURCE_FILES_MODIFIED=False
+BUILD_PERFORMED=False
+FIRMWARE_FLASHED=False
+OSPI_IMAGE_MODIFIED=False
+AUDIT_FINISHED
