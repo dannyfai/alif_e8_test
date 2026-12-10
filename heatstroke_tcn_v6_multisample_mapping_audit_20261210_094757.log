@@ -1,0 +1,3237 @@
+
+==============================================================================
+1. DATASET PREPROCESSING FUNCTIONS
+==============================================================================
+
+--- /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py: __read_data__ ---
+def __read_data__(self):
+        df_seq = pd.read_feather(self.data_root_path + f'{self.flag}_seq.feather')
+        df_non_seq = pd.read_csv(self.data_root_path + f'{self.flag}_non_seq.csv')
+        df_non_seq['time'] = pd.to_datetime(df_non_seq['time'])
+
+        # convert rpe/psi(0-10) to new categories: [0, 1, 2, 3]
+        if 'psi' in self.target:
+            # df_non_seq = df_non_seq[~df_non_seq['psi'].isna()]
+            df_non_seq['psi'] = df_non_seq['psi'].fillna(-1)
+            df_non_seq['psi'] = df_non_seq['psi'].map(PSI_MAP)
+        if 'rpe' in self.target:
+            df_non_seq['rpe'] = df_non_seq['rpe'].map(RPE_MAP)
+
+        self.sample_indices = list(df_non_seq['sample_index'])
+        self.df_non_seq = df_non_seq.copy()
+        self.df_seq = df_seq.copy()
+
+--- /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py: data_post_process ---
+def data_post_process(self, df_x, pad_value=-9998, pad_value2=-9997):
+        mr = df_x.isna().mean()
+        df_len = df_x.shape[0]
+        r1 = np.random.random()
+
+        if r1 < self.mr_last_5:
+            # Method 1: Last 5-minute patch missing
+            miss_len = min(int(df_len / 3), 300)
+
+            miss_mask = np.zeros(df_len, dtype=bool)
+            miss_mask[df_len - miss_len:] = True
+
+            for col in df_x.columns:
+                if mr[col] == 0.:
+                    nan_mask = df_x[col].isna().to_numpy()
+                    mask = miss_mask & ~nan_mask
+
+                    # Use .loc to avoid chained assignment
+                    df_x.loc[mask, col] = pad_value
+
+        else:
+            for col in df_x.columns:
+                nan_mask = df_x[col].isna().to_numpy()
+                r2 = np.random.random()
+
+                if r2 < 0.5:
+                    # Method 2: Random missing
+                    random_mask = np.random.choice(
+                        [True, False],
+                        size=df_len,
+                        p=[self.mr_thr, 1 - self.mr_thr]
+                    )
+
+                    mask = random_mask & ~nan_mask
+                    df_x.loc[mask, col] = pad_value
+
+                else:
+                    # Method 3: Random patch missing
+                    miss_len = int(df_len * self.mr_thr)
+
+                    start = np.random.randint(10, df_len - miss_len)
+                    end = min(start + miss_len, df_len)
+
+                    miss_mask = np.zeros(df_len, dtype=bool)
+                    miss_mask[start:end] = True
+
+                    mask = miss_mask & ~nan_mask
+                    df_x.loc[mask, col] = pad_value2
+
+        return df_x
+
+--- /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py: __getitem__ ---
+def __getitem__(self, index):
+        sample_index = self.sample_indices[index]
+        df_non_seq = self.df_non_seq.query(f'sample_index == {sample_index}')
+        start_time = df_non_seq['time'].values[0] - pd.Timedelta(seconds=self.seq_input_len)
+        end_time = df_non_seq['time'].values[0] - pd.Timedelta(seconds=1)
+        df_seq = self.df_seq.query(f"sample_index == {sample_index} and time >= '{start_time}' and time <= '{end_time}'")
+        df_seq = df_seq.reset_index(drop=True)
+
+        # set unreliable seq_data to nan
+        missing_cols = df_non_seq['missing_col'].values[0]
+        if pd.isna(missing_cols):
+            missing_cols = []
+        else:
+            missing_cols = missing_cols.split(';')
+        for c in missing_cols:
+            df_seq[c] = np.nan
+
+        # time features
+        time_stamp = time_features(pd.to_datetime(df_seq['time'].values))
+        seq_x_mark = time_stamp.transpose(1, 0)[:self.seq_input_len, :]
+        seq_y_mark = seq_x_mark
+
+        # apply manual missing for seq_data
+        df_seq_x = df_seq[self.seq_cols]
+        df_seq_x_1 = df_seq_x.copy()
+        if self.seq_random_missing:
+            df_seq_x_2 = self.data_post_process(df_seq_x_1.copy(), pad_value=-9998)
+        else:
+            df_seq_x_2 = df_seq_x_1.copy()
+        df_seq_x_1 = df_seq_x_1.fillna(-9999)
+        df_seq_x_2 = df_seq_x_2.fillna(-9999)
+        x1_1 = df_seq_x_1.values[:self.seq_input_len]
+        x1_2 = df_seq_x_2.values[:self.seq_input_len]
+
+        # non_seq input
+        x2 = []
+        df_temp = df_non_seq[self.non_seq_cols]
+        for col in self.non_seq_cols:
+            v = df_temp[col].values[-1]
+            if col in self.one_hot_cols:
+                if 'prev' in col:
+                    col = 'prev_rpe_rpt'
+                x2 += ONE_HOT_MAP[col][v]
+            else:
+                x2.append(v)
+        x2 = np.asarray(x2)
+
+        # targets
+        y = df_non_seq[self.target].values[-1]
+
+        return x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark
+
+--- /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py: __len__ ---
+def __len__(self):
+        return len(self.sample_indices)
+
+==============================================================================
+2. TIME FEATURES AND ONE-HOT ENCODING
+==============================================================================
+
+--- ['ONE_HOT_MAP'] ---
+ONE_HOT_MAP = {
+    'worker_type1': {
+        0.: [1, 0, 0, 0, 0],
+        1.: [0, 1, 0, 0, 0],
+        2.: [0, 0, 1, 0, 0],
+        3.: [0, 0, 0, 1, 0],
+        4.: [0, 0, 0, 0, 1]
+    },
+    'diseases': {
+        0.: [1, 0, 0],
+        1.: [0, 1, 0],
+        2.: [0, 0, 1]
+    },
+    'smoke': {
+        0.: [1, 0, 0],
+        1.: [0, 1, 0],
+        2.: [0, 0, 1]
+    },
+    'alcohol': {
+        0.: [1, 0, 0],
+        1.: [0, 1, 0],
+        2.: [0, 0, 1]
+    },
+    'prev_rpe_rpt': {
+        0.: [1, 0, 0, 0],
+        1.: [1, 0, 0, 0],
+        2.: [1, 0, 0, 0],
+        3.: [0, 1, 0, 0],
+        4.: [0, 1, 0, 0],
+        5.: [0, 0, 1, 0],
+        6.: [0, 0, 1, 0],
+        7.: [0, 0, 0, 1],
+        8.: [0, 0, 0, 1],
+        9.: [0, 0, 0, 1],
+        10.: [0, 0, 0, 1]
+    },
+}
+
+--- time_features ---
+def time_features(dates):
+    second_of_minute = SecondOfMinute()
+    minute_of_hour = MinuteOfHour()
+    hour_of_day = HourOfDay()
+    return np.vstack([second_of_minute(dates), minute_of_hour(dates), hour_of_day(dates)])
+
+==============================================================================
+3. CALIBRATION SCRIPT — COMPLETE SOURCE
+==============================================================================
+CALIBRATION_EXISTS=True
+CALIBRATION_SHA256=436f5ccb18246d8da6c8183acff95eb3916ecf3034092992028158984d9e8a14
+from pathlib import Path
+import shutil
+
+import numpy as np
+
+from run import Heat_Stress_Dataset
+
+
+# ------------------------------------------------------------
+# Configuration
+# ------------------------------------------------------------
+
+DATA_ROOT = "data/int8_calibration/"
+OUTPUT_ROOT = Path("export/nxp_calibration")
+
+EXPECTED_SAMPLES = 394
+
+INPUT_SHAPES = {
+    "x_values": (1, 900, 6),
+    "missing_mask": (1, 900, 6),
+    "x_mark": (1, 900, 3),
+    "worker_features": (1, 30),
+}
+
+MISSING_SENTINELS = [-9997.0, -9998.0, -9999.0]
+
+
+# ------------------------------------------------------------
+# Prepare dataset
+# ------------------------------------------------------------
+
+print("=" * 72)
+print("NXP ONNX QUANTIZATION CALIBRATION DATA PREPARATION")
+print("=" * 72)
+
+dataset = Heat_Stress_Dataset(
+    data_root_path=DATA_ROOT,
+    flag="test",
+    seq_input_len=900,
+    seq_pred_len=900,
+    target=["rpe", "psi"],
+    seq_random_missing=False,
+)
+
+print("Calibration dataset:", DATA_ROOT)
+print("Number of samples:", len(dataset))
+
+if len(dataset) != EXPECTED_SAMPLES:
+    raise RuntimeError(
+        f"Expected {EXPECTED_SAMPLES} calibration samples, "
+        f"but found {len(dataset)}."
+    )
+
+
+# ------------------------------------------------------------
+# Prepare output directories
+# ------------------------------------------------------------
+
+output_dirs = {}
+
+for input_name in INPUT_SHAPES:
+    directory = OUTPUT_ROOT / input_name
+    directory.mkdir(parents=True, exist_ok=True)
+
+    # Remove old calibration files to avoid mixing datasets.
+    for old_file in directory.glob("*.npy"):
+        old_file.unlink()
+
+    output_dirs[input_name] = directory
+
+
+# ------------------------------------------------------------
+# Convert dataset samples to ONNX inputs
+# ------------------------------------------------------------
+
+missing_count = 0
+total_sequence_elements = 0
+
+for index in range(len(dataset)):
+
+    # Dataset output:
+    # x1_1, x1_2, x2, y, seq_x_mark, seq_y_mark
+    sample = dataset[index]
+
+    x1_1 = np.asarray(sample[0], dtype=np.float32)
+    x1_2 = np.asarray(sample[1], dtype=np.float32)
+    x2 = np.asarray(sample[2], dtype=np.float32)
+    seq_x_mark = np.asarray(sample[4], dtype=np.float32)
+
+    # Identify missing sequence elements.
+    missing_mask = np.isin(
+        x1_2,
+        MISSING_SENTINELS
+    ).astype(np.float32)
+
+    # Replace missing sequence values with zero.
+    x_values = np.where(
+        missing_mask > 0,
+        0.0,
+        x1_1
+    ).astype(np.float32)
+
+    # Add batch dimension.
+    inputs = {
+        "x_values": x_values[np.newaxis, :, :],
+        "missing_mask": missing_mask[np.newaxis, :, :],
+        "x_mark": seq_x_mark[np.newaxis, :, :],
+        "worker_features": x2[np.newaxis, :],
+    }
+
+    # Validate shapes and values.
+    for input_name, expected_shape in INPUT_SHAPES.items():
+
+        value = inputs[input_name]
+
+        if value.shape != expected_shape:
+            raise ValueError(
+                f"Sample {index}: {input_name} has shape "
+                f"{value.shape}, expected {expected_shape}"
+            )
+
+        if not np.all(np.isfinite(value)):
+            raise ValueError(
+                f"Sample {index}: {input_name} contains NaN or Inf."
+            )
+
+    # Save all four inputs with exactly the same filename.
+    filename = f"{index:06d}.npy"
+
+    for input_name, value in inputs.items():
+        np.save(
+            output_dirs[input_name] / filename,
+            value,
+            allow_pickle=False,
+        )
+
+    missing_count += int(np.sum(missing_mask))
+    total_sequence_elements += missing_mask.size
+
+    if (index + 1) % 50 == 0 or index + 1 == len(dataset):
+        print(f"Processed {index + 1}/{len(dataset)} samples")
+
+
+# ------------------------------------------------------------
+# Verify calibration directories
+# ------------------------------------------------------------
+
+print("\nChecking calibration files...")
+
+reference_files = None
+
+for input_name, directory in output_dirs.items():
+
+    files = [
+        name for name in directory.iterdir()
+        if name.suffix == ".npy"
+    ]
+
+    if len(files) != EXPECTED_SAMPLES:
+        raise RuntimeError(
+            f"{input_name}: expected {EXPECTED_SAMPLES} files, "
+            f"found {len(files)}"
+        )
+
+    # NXP's reader uses os.listdir() without sorting.
+    # Therefore, verify that all four directories enumerate
+    # their files in exactly the same order.
+    import os
+    directory_order = [
+        name for name in os.listdir(directory)
+        if name.endswith(".npy")
+    ]
+
+    if reference_files is None:
+        reference_files = directory_order
+    elif directory_order != reference_files:
+        raise RuntimeError(
+            "The .npy file enumeration order differs between "
+            f"calibration directories. Mismatched directory: {input_name}"
+        )
+
+    print(f"{input_name:20s}: {len(files)} files")
+
+
+# ------------------------------------------------------------
+# Summary
+# ------------------------------------------------------------
+
+missing_rate = missing_count / total_sequence_elements
+
+print("\n" + "=" * 72)
+print("CALIBRATION DATA PREPARATION COMPLETED")
+print("=" * 72)
+
+print("Output directory:", OUTPUT_ROOT)
+print("Samples:", EXPECTED_SAMPLES)
+
+print(f"Sequence missing elements: {missing_count}")
+print(f"Total sequence elements:   {total_sequence_elements}")
+print(f"Missing rate:               {missing_rate:.6%}")
+
+print("\nInput directories:")
+
+for input_name in INPUT_SHAPES:
+    print(f"  {input_name:20s} -> {output_dirs[input_name]}")
+
+print("\nInput shapes:")
+
+for input_name, shape in INPUT_SHAPES.items():
+    print(f"  {input_name:20s} {shape}")
+
+print("\nAll four input directories contain synchronized samples.")
+print("Ready for NXP onnx2quant.")
+
+
+==============================================================================
+4. TCN EXPORT FILES — INPUT PREPROCESSING
+==============================================================================
+TCN_EXPORT_FILES_FOUND=5
+
+EXPORT_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx.py
+EXPORT_SHA256=99e730cbe402bda3bc13da765ae75c3955aaf04f68c3702a57ac41c3a8577ef3
+   52: 
+   53:     def forward(
+   54:         self,
+   55:         x_values: torch.Tensor,
+   56:         x_mark: torch.Tensor,
+   57:         worker_features_18: torch.Tensor,
+   58:     ) -> torch.Tensor:
+   59:         return self.model(
+   60:             x_values,
+   61:             x_mark_enc=x_mark,
+   62:             one_hot_x=worker_features_18,
+   63:         )
+   64: 
+   65: 
+   66: def sensor_valid_counts(x: torch.Tensor) -> list[int]:
+   67:     """Count non-sentinel values per sensor in a [1,900,6] test input."""
+   68:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   69:     return (~missing).sum(dim=1).reshape(-1).to(torch.int64).tolist()
+   70: 
+   71: 
+   72: def make_sample_inputs(dataset: Any, index: int):
+  195:         export_params=True,
+  196:         opset_version=18,
+  197:         do_constant_folding=True,
+  198:         input_names=["x_values", "x_mark", "worker_features_18"],
+  199:         output_names=["reconstructed_values"],
+  200:         dynamic_axes=None,
+  201:         verbose=False,
+  202:     )
+  238:     for index in indices:
+  239:         inputs = sample_inputs[index]
+  240:         feed = {
+  241:             "x_values": inputs[0].numpy(),
+  242:             "x_mark": inputs[1].numpy(),
+  243:             "worker_features_18": inputs[2].numpy(),
+  244:         }
+  245:         with torch.no_grad():
+  246:             torch_out = wrapper(*inputs).cpu().numpy()
+  247:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  286:         "opset_imports": opset_imports,
+  287:         "operator_counts": dict(sorted(op_counts.items())),
+  288:         "input_specs": {
+  289:             "x_values": [1, 900, 6],
+  290:             "x_mark": [1, 900, 3],
+  291:             "worker_features_18": [1, 18],
+  292:         },
+  293:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  294:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  295:                 "theoretical_receptive_field": 901},
+
+EXPORT_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py
+EXPORT_SHA256=a493d4e34562a26ff7c232c0851dd981e45d1378dd8e0e9a9cf61bd9eace0bbe
+    2: """Export Fold-2 TCNRegModel to FP32 ONNX with explicit compacted-sensor input.
+    3: 
+    4: Why v2 exists:
+    5:   The training model compacts non-sentinel sensor values with boolean indexing
+    6:   and adaptive_avg_pool1d(variable_length, 1800). The legacy ONNX exporter cannot
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   68:     """
+   69:     if x.ndim != 3 or tuple(x.shape[1:]) != (900, 6):
+   70:         raise ValueError(f"Expected x [B,900,6], got {tuple(x.shape)}")
+   71:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   72:     batches = []
+   73:     for b in range(x.shape[0]):
+   74:         channels = []
+   75:         for n in range(x.shape[2]):
+   76:             values = x[b:b + 1, :, n:n + 1][~missing[b:b + 1, :, n:n + 1]]
+   77:             if values.numel() > 0:
+   78:                 pooled = F.adaptive_avg_pool1d(
+   79:                     values.reshape(1, 1, -1), compact_seq_len
+   80:                 ).reshape(compact_seq_len)
+   81:             else:
+   82:                 pooled = torch.zeros(compact_seq_len, dtype=x.dtype, device=x.device)
+   86: 
+   87: 
+   88: def sensor_valid_counts(x: torch.Tensor) -> list[list[int]]:
+   89:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   90:     return (~missing).sum(dim=1).to(torch.int64).tolist()
+   91: 
+   92: 
+   93: def make_sample_inputs(dataset: Any, index: int):
+  118: 
+  119:     def forward(
+  120:         self,
+  121:         x_values: torch.Tensor,
+  122:         x_mark: torch.Tensor,
+  123:         worker_features_18: torch.Tensor,
+  124:         compact_values: torch.Tensor,
+  125:     ) -> torch.Tensor:
+  126:         model = self.model
+  127:         batch = x_values.shape[0]
+  128:         missing_mask = (
+  129:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  130:         )
+  131: 
+  132:         non_seq_enc_out = model.non_seq_enc(worker_features_18)
+  133:         time_and_worker = torch.cat(
+  134:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  135:         )
+  136: 
+  137:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  138:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  139:         svf_enc = torch.stack(svf_out, dim=2)
+  140:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  141: 
+  142:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  143:         # with no valid samples, its mean is defined as zero, matching the
+  144:         # original nanmean -> nan_to_num behaviour.
+  145:         valid_mask = ~missing_mask
+  146:         valid_values = torch.where(valid_mask, x_values, torch.zeros_like(x_values))
+  147:         valid_count = valid_mask.to(x_values.dtype).sum(dim=1, keepdim=True)
+  148:         safe_count = torch.clamp(valid_count, min=1.0)
+  149:         channel_means = (valid_values.sum(dim=1, keepdim=True) / safe_count)
+  150:         imputed = torch.where(
+  151:             missing_mask,
+  152:             channel_means.expand(-1, x_values.shape[1], -1),
+  153:             x_values,
+  154:         )
+  155:         # Match the original Reg_Model preprocessing for any exceptional
+  156:         # NaN/Inf values after mean imputation.
+  157:         imputed = torch.nan_to_num(imputed, nan=0.0, posinf=0.0, neginf=0.0)
+  158:         cvf_enc = model.cvf(imputed.permute(0, 2, 1)).permute(0, 2, 1)
+  159:         cvf_enc = torch.where(missing_mask, cvf_enc, torch.zeros_like(cvf_enc))
+  160: 
+  161:         observed_zeroed = torch.where(missing_mask, torch.zeros_like(x_values), x_values)
+  162:         embedding = torch.cat(((svf_enc + cvf_enc) / 2.0, observed_zeroed), dim=2)
+  163:         embedding = torch.cat((embedding, time_and_worker), dim=2)
+  164: 
+  165:         encoded = model.tcn_in(embedding.transpose(1, 2))
+  166:         encoded = F.relu(model.tcn_in_bn(encoded), inplace=False)
+  167:         for block in model.tcn_blocks:
+  168:             encoded = block(encoded)
+  169:         return model.tcn_out(encoded).transpose(1, 2)
+  170: 
+  171: 
+  172: def compare_arrays(reference: np.ndarray, candidate: np.ndarray, atol: float, rtol: float):
+  173:     delta = np.abs(reference - candidate)
+  263:     for index in indices:
+  264:         x, m, w, compact = sample_inputs[index]
+  265:         with torch.no_grad():
+  266:             ref = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  267:             got = wrapper(x, m, w, compact).cpu().numpy()
+  268:         metrics = compare_arrays(ref, got, args.precheck_atol, args.precheck_rtol)
+  269:         metrics.update({"dataset_index": int(index), "valid_sensor_value_counts": sensor_valid_counts(x)})
+  270:         precheck_rows.append(metrics)
+  287:         export_params=True,
+  288:         opset_version=18,
+  289:         do_constant_folding=True,
+  290:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  291:         output_names=["reconstructed_values"],
+  292:         dynamic_axes=None,
+  293:         verbose=False,
+  294:     )
+  295:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  296:         export_kwargs["dynamo"] = False
+  297: 
+  298:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  299:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  300:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  301:         raise RuntimeError("ONNX export did not create a non-empty model")
+  302:     print("ONNX file:", onnx_path)
+  327:     for index in indices:
+  328:         x, m, w, compact = sample_inputs[index]
+  329:         with torch.no_grad():
+  330:             torch_out = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  331:         feed = {
+  332:             "x_values": x.numpy(),
+  333:             "x_mark": m.numpy(),
+  334:             "worker_features_18": w.numpy(),
+  335:             "compact_values": compact.numpy(),
+  336:         }
+  337:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  338:         if torch_out.shape != ort_out.shape:
+  339:             raise RuntimeError(
+  367:         "opset_imports": opset_imports,
+  368:         "operator_counts": dict(sorted(op_counts.items())),
+  369:         "input_specs": {
+  370:             "x_values": [1, 900, 6],
+  371:             "x_mark": [1, 900, 3],
+  372:             "worker_features_18": [1, 18],
+  373:             "compact_values": [1, 1800, 6],
+  374:         },
+  375:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  376:         "external_preprocessing": {
+  377:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  378:             "empty_sensor_result": "all zeros",
+  379:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  380:         },
+  381:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  382:                 "theoretical_receptive_field": 901},
+  383:         "pre_export_equivalence": {
+  411: 
+  412:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  413:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  414:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  415:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  416:     return 0
+  417: 
+  418: 
+
+EXPORT_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py
+EXPORT_SHA256=537d74047ce5ab6a87cb002728af1065d2a6b4ecf5e4d9a37543f0a924a76998
+    2: """Export Fold-2 TCNRegModel to FP32 ONNX with explicit compacted-sensor input.
+    3: 
+    4: Why v2 exists:
+    5:   The training model compacts non-sentinel sensor values with boolean indexing
+    6:   and adaptive_avg_pool1d(variable_length, 1800). The legacy ONNX exporter cannot
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   68:     """
+   69:     if x.ndim != 3 or tuple(x.shape[1:]) != (900, 6):
+   70:         raise ValueError(f"Expected x [B,900,6], got {tuple(x.shape)}")
+   71:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   72:     batches = []
+   73:     for b in range(x.shape[0]):
+   74:         channels = []
+   75:         for n in range(x.shape[2]):
+   76:             values = x[b:b + 1, :, n:n + 1][~missing[b:b + 1, :, n:n + 1]]
+   77:             if values.numel() > 0:
+   78:                 pooled = F.adaptive_avg_pool1d(
+   79:                     values.reshape(1, 1, -1), compact_seq_len
+   80:                 ).reshape(compact_seq_len)
+   81:             else:
+   82:                 pooled = torch.zeros(compact_seq_len, dtype=x.dtype, device=x.device)
+   86: 
+   87: 
+   88: def sensor_valid_counts(x: torch.Tensor) -> list[list[int]]:
+   89:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   90:     return (~missing).sum(dim=1).to(torch.int64).tolist()
+   91: 
+   92: 
+   93: def make_sample_inputs(dataset: Any, index: int):
+  124:         corrupted, _target, _mask, marks, worker, _labels = item
+  125: 
+  126:         tensors = {
+  127:             "x_values": corrupted,
+  128:             "x_mark": marks,
+  129:             "worker_features_18": worker[:18],
+  130:         }
+  131: 
+  132:         for name, tensor in tensors.items():
+  133:             tensor = torch.as_tensor(tensor)
+  144: 
+  145:     print(
+  146:         "FINITE INPUT AUDIT: PASS "
+  147:         f"({checked} dataset samples; x_values, x_mark, worker_features_18)"
+  148:     )
+  149: 
+  150: 
+  151: class TCNExportWrapper(nn.Module):
+  156: 
+  157:     def forward(
+  158:         self,
+  159:         x_values: torch.Tensor,
+  160:         x_mark: torch.Tensor,
+  161:         worker_features_18: torch.Tensor,
+  162:         compact_values: torch.Tensor,
+  163:     ) -> torch.Tensor:
+  164:         model = self.model
+  165:         batch = x_values.shape[0]
+  166:         missing_mask = (
+  167:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  168:         )
+  169: 
+  170:         non_seq_enc_out = model.non_seq_enc(worker_features_18)
+  171:         time_and_worker = torch.cat(
+  172:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  173:         )
+  174: 
+  175:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  176:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  177:         svf_enc = torch.stack(svf_out, dim=2)
+  178:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  179: 
+  180:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  181:         # with no valid samples, its mean is defined as zero, matching the
+  182:         # original nanmean -> nan_to_num behaviour.
+  183:         valid_mask = ~missing_mask
+  184:         valid_values = torch.where(valid_mask, x_values, torch.zeros_like(x_values))
+  185:         valid_count = valid_mask.to(x_values.dtype).sum(dim=1, keepdim=True)
+  186:         safe_count = torch.clamp(valid_count, min=1.0)
+  187:         channel_means = (valid_values.sum(dim=1, keepdim=True) / safe_count)
+  188:         imputed = torch.where(
+  189:             missing_mask,
+  190:             channel_means.expand(-1, x_values.shape[1], -1),
+  191:             x_values,
+  192:         )
+  193:         # The complete dataset input audit below requires finite x_values.
+  194:         # Missing sensor readings are represented by finite sentinels and
+  195:         # handled by missing_mask. With finite inputs and safe_count >= 1,
+  196:         # this mean-imputation result is finite. The original nan_to_num
+  197:         # would therefore be an identity, but would emit ONNX IsInf nodes
+  198:         # unsupported by the installed ONNX-to-TFLite converter.
+  199:         cvf_enc = model.cvf(imputed.permute(0, 2, 1)).permute(0, 2, 1)
+  200:         cvf_enc = torch.where(missing_mask, cvf_enc, torch.zeros_like(cvf_enc))
+  201: 
+  202:         observed_zeroed = torch.where(missing_mask, torch.zeros_like(x_values), x_values)
+  203:         embedding = torch.cat(((svf_enc + cvf_enc) / 2.0, observed_zeroed), dim=2)
+  204:         embedding = torch.cat((embedding, time_and_worker), dim=2)
+  205: 
+  206:         encoded = model.tcn_in(embedding.transpose(1, 2))
+  207:         encoded = F.relu(model.tcn_in_bn(encoded), inplace=False)
+  208:         for block in model.tcn_blocks:
+  209:             encoded = block(encoded)
+  210:         return model.tcn_out(encoded).transpose(1, 2)
+  211: 
+  212: 
+  213: def compare_arrays(reference: np.ndarray, candidate: np.ndarray, atol: float, rtol: float):
+  214:     delta = np.abs(reference - candidate)
+  305:     for index in indices:
+  306:         x, m, w, compact = sample_inputs[index]
+  307:         with torch.no_grad():
+  308:             ref = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  309:             got = wrapper(x, m, w, compact).cpu().numpy()
+  310:         metrics = compare_arrays(ref, got, args.precheck_atol, args.precheck_rtol)
+  311:         metrics.update({"dataset_index": int(index), "valid_sensor_value_counts": sensor_valid_counts(x)})
+  312:         precheck_rows.append(metrics)
+  329:         export_params=True,
+  330:         opset_version=18,
+  331:         do_constant_folding=True,
+  332:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  333:         output_names=["reconstructed_values"],
+  334:         dynamic_axes=None,
+  335:         verbose=False,
+  336:     )
+  337:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  338:         export_kwargs["dynamo"] = False
+  339: 
+  340:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  341:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  342:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  343:         raise RuntimeError("ONNX export did not create a non-empty model")
+  344:     print("ONNX file:", onnx_path)
+  375:     for index in indices:
+  376:         x, m, w, compact = sample_inputs[index]
+  377:         with torch.no_grad():
+  378:             torch_out = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  379:         feed = {
+  380:             "x_values": x.numpy(),
+  381:             "x_mark": m.numpy(),
+  382:             "worker_features_18": w.numpy(),
+  383:             "compact_values": compact.numpy(),
+  384:         }
+  385:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  386:         if torch_out.shape != ort_out.shape:
+  387:             raise RuntimeError(
+  415:         "opset_imports": opset_imports,
+  416:         "operator_counts": dict(sorted(op_counts.items())),
+  417:         "input_specs": {
+  418:             "x_values": [1, 900, 6],
+  419:             "x_mark": [1, 900, 3],
+  420:             "worker_features_18": [1, 18],
+  421:             "compact_values": [1, 1800, 6],
+  422:         },
+  423:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  424:         "external_preprocessing": {
+  425:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  426:             "empty_sensor_result": "all zeros",
+  427:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  428:         },
+  429:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  430:                 "theoretical_receptive_field": 901},
+  431:         "pre_export_equivalence": {
+  459: 
+  460:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  461:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  462:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  463:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  464:     return 0
+  465: 
+  466: 
+
+EXPORT_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py
+EXPORT_SHA256=8a472a1b752edcd318a410b09ad234f6e885062c88afdc024d875ea697a4a71d
+    2: """Export Fold-2 TCNRegModel to FP32 ONNX with explicit compacted-sensor input.
+    3: 
+    4: Why v2 exists:
+    5:   The training model compacts non-sentinel sensor values with boolean indexing
+    6:   and adaptive_avg_pool1d(variable_length, 1800). The legacy ONNX exporter cannot
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   69:     """
+   70:     if x.ndim != 3 or tuple(x.shape[1:]) != (900, 6):
+   71:         raise ValueError(f"Expected x [B,900,6], got {tuple(x.shape)}")
+   72:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   73:     batches = []
+   74:     for b in range(x.shape[0]):
+   75:         channels = []
+   76:         for n in range(x.shape[2]):
+   77:             values = x[b:b + 1, :, n:n + 1][~missing[b:b + 1, :, n:n + 1]]
+   78:             if values.numel() > 0:
+   79:                 pooled = F.adaptive_avg_pool1d(
+   80:                     values.reshape(1, 1, -1), compact_seq_len
+   81:                 ).reshape(compact_seq_len)
+   82:             else:
+   83:                 pooled = torch.zeros(compact_seq_len, dtype=x.dtype, device=x.device)
+   87: 
+   88: 
+   89: def sensor_valid_counts(x: torch.Tensor) -> list[list[int]]:
+   90:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   91:     return (~missing).sum(dim=1).to(torch.int64).tolist()
+   92: 
+   93: 
+   94: def make_sample_inputs(dataset: Any, index: int):
+  125:         corrupted, _target, _mask, marks, worker, _labels = item
+  126: 
+  127:         tensors = {
+  128:             "x_values": corrupted,
+  129:             "x_mark": marks,
+  130:             "worker_features_18": worker[:18],
+  131:         }
+  132: 
+  133:         for name, tensor in tensors.items():
+  134:             tensor = torch.as_tensor(tensor)
+  145: 
+  146:     print(
+  147:         "FINITE INPUT AUDIT: PASS "
+  148:         f"({checked} dataset samples; x_values, x_mark, worker_features_18)"
+  149:     )
+  150: 
+  151: 
+  152: 
+  198: 
+  199:     def forward(
+  200:         self,
+  201:         x_values: torch.Tensor,
+  202:         x_mark: torch.Tensor,
+  203:         worker_features_18: torch.Tensor,
+  204:         compact_values: torch.Tensor,
+  205:     ) -> torch.Tensor:
+  206:         model = self.model
+  207:         batch = x_values.shape[0]
+  208:         missing_mask = (
+  209:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  210:         )
+  211: 
+  212:         non_seq_enc_out = model.non_seq_enc(worker_features_18)
+  213:         time_and_worker = torch.cat(
+  214:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  215:         )
+  216: 
+  217:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  218:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  219:         svf_enc = torch.stack(svf_out, dim=2)
+  220:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  221: 
+  222:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  223:         # with no valid samples, its mean is defined as zero, matching the
+  224:         # original nanmean -> nan_to_num behaviour.
+  225:         valid_mask = ~missing_mask
+  226:         valid_values = torch.where(valid_mask, x_values, torch.zeros_like(x_values))
+  227:         valid_count = valid_mask.to(x_values.dtype).sum(dim=1, keepdim=True)
+  228:         safe_count = torch.clamp(valid_count, min=1.0)
+  229:         channel_means = (valid_values.sum(dim=1, keepdim=True) / safe_count)
+  230:         imputed = torch.where(
+  231:             missing_mask,
+  232:             channel_means.expand(-1, x_values.shape[1], -1),
+  233:             x_values,
+  234:         )
+  235:         # The complete dataset input audit below requires finite x_values.
+  236:         # Missing sensor readings are represented by finite sentinels and
+  237:         # handled by missing_mask. With finite inputs and safe_count >= 1,
+  238:         # this mean-imputation result is finite. The original nan_to_num
+  239:         # would therefore be an identity, but would emit ONNX IsInf nodes
+  240:         # unsupported by the installed ONNX-to-TFLite converter.
+  241:         cvf_enc = model.cvf(imputed.permute(0, 2, 1)).permute(0, 2, 1)
+  242:         cvf_enc = torch.where(missing_mask, cvf_enc, torch.zeros_like(cvf_enc))
+  243: 
+  244:         observed_zeroed = torch.where(missing_mask, torch.zeros_like(x_values), x_values)
+  245:         embedding = torch.cat(((svf_enc + cvf_enc) / 2.0, observed_zeroed), dim=2)
+  246:         embedding = torch.cat((embedding, time_and_worker), dim=2)
+  247: 
+  248:         encoded = model.tcn_in(embedding.transpose(1, 2))
+  249:         encoded = F.relu(model.tcn_in_bn(encoded), inplace=False)
+  250:         for block in model.tcn_blocks:
+  251:             encoded = block(encoded)
+  252:         return model.tcn_out(encoded).transpose(1, 2)
+  253: 
+  254: 
+  255: def compare_arrays(reference: np.ndarray, candidate: np.ndarray, atol: float, rtol: float):
+  256:     delta = np.abs(reference - candidate)
+  372:     for index in indices:
+  373:         x, m, w, compact = sample_inputs[index]
+  374:         with torch.no_grad():
+  375:             ref = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  376:             got = wrapper(x, m, w, compact).cpu().numpy()
+  377:         metrics = compare_arrays(ref, got, args.precheck_atol, args.precheck_rtol)
+  378:         metrics.update({"dataset_index": int(index), "valid_sensor_value_counts": sensor_valid_counts(x)})
+  379:         precheck_rows.append(metrics)
+  396:         export_params=True,
+  397:         opset_version=18,
+  398:         do_constant_folding=True,
+  399:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  400:         output_names=["reconstructed_values"],
+  401:         dynamic_axes=None,
+  402:         verbose=False,
+  403:     )
+  404:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  405:         export_kwargs["dynamo"] = False
+  406: 
+  407:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  408:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  409:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  410:         raise RuntimeError("ONNX export did not create a non-empty model")
+  411:     print("ONNX file:", onnx_path)
+  456:     for index in indices:
+  457:         x, m, w, compact = sample_inputs[index]
+  458:         with torch.no_grad():
+  459:             torch_out = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  460:         feed = {
+  461:             "x_values": x.numpy(),
+  462:             "x_mark": m.numpy(),
+  463:             "worker_features_18": w.numpy(),
+  464:             "compact_values": compact.numpy(),
+  465:         }
+  466:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  467:         if torch_out.shape != ort_out.shape:
+  468:             raise RuntimeError(
+  496:         "opset_imports": opset_imports,
+  497:         "operator_counts": dict(sorted(op_counts.items())),
+  498:         "input_specs": {
+  499:             "x_values": [1, 900, 6],
+  500:             "x_mark": [1, 900, 3],
+  501:             "worker_features_18": [1, 18],
+  502:             "compact_values": [1, 1800, 6],
+  503:         },
+  504:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  505:         "external_preprocessing": {
+  506:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  507:             "empty_sensor_result": "all zeros",
+  508:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  509:         },
+  510:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  511:                 "theoretical_receptive_field": 901},
+  512:         "pre_export_equivalence": {
+  540: 
+  541:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  542:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  543:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  544:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  545:     return 0
+  546: 
+  547: 
+
+EXPORT_FILE=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py
+EXPORT_SHA256=9817f8cbaa3a4710d4a781c9bd3922f5f6f88ec44ebd2fb647a8437be3f527e6
+    2: """Export Fold-2 TCNRegModel to FP32 ONNX with explicit compacted-sensor input.
+    3: 
+    4: Why v2 exists:
+    5:   The training model compacts non-sentinel sensor values with boolean indexing
+    6:   and adaptive_avg_pool1d(variable_length, 1800). The legacy ONNX exporter cannot
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   69:     """
+   70:     if x.ndim != 3 or tuple(x.shape[1:]) != (900, 6):
+   71:         raise ValueError(f"Expected x [B,900,6], got {tuple(x.shape)}")
+   72:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   73:     batches = []
+   74:     for b in range(x.shape[0]):
+   75:         channels = []
+   76:         for n in range(x.shape[2]):
+   77:             values = x[b:b + 1, :, n:n + 1][~missing[b:b + 1, :, n:n + 1]]
+   78:             if values.numel() > 0:
+   79:                 pooled = F.adaptive_avg_pool1d(
+   80:                     values.reshape(1, 1, -1), compact_seq_len
+   81:                 ).reshape(compact_seq_len)
+   82:             else:
+   83:                 pooled = torch.zeros(compact_seq_len, dtype=x.dtype, device=x.device)
+   87: 
+   88: 
+   89: def sensor_valid_counts(x: torch.Tensor) -> list[list[int]]:
+   90:     missing = (x == -9997) | (x == -9998) | (x == -9999)
+   91:     return (~missing).sum(dim=1).to(torch.int64).tolist()
+   92: 
+   93: 
+   94: def make_sample_inputs(dataset: Any, index: int):
+  125:         corrupted, _target, _mask, marks, worker, _labels = item
+  126: 
+  127:         tensors = {
+  128:             "x_values": corrupted,
+  129:             "x_mark": marks,
+  130:             "worker_features_18": worker[:18],
+  131:         }
+  132: 
+  133:         for name, tensor in tensors.items():
+  134:             tensor = torch.as_tensor(tensor)
+  145: 
+  146:     print(
+  147:         "FINITE INPUT AUDIT: PASS "
+  148:         f"({checked} dataset samples; x_values, x_mark, worker_features_18)"
+  149:     )
+  150: 
+  151: 
+  152: 
+  221: 
+  222:     def forward(
+  223:         self,
+  224:         x_values: torch.Tensor,
+  225:         x_mark: torch.Tensor,
+  226:         worker_features_18: torch.Tensor,
+  227:         compact_values: torch.Tensor,
+  228:     ) -> torch.Tensor:
+  229:         model = self.model
+  230:         batch = x_values.shape[0]
+  231:         missing_mask = (
+  232:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  233:         )
+  234: 
+  235:         non_seq_enc_out = model.non_seq_enc(worker_features_18)
+  236:         time_and_worker = torch.cat(
+  237:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  238:         )
+  239: 
+  240:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  241:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  242:         svf_enc = torch.stack(svf_out, dim=2)
+  243:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  244: 
+  245:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  246:         # with no valid samples, its mean is defined as zero, matching the
+  247:         # original nanmean -> nan_to_num behaviour.
+  248:         valid_mask = ~missing_mask
+  249:         valid_values = torch.where(valid_mask, x_values, torch.zeros_like(x_values))
+  250:         valid_count = valid_mask.to(x_values.dtype).sum(dim=1, keepdim=True)
+  251:         safe_count = torch.clamp(valid_count, min=1.0)
+  252:         channel_means = (valid_values.sum(dim=1, keepdim=True) / safe_count)
+  253:         imputed = torch.where(
+  254:             missing_mask,
+  255:             channel_means.expand(-1, x_values.shape[1], -1),
+  256:             x_values,
+  257:         )
+  258:         # The complete dataset input audit below requires finite x_values.
+  259:         # Missing sensor readings are represented by finite sentinels and
+  260:         # handled by missing_mask. With finite inputs and safe_count >= 1,
+  261:         # this mean-imputation result is finite. The original nan_to_num
+  262:         # would therefore be an identity, but would emit ONNX IsInf nodes
+  263:         # unsupported by the installed ONNX-to-TFLite converter.
+  264:         cvf_enc = model.cvf(imputed.permute(0, 2, 1)).permute(0, 2, 1)
+  265:         cvf_enc = torch.where(missing_mask, cvf_enc, torch.zeros_like(cvf_enc))
+  266: 
+  267:         observed_zeroed = torch.where(missing_mask, torch.zeros_like(x_values), x_values)
+  268:         embedding = torch.cat(((svf_enc + cvf_enc) / 2.0, observed_zeroed), dim=2)
+  269:         embedding = torch.cat((embedding, time_and_worker), dim=2)
+  270: 
+  271:         encoded = model.tcn_in(embedding.transpose(1, 2))
+  272:         encoded = F.relu(model.tcn_in_bn(encoded), inplace=False)
+  273:         for block in model.tcn_blocks:
+  274:             encoded = block(encoded)
+  275:         return model.tcn_out(encoded).transpose(1, 2)
+  276: 
+  277: 
+  278: def compare_arrays(reference: np.ndarray, candidate: np.ndarray, atol: float, rtol: float):
+  279:     delta = np.abs(reference - candidate)
+  412:     for index in indices:
+  413:         x, m, w, compact = sample_inputs[index]
+  414:         with torch.no_grad():
+  415:             ref = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  416:             got = wrapper(x, m, w, compact).cpu().numpy()
+  417:         metrics = compare_arrays(ref, got, args.precheck_atol, args.precheck_rtol)
+  418:         metrics.update({"dataset_index": int(index), "valid_sensor_value_counts": sensor_valid_counts(x)})
+  419:         precheck_rows.append(metrics)
+  436:         export_params=True,
+  437:         opset_version=18,
+  438:         do_constant_folding=True,
+  439:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  440:         output_names=["reconstructed_values"],
+  441:         dynamic_axes=None,
+  442:         verbose=False,
+  443:     )
+  444:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  445:         export_kwargs["dynamo"] = False
+  446: 
+  447:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  448:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  449:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  450:         raise RuntimeError("ONNX export did not create a non-empty model")
+  451:     print("ONNX file:", onnx_path)
+  513:     for index in indices:
+  514:         x, m, w, compact = sample_inputs[index]
+  515:         with torch.no_grad():
+  516:             torch_out = model(x, x_mark_enc=m, one_hot_x=w).cpu().numpy()
+  517:         feed = {
+  518:             "x_values": x.numpy(),
+  519:             "x_mark": m.numpy(),
+  520:             "worker_features_18": w.numpy(),
+  521:             "compact_values": compact.numpy(),
+  522:         }
+  523:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  524:         if torch_out.shape != ort_out.shape:
+  525:             raise RuntimeError(
+  553:         "opset_imports": opset_imports,
+  554:         "operator_counts": dict(sorted(op_counts.items())),
+  555:         "input_specs": {
+  556:             "x_values": [1, 900, 6],
+  557:             "x_mark": [1, 900, 3],
+  558:             "worker_features_18": [1, 18],
+  559:             "compact_values": [1, 1800, 6],
+  560:         },
+  561:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  562:         "external_preprocessing": {
+  563:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  564:             "empty_sensor_result": "all zeros",
+  565:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  566:         },
+  567:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  568:                 "theoretical_receptive_field": 901},
+  569:         "pre_export_equivalence": {
+  597: 
+  598:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  599:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  600:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  601:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  602:     return 0
+  603: 
+  604: 
+
+==============================================================================
+5. ALL PROJECT DEFINITIONS OF compact_values
+==============================================================================
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_evalfix_v2_20261122_211624.py:23
+   19: EXPORTER_PATH = EXP / 'export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py'
+   20: HELPER_PATH = EXP / 'train_tcn_reg_testdev_experiment.py'
+   21: DATA_DIR = PROJECT / 'data' / 'split_byid'
+   22: SENTINELS = (-9997.0, -9998.0, -9999.0)
+   23: INPUT_NAMES = ['x_values', 'missing_mask', 'x_mark', 'worker_features_18', 'compact_values']
+   24: 
+   25: def sha256(path):
+   26:     h = hashlib.sha256()
+   27:     with path.open('rb') as f:
+   28:         for chunk in iter(lambda: f.read(1024 * 1024), b''):
+   29:             h.update(chunk)
+   30:     return h.hexdigest()
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_evalfix_v2_20261122_211624.py:128
+  124:             "x_values": sanitized,
+  125:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  126:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  127:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  128:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  129:         }
+  130: 
+  131:         expected_shapes = {
+  132:             "x_values": (1, 900, 6),
+  133:             "missing_mask": (1, 900, 6),
+  134:             "x_mark": (1, 900, 3),
+  135:             "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_evalfix_v2_20261122_211624.py:136
+  132:             "x_values": (1, 900, 6),
+  133:             "missing_mask": (1, 900, 6),
+  134:             "x_mark": (1, 900, 3),
+  135:             "worker_features_18": (1, 18),
+  136:             "compact_values": (1, 1800, 6),
+  137:         }
+  138: 
+  139:         for name, shape in expected_shapes.items():
+  140:             if feed[name].shape != shape:
+  141:                 raise RuntimeError(
+  142:                     f"{dataset_label} sample {index}, {name}: "
+  143:                     f"expected {shape}, got {feed[name].shape}"
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_retry_20261121_200232.py:60
+   56:     "x_values",
+   57:     "missing_mask",
+   58:     "x_mark",
+   59:     "worker_features_18",
+   60:     "compact_values",
+   61: ]
+   62: 
+   63: EXPECTED_SHAPES = {
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_retry_20261121_200232.py:68
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+   68:     "compact_values": (1, 1800, 6),
+   69: }
+   70: 
+   71: 
+   72: def sha256(path):
+   73:     h = hashlib.sha256()
+   74:     with open(path, "rb") as f:
+   75:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_retry_20261121_200232.py:406
+  402:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  403:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  404:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  405:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  406:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  407:         }
+  408: 
+  409:         missing_entries += int(feed["missing_mask"].sum())
+  410: 
+  411:         fp32_output = fp32_session.run(
+  412:             [fp32_output_name], feed
+  413:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:11
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:13
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:17
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   22: """
+   23: from __future__ import annotations
+   24: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:162
+  158:         self,
+  159:         x_values: torch.Tensor,
+  160:         x_mark: torch.Tensor,
+  161:         worker_features_18: torch.Tensor,
+  162:         compact_values: torch.Tensor,
+  163:     ) -> torch.Tensor:
+  164:         model = self.model
+  165:         batch = x_values.shape[0]
+  166:         missing_mask = (
+  167:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  168:         )
+  169: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:176
+  172:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  173:         )
+  174: 
+  175:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  176:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  177:         svf_enc = torch.stack(svf_out, dim=2)
+  178:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  179: 
+  180:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  181:         # with no valid samples, its mean is defined as zero, matching the
+  182:         # original nanmean -> nan_to_num behaviour.
+  183:         valid_mask = ~missing_mask
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:332
+  328:     export_kwargs = dict(
+  329:         export_params=True,
+  330:         opset_version=18,
+  331:         do_constant_folding=True,
+  332:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  333:         output_names=["reconstructed_values"],
+  334:         dynamic_axes=None,
+  335:         verbose=False,
+  336:     )
+  337:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  338:         export_kwargs["dynamo"] = False
+  339: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:340
+  336:     )
+  337:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  338:         export_kwargs["dynamo"] = False
+  339: 
+  340:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  341:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  342:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  343:         raise RuntimeError("ONNX export did not create a non-empty model")
+  344:     print("ONNX file:", onnx_path)
+  345:     print("ONNX bytes:", onnx_path.stat().st_size)
+  346:     print("ONNX SHA256:", sha256_file(onnx_path))
+  347: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:383
+  379:         feed = {
+  380:             "x_values": x.numpy(),
+  381:             "x_mark": m.numpy(),
+  382:             "worker_features_18": w.numpy(),
+  383:             "compact_values": compact.numpy(),
+  384:         }
+  385:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  386:         if torch_out.shape != ort_out.shape:
+  387:             raise RuntimeError(
+  388:                 f"Output shape mismatch at sample {index}: PyTorch={torch_out.shape}, ONNX={ort_out.shape}"
+  389:             )
+  390:         metrics = compare_arrays(torch_out, ort_out, args.atol, args.rtol)
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:421
+  417:         "input_specs": {
+  418:             "x_values": [1, 900, 6],
+  419:             "x_mark": [1, 900, 3],
+  420:             "worker_features_18": [1, 18],
+  421:             "compact_values": [1, 1800, 6],
+  422:         },
+  423:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  424:         "external_preprocessing": {
+  425:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  426:             "empty_sensor_result": "all zeros",
+  427:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  428:         },
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:427
+  423:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  424:         "external_preprocessing": {
+  425:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  426:             "empty_sensor_result": "all zeros",
+  427:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  428:         },
+  429:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  430:                 "theoretical_receptive_field": 901},
+  431:         "pre_export_equivalence": {
+  432:             "atol": args.precheck_atol,
+  433:             "rtol": args.precheck_rtol,
+  434:             "all_samples_pass": all(r["allclose"] and r["finite"] for r in precheck_rows),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v3_finite_inputs.py:462
+  458:         )
+  459: 
+  460:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  461:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  462:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  463:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  464:     return 0
+  465: 
+  466: 
+  467: if __name__ == "__main__":
+  468:     try:
+  469:         raise SystemExit(main())
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_astfix_20261123_093815.py:58
+   54:     "x_values",
+   55:     "missing_mask",
+   56:     "x_mark",
+   57:     "worker_features_18",
+   58:     "compact_values",
+   59: ]
+   60: 
+   61: EXPECTED_SHAPES = {
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_astfix_20261123_093815.py:66
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+   66:     "compact_values": (1, 1800, 6),
+   67: }
+   68: 
+   69: 
+   70: def sha256(path):
+   71:     h = hashlib.sha256()
+   72:     with open(path, "rb") as f:
+   73:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_astfix_20261123_093815.py:405
+  401:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  402:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  403:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  404:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  405:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  406:         }
+  407: 
+  408:         missing_entries += int(feed["missing_mask"].sum())
+  409: 
+  410:         fp32_output = fp32_session.run(
+  411:             [fp32_output_name], feed
+  412:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:58
+   54:     "x_values",
+   55:     "missing_mask",
+   56:     "x_mark",
+   57:     "worker_features_18",
+   58:     "compact_values",
+   59: ]
+   60: 
+   61: EXPECTED_SHAPES = {
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:66
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+   66:     "compact_values": (1, 1800, 6),
+   67: }
+   68: 
+   69: 
+   70: def sha256(path):
+   71:     h = hashlib.sha256()
+   72:     with open(path, "rb") as f:
+   73:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_nodelegate_20261123_100738.py:405
+  401:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  402:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  403:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  404:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  405:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  406:         }
+  407: 
+  408:         missing_entries += int(feed["missing_mask"].sum())
+  409: 
+  410:         fp32_output = fp32_session.run(
+  411:             [fp32_output_name], feed
+  412:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_fold2_v6_gemm_only_qdq_all449_20261121_190209.py:197
+  193:         "x_values",
+  194:         "missing_mask",
+  195:         "x_mark",
+  196:         "worker_features_18",
+  197:         "compact_values",
+  198:     ]
+  199: 
+  200:     resolved = {
+  201:         key: resolve_input(input_details, key)
+  202:         for key in input_keys
+  203:     }
+  204: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_fold2_v6_gemm_only_qdq_all449_20261121_190209.py:210
+  206:         "x_values": (1, 900, 6),
+  207:         "missing_mask": (1, 900, 6),
+  208:         "x_mark": (1, 900, 3),
+  209:         "worker_features_18": (1, 18),
+  210:         "compact_values": (1, 1800, 6),
+  211:     }
+  212: 
+  213:     for key, detail in resolved.items():
+  214:         shape = tuple(int(v) for v in detail["shape"])
+  215:         if shape != expected_shapes[key]:
+  216:             raise RuntimeError(
+  217:                 f"TFLite input {key} shape mismatch: {shape}"
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_fold2_v6_gemm_only_qdq_all449_20261121_190209.py:322
+  318:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  319:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  320:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  321:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  322:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  323:         }
+  324: 
+  325:         # Reference: validated V6 ONNX Runtime model.
+  326:         reference = ort_session.run(
+  327:             [ort_output_name],
+  328:             feed,
+  329:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_20261122_224809.py:60
+   56:     "x_values",
+   57:     "missing_mask",
+   58:     "x_mark",
+   59:     "worker_features_18",
+   60:     "compact_values",
+   61: ]
+   62: 
+   63: EXPECTED_SHAPES = {
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_20261122_224809.py:68
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+   68:     "compact_values": (1, 1800, 6),
+   69: }
+   70: 
+   71: 
+   72: def sha256(path):
+   73:     h = hashlib.sha256()
+   74:     with open(path, "rb") as f:
+   75:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_20261122_224809.py:407
+  403:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  404:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  405:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  406:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  407:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  408:         }
+  409: 
+  410:         missing_entries += int(feed["missing_mask"].sum())
+  411: 
+  412:         fp32_output = fp32_session.run(
+  413:             [fp32_output_name], feed
+  414:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:58
+   54:     "x_values",
+   55:     "missing_mask",
+   56:     "x_mark",
+   57:     "worker_features_18",
+   58:     "compact_values",
+   59: ]
+   60: 
+   61: EXPECTED_SHAPES = {
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:66
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+   66:     "compact_values": (1, 1800, 6),
+   67: }
+   68: 
+   69: 
+   70: def sha256(path):
+   71:     h = hashlib.sha256()
+   72:     with open(path, "rb") as f:
+   73:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_20261123_095353.py:405
+  401:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  402:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  403:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  404:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  405:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  406:         }
+  407: 
+  408:         missing_entries += int(feed["missing_mask"].sum())
+  409: 
+  410:         fp32_output = fp32_session.run(
+  411:             [fp32_output_name], feed
+  412:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/recheck_tcn_v6_tflite_all449.py:48
+   44:     "x_values",
+   45:     "missing_mask",
+   46:     "x_mark",
+   47:     "worker_features_18",
+   48:     "compact_values",
+   49: ]
+   50: 
+   51: SENTINELS = (-9997.0, -9998.0, -9999.0)
+   52: 
+   53: 
+   54: def sha256(path):
+   55:     h = hashlib.sha256()
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/recheck_tcn_v6_tflite_all449.py:176
+  172:         "x_values": (1, 900, 6),
+  173:         "missing_mask": (1, 900, 6),
+  174:         "x_mark": (1, 900, 3),
+  175:         "worker_features_18": (1, 18),
+  176:         "compact_values": (1, 1800, 6),
+  177:     }
+  178: 
+  179:     for key, detail in resolved.items():
+  180:         shape = tuple(int(v) for v in detail["shape"])
+  181:         if shape != expected_shapes[key]:
+  182:             raise RuntimeError(f"{key}: unexpected shape {shape}")
+  183: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/recheck_tcn_v6_tflite_all449.py:234
+  230:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  231:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  232:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  233:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  234:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  235:         }
+  236: 
+  237:         reference = ort_session.run(
+  238:             [ort_output_name], feed
+  239:         )[0]
+  240: 
+  241:         for key in INPUT_KEYS:
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_20261121_195907.py:60
+   56:     "x_values",
+   57:     "missing_mask",
+   58:     "x_mark",
+   59:     "worker_features_18",
+   60:     "compact_values",
+   61: ]
+   62: 
+   63: EXPECTED_SHAPES = {
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_20261121_195907.py:68
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+   68:     "compact_values": (1, 1800, 6),
+   69: }
+   70: 
+   71: 
+   72: def sha256(path):
+   73:     h = hashlib.sha256()
+   74:     with open(path, "rb") as f:
+   75:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_20261121_195907.py:407
+  403:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  404:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  405:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  406:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  407:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  408:         }
+  409: 
+  410:         missing_entries += int(feed["missing_mask"].sum())
+  411: 
+  412:         fp32_output = fp32_session.run(
+  413:             [fp32_output_name], feed
+  414:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_jsonfix_20261121_200448.py:60
+   56:     "x_values",
+   57:     "missing_mask",
+   58:     "x_mark",
+   59:     "worker_features_18",
+   60:     "compact_values",
+   61: ]
+   62: 
+   63: EXPECTED_SHAPES = {
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_jsonfix_20261121_200448.py:68
+   64:     "x_values": (1, 900, 6),
+   65:     "missing_mask": (1, 900, 6),
+   66:     "x_mark": (1, 900, 3),
+   67:     "worker_features_18": (1, 18),
+   68:     "compact_values": (1, 1800, 6),
+   69: }
+   70: 
+   71: 
+   72: def sha256(path):
+   73:     h = hashlib.sha256()
+   74:     with open(path, "rb") as f:
+   75:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_gemm_only_qdq_tflite_all449_jsonfix_20261121_200448.py:417
+  413:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  414:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  415:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  416:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  417:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  418:         }
+  419: 
+  420:         missing_entries += int(feed["missing_mask"].sum())
+  421: 
+  422:         fp32_output = fp32_session.run(
+  423:             [fp32_output_name], feed
+  424:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:11
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:13
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:17
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   22: """
+   23: from __future__ import annotations
+   24: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:204
+  200:         self,
+  201:         x_values: torch.Tensor,
+  202:         x_mark: torch.Tensor,
+  203:         worker_features_18: torch.Tensor,
+  204:         compact_values: torch.Tensor,
+  205:     ) -> torch.Tensor:
+  206:         model = self.model
+  207:         batch = x_values.shape[0]
+  208:         missing_mask = (
+  209:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  210:         )
+  211: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:218
+  214:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  215:         )
+  216: 
+  217:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  218:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  219:         svf_enc = torch.stack(svf_out, dim=2)
+  220:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  221: 
+  222:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  223:         # with no valid samples, its mean is defined as zero, matching the
+  224:         # original nanmean -> nan_to_num behaviour.
+  225:         valid_mask = ~missing_mask
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:399
+  395:     export_kwargs = dict(
+  396:         export_params=True,
+  397:         opset_version=18,
+  398:         do_constant_folding=True,
+  399:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  400:         output_names=["reconstructed_values"],
+  401:         dynamic_axes=None,
+  402:         verbose=False,
+  403:     )
+  404:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  405:         export_kwargs["dynamo"] = False
+  406: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:407
+  403:     )
+  404:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  405:         export_kwargs["dynamo"] = False
+  406: 
+  407:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  408:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  409:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  410:         raise RuntimeError("ONNX export did not create a non-empty model")
+  411:     print("ONNX file:", onnx_path)
+  412:     print("ONNX bytes:", onnx_path.stat().st_size)
+  413:     print("ONNX SHA256:", sha256_file(onnx_path))
+  414: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:464
+  460:         feed = {
+  461:             "x_values": x.numpy(),
+  462:             "x_mark": m.numpy(),
+  463:             "worker_features_18": w.numpy(),
+  464:             "compact_values": compact.numpy(),
+  465:         }
+  466:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  467:         if torch_out.shape != ort_out.shape:
+  468:             raise RuntimeError(
+  469:                 f"Output shape mismatch at sample {index}: PyTorch={torch_out.shape}, ONNX={ort_out.shape}"
+  470:             )
+  471:         metrics = compare_arrays(torch_out, ort_out, args.atol, args.rtol)
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:502
+  498:         "input_specs": {
+  499:             "x_values": [1, 900, 6],
+  500:             "x_mark": [1, 900, 3],
+  501:             "worker_features_18": [1, 18],
+  502:             "compact_values": [1, 1800, 6],
+  503:         },
+  504:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  505:         "external_preprocessing": {
+  506:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  507:             "empty_sensor_result": "all zeros",
+  508:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  509:         },
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:508
+  504:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  505:         "external_preprocessing": {
+  506:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  507:             "empty_sensor_result": "all zeros",
+  508:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  509:         },
+  510:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  511:                 "theoretical_receptive_field": 901},
+  512:         "pre_export_equivalence": {
+  513:             "atol": args.precheck_atol,
+  514:             "rtol": args.precheck_rtol,
+  515:             "all_samples_pass": all(r["allclose"] and r["finite"] for r in precheck_rows),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v4_manual_ln.py:543
+  539:         )
+  540: 
+  541:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  542:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  543:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  544:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  545:     return 0
+  546: 
+  547: 
+  548: if __name__ == "__main__":
+  549:     try:
+  550:         raise SystemExit(main())
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_20261122_210754.py:23
+   19: EXPORTER_PATH = EXP / 'export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py'
+   20: HELPER_PATH = EXP / 'train_tcn_reg_testdev_experiment.py'
+   21: DATA_DIR = PROJECT / 'data' / 'split_byid'
+   22: SENTINELS = (-9997.0, -9998.0, -9999.0)
+   23: INPUT_NAMES = ['x_values', 'missing_mask', 'x_mark', 'worker_features_18', 'compact_values']
+   24: 
+   25: def sha256(path):
+   26:     h = hashlib.sha256()
+   27:     with path.open('rb') as f:
+   28:         for chunk in iter(lambda: f.read(1024 * 1024), b''):
+   29:             h.update(chunk)
+   30:     return h.hexdigest()
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_20261122_210754.py:128
+  124:             "x_values": sanitized,
+  125:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  126:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  127:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  128:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  129:         }
+  130: 
+  131:         expected_shapes = {
+  132:             "x_values": (1, 900, 6),
+  133:             "missing_mask": (1, 900, 6),
+  134:             "x_mark": (1, 900, 3),
+  135:             "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_tcn_only_independent_calib_20261122_210754.py:136
+  132:             "x_values": (1, 900, 6),
+  133:             "missing_mask": (1, 900, 6),
+  134:             "x_mark": (1, 900, 3),
+  135:             "worker_features_18": (1, 18),
+  136:             "compact_values": (1, 1800, 6),
+  137:         }
+  138: 
+  139:         for name, shape in expected_shapes.items():
+  140:             if feed[name].shape != shape:
+  141:                 raise RuntimeError(
+  142:                     f"{dataset_label} sample {index}, {name}: "
+  143:                     f"expected {shape}, got {feed[name].shape}"
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_jsonfix2_20261123_094756.py:58
+   54:     "x_values",
+   55:     "missing_mask",
+   56:     "x_mark",
+   57:     "worker_features_18",
+   58:     "compact_values",
+   59: ]
+   60: 
+   61: EXPECTED_SHAPES = {
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_jsonfix2_20261123_094756.py:66
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+   66:     "compact_values": (1, 1800, 6),
+   67: }
+   68: 
+   69: 
+   70: def sha256(path):
+   71:     h = hashlib.sha256()
+   72:     with open(path, "rb") as f:
+   73:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_jsonfix2_20261123_094756.py:405
+  401:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  402:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  403:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  404:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  405:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  406:         }
+  407: 
+  408:         missing_entries += int(feed["missing_mask"].sum())
+  409: 
+  410:         fp32_output = fp32_session.run(
+  411:             [fp32_output_name], feed
+  412:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_conv_only_20261121_184158.py:60
+   56:     "x_values",
+   57:     "missing_mask",
+   58:     "x_mark",
+   59:     "worker_features_18",
+   60:     "compact_values",
+   61: ]
+   62: 
+   63: 
+   64: def sha256(path):
+   65:     h = hashlib.sha256()
+   66:     with path.open("rb") as f:
+   67:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_conv_only_20261121_184158.py:161
+  157:             "x_values": sanitized,
+  158:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  159:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  160:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  161:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  162:         }
+  163: 
+  164:         expected_shapes = {
+  165:             "x_values": (1, 900, 6),
+  166:             "missing_mask": (1, 900, 6),
+  167:             "x_mark": (1, 900, 3),
+  168:             "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_conv_only_20261121_184158.py:169
+  165:             "x_values": (1, 900, 6),
+  166:             "missing_mask": (1, 900, 6),
+  167:             "x_mark": (1, 900, 3),
+  168:             "worker_features_18": (1, 18),
+  169:             "compact_values": (1, 1800, 6),
+  170:         }
+  171: 
+  172:         for name, shape in expected_shapes.items():
+  173:             if feed[name].shape != shape:
+  174:                 raise RuntimeError(
+  175:                     f"Sample {index}, {name}: "
+  176:                     f"expected {shape}, got {feed[name].shape}"
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_fold2_v6_tflite_all449.py:197
+  193:         "x_values",
+  194:         "missing_mask",
+  195:         "x_mark",
+  196:         "worker_features_18",
+  197:         "compact_values",
+  198:     ]
+  199: 
+  200:     resolved = {
+  201:         key: resolve_input(input_details, key)
+  202:         for key in input_keys
+  203:     }
+  204: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_fold2_v6_tflite_all449.py:210
+  206:         "x_values": (1, 900, 6),
+  207:         "missing_mask": (1, 900, 6),
+  208:         "x_mark": (1, 900, 3),
+  209:         "worker_features_18": (1, 18),
+  210:         "compact_values": (1, 1800, 6),
+  211:     }
+  212: 
+  213:     for key, detail in resolved.items():
+  214:         shape = tuple(int(v) for v in detail["shape"])
+  215:         if shape != expected_shapes[key]:
+  216:             raise RuntimeError(
+  217:                 f"TFLite input {key} shape mismatch: {shape}"
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_fold2_v6_tflite_all449.py:322
+  318:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  319:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  320:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  321:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  322:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  323:         }
+  324: 
+  325:         # Reference: validated V6 ONNX Runtime model.
+  326:         reference = ort_session.run(
+  327:             [ort_output_name],
+  328:             feed,
+  329:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_cvf_only_20261121_184747.py:23
+   19: EXPORTER_PATH = EXP / 'export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py'
+   20: HELPER_PATH = EXP / 'train_tcn_reg_testdev_experiment.py'
+   21: DATA_DIR = PROJECT / 'data' / 'split_byid'
+   22: SENTINELS = (-9997.0, -9998.0, -9999.0)
+   23: INPUT_NAMES = ['x_values', 'missing_mask', 'x_mark', 'worker_features_18', 'compact_values']
+   24: 
+   25: def sha256(path):
+   26:     h = hashlib.sha256()
+   27:     with path.open('rb') as f:
+   28:         for chunk in iter(lambda: f.read(1024 * 1024), b''):
+   29:             h.update(chunk)
+   30:     return h.hexdigest()
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_cvf_only_20261121_184747.py:81
+   77:     for index in range(len(dataset)):
+   78:         x, mark, worker, compact = exporter.make_sample_inputs(dataset, index)
+   79:         mask = (x == SENTINELS[0]) | (x == SENTINELS[1]) | (x == SENTINELS[2])
+   80:         sanitized = np.where(mask.numpy(), 0.0, x.numpy()).astype(np.float32)
+   81:         feed = {'x_values': sanitized, 'missing_mask': mask.cpu().numpy().astype(np.bool_), 'x_mark': mark.cpu().numpy().astype(np.float32), 'worker_features_18': worker.cpu().numpy().astype(np.float32), 'compact_values': compact.cpu().numpy().astype(np.float32)}
+   82:         expected_shapes = {'x_values': (1, 900, 6), 'missing_mask': (1, 900, 6), 'x_mark': (1, 900, 3), 'worker_features_18': (1, 18), 'compact_values': (1, 1800, 6)}
+   83:         for name, shape in expected_shapes.items():
+   84:             if feed[name].shape != shape:
+   85:                 raise RuntimeError(f'Sample {index}, {name}: expected {shape}, got {feed[name].shape}')
+   86:         for name in INPUT_NAMES:
+   87:             if name != 'missing_mask' and (not np.isfinite(feed[name]).all()):
+   88:                 raise RuntimeError(f'Sample {index}: non-finite values in {name}')
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_v6_cvf_only_20261121_184747.py:82
+   78:         x, mark, worker, compact = exporter.make_sample_inputs(dataset, index)
+   79:         mask = (x == SENTINELS[0]) | (x == SENTINELS[1]) | (x == SENTINELS[2])
+   80:         sanitized = np.where(mask.numpy(), 0.0, x.numpy()).astype(np.float32)
+   81:         feed = {'x_values': sanitized, 'missing_mask': mask.cpu().numpy().astype(np.bool_), 'x_mark': mark.cpu().numpy().astype(np.float32), 'worker_features_18': worker.cpu().numpy().astype(np.float32), 'compact_values': compact.cpu().numpy().astype(np.float32)}
+   82:         expected_shapes = {'x_values': (1, 900, 6), 'missing_mask': (1, 900, 6), 'x_mark': (1, 900, 3), 'worker_features_18': (1, 18), 'compact_values': (1, 1800, 6)}
+   83:         for name, shape in expected_shapes.items():
+   84:             if feed[name].shape != shape:
+   85:                 raise RuntimeError(f'Sample {index}, {name}: expected {shape}, got {feed[name].shape}')
+   86:         for name in INPUT_NAMES:
+   87:             if name != 'missing_mask' and (not np.isfinite(feed[name]).all()):
+   88:                 raise RuntimeError(f'Sample {index}: non-finite values in {name}')
+   89:         if np.any(feed['x_values'] == -9997):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_groupidfix_20261123_094033.py:58
+   54:     "x_values",
+   55:     "missing_mask",
+   56:     "x_mark",
+   57:     "worker_features_18",
+   58:     "compact_values",
+   59: ]
+   60: 
+   61: EXPECTED_SHAPES = {
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_groupidfix_20261123_094033.py:66
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+   66:     "compact_values": (1, 1800, 6),
+   67: }
+   68: 
+   69: 
+   70: def sha256(path):
+   71:     h = hashlib.sha256()
+   72:     with open(path, "rb") as f:
+   73:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/validate_tcn_qdqpair_dup_tflite_all449_groupidfix_20261123_094033.py:405
+  401:             "x_values": sanitized.cpu().numpy().astype(np.float32),
+  402:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  403:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  404:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  405:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  406:         }
+  407: 
+  408:         missing_entries += int(feed["missing_mask"].sum())
+  409: 
+  410:         fp32_output = fp32_session.run(
+  411:             [fp32_output_name], feed
+  412:         )[0]
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:11
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:13
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:17
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   22: """
+   23: from __future__ import annotations
+   24: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:124
+  120:         self,
+  121:         x_values: torch.Tensor,
+  122:         x_mark: torch.Tensor,
+  123:         worker_features_18: torch.Tensor,
+  124:         compact_values: torch.Tensor,
+  125:     ) -> torch.Tensor:
+  126:         model = self.model
+  127:         batch = x_values.shape[0]
+  128:         missing_mask = (
+  129:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  130:         )
+  131: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:138
+  134:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  135:         )
+  136: 
+  137:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  138:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  139:         svf_enc = torch.stack(svf_out, dim=2)
+  140:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  141: 
+  142:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  143:         # with no valid samples, its mean is defined as zero, matching the
+  144:         # original nanmean -> nan_to_num behaviour.
+  145:         valid_mask = ~missing_mask
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:290
+  286:     export_kwargs = dict(
+  287:         export_params=True,
+  288:         opset_version=18,
+  289:         do_constant_folding=True,
+  290:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  291:         output_names=["reconstructed_values"],
+  292:         dynamic_axes=None,
+  293:         verbose=False,
+  294:     )
+  295:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  296:         export_kwargs["dynamo"] = False
+  297: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:298
+  294:     )
+  295:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  296:         export_kwargs["dynamo"] = False
+  297: 
+  298:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  299:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  300:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  301:         raise RuntimeError("ONNX export did not create a non-empty model")
+  302:     print("ONNX file:", onnx_path)
+  303:     print("ONNX bytes:", onnx_path.stat().st_size)
+  304:     print("ONNX SHA256:", sha256_file(onnx_path))
+  305: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:335
+  331:         feed = {
+  332:             "x_values": x.numpy(),
+  333:             "x_mark": m.numpy(),
+  334:             "worker_features_18": w.numpy(),
+  335:             "compact_values": compact.numpy(),
+  336:         }
+  337:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  338:         if torch_out.shape != ort_out.shape:
+  339:             raise RuntimeError(
+  340:                 f"Output shape mismatch at sample {index}: PyTorch={torch_out.shape}, ONNX={ort_out.shape}"
+  341:             )
+  342:         metrics = compare_arrays(torch_out, ort_out, args.atol, args.rtol)
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:373
+  369:         "input_specs": {
+  370:             "x_values": [1, 900, 6],
+  371:             "x_mark": [1, 900, 3],
+  372:             "worker_features_18": [1, 18],
+  373:             "compact_values": [1, 1800, 6],
+  374:         },
+  375:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  376:         "external_preprocessing": {
+  377:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  378:             "empty_sensor_result": "all zeros",
+  379:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  380:         },
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:379
+  375:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  376:         "external_preprocessing": {
+  377:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  378:             "empty_sensor_result": "all zeros",
+  379:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  380:         },
+  381:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  382:                 "theoretical_receptive_field": 901},
+  383:         "pre_export_equivalence": {
+  384:             "atol": args.precheck_atol,
+  385:             "rtol": args.precheck_rtol,
+  386:             "all_samples_pass": all(r["allclose"] and r["finite"] for r in precheck_rows),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v2.py:414
+  410:         )
+  411: 
+  412:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  413:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  414:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  415:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  416:     return 0
+  417: 
+  418: 
+  419: if __name__ == "__main__":
+  420:     try:
+  421:         raise SystemExit(main())
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:11
+    7:   export that variable-length adaptive pool reliably, and a traced Python
+    8:   empty-channel branch is unsafe for channels that may be entirely missing.
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:13
+    9: 
+   10:   This exporter moves ONLY that variable-length compaction step outside ONNX.
+   11:   It adds a fixed-shape input compact_values [1,1800,6]. All learned model
+   12:   weights, including the six SVF Linear layers, remain in the ONNX graph.
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:17
+   13:   The same compact_values are computed for every PyTorch/ORT test case using
+   14:   the exact PyTorch adaptive_avg_pool1d reference operation.
+   15: 
+   16: The resulting ONNX graph therefore requires an upstream preprocessor to build
+   17: compact_values. A later firmware implementation must reproduce the pooling
+   18: formula and include its runtime/memory cost in the SRAM assessment.
+   19: 
+   20: No source project files, checkpoints, dataset files, firmware, or flash are
+   21: modified. Output is written only under experiments/tcn_reg_20261120/.
+   22: """
+   23: from __future__ import annotations
+   24: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:227
+  223:         self,
+  224:         x_values: torch.Tensor,
+  225:         x_mark: torch.Tensor,
+  226:         worker_features_18: torch.Tensor,
+  227:         compact_values: torch.Tensor,
+  228:     ) -> torch.Tensor:
+  229:         model = self.model
+  230:         batch = x_values.shape[0]
+  231:         missing_mask = (
+  232:             (x_values == -9997) | (x_values == -9998) | (x_values == -9999)
+  233:         )
+  234: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:241
+  237:             (x_mark, non_seq_enc_out.reshape(batch, -1, 1)), dim=2
+  238:         )
+  239: 
+  240:         # SVF branch: identical learned Linear layers, fixed-shape input.
+  241:         svf_out = [layer(compact_values[:, :, i]) for i, layer in enumerate(model.svf)]
+  242:         svf_enc = torch.stack(svf_out, dim=2)
+  243:         svf_enc = torch.where(missing_mask, svf_enc, torch.zeros_like(svf_enc))
+  244: 
+  245:         # CVF branch rewritten without NaN assignment/nanmean. For a channel
+  246:         # with no valid samples, its mean is defined as zero, matching the
+  247:         # original nanmean -> nan_to_num behaviour.
+  248:         valid_mask = ~missing_mask
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:439
+  435:     export_kwargs = dict(
+  436:         export_params=True,
+  437:         opset_version=18,
+  438:         do_constant_folding=True,
+  439:         input_names=["x_values", "x_mark", "worker_features_18", "compact_values"],
+  440:         output_names=["reconstructed_values"],
+  441:         dynamic_axes=None,
+  442:         verbose=False,
+  443:     )
+  444:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  445:         export_kwargs["dynamo"] = False
+  446: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:447
+  443:     )
+  444:     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+  445:         export_kwargs["dynamo"] = False
+  446: 
+  447:     print("\nExporting fixed-shape FP32 ONNX with compact_values as explicit input...")
+  448:     torch.onnx.export(wrapper, first_inputs, str(onnx_path), **export_kwargs)
+  449:     if not onnx_path.is_file() or onnx_path.stat().st_size == 0:
+  450:         raise RuntimeError("ONNX export did not create a non-empty model")
+  451:     print("ONNX file:", onnx_path)
+  452:     print("ONNX bytes:", onnx_path.stat().st_size)
+  453:     print("ONNX SHA256:", sha256_file(onnx_path))
+  454: 
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:521
+  517:         feed = {
+  518:             "x_values": x.numpy(),
+  519:             "x_mark": m.numpy(),
+  520:             "worker_features_18": w.numpy(),
+  521:             "compact_values": compact.numpy(),
+  522:         }
+  523:         ort_out = session.run(["reconstructed_values"], feed)[0]
+  524:         if torch_out.shape != ort_out.shape:
+  525:             raise RuntimeError(
+  526:                 f"Output shape mismatch at sample {index}: PyTorch={torch_out.shape}, ONNX={ort_out.shape}"
+  527:             )
+  528:         metrics = compare_arrays(torch_out, ort_out, args.atol, args.rtol)
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:559
+  555:         "input_specs": {
+  556:             "x_values": [1, 900, 6],
+  557:             "x_mark": [1, 900, 3],
+  558:             "worker_features_18": [1, 18],
+  559:             "compact_values": [1, 1800, 6],
+  560:         },
+  561:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  562:         "external_preprocessing": {
+  563:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  564:             "empty_sensor_result": "all zeros",
+  565:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  566:         },
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:565
+  561:         "output_spec": {"reconstructed_values": [1, 900, 6]},
+  562:         "external_preprocessing": {
+  563:             "operation": "per-sensor removal of -9997/-9998/-9999 values followed by adaptive_avg_pool1d to 1800",
+  564:             "empty_sensor_result": "all zeros",
+  565:             "note": "Firmware must generate compact_values with PyTorch adaptive_avg_pool1d-equivalent bin boundaries.",
+  566:         },
+  567:         "tcn": {"channels": 32, "kernel_size": 31, "dilations": [1, 2] * 5,
+  568:                 "theoretical_receptive_field": 901},
+  569:         "pre_export_equivalence": {
+  570:             "atol": args.precheck_atol,
+  571:             "rtol": args.precheck_rtol,
+  572:             "all_samples_pass": all(r["allclose"] and r["finite"] for r in precheck_rows),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/export_tcn_reg_fold2_fp32_onnx_v5_manual_erf_gelu.py:600
+  596:         )
+  597: 
+  598:     print("\n<EXPORT_RESULT> PASS </EXPORT_RESULT>")
+  599:     print("FP32 ONNX export and PyTorch/ONNX Runtime numerical checks: PASS")
+  600:     print("IMPORTANT: compact_values is a fourth model input and needs a firmware preprocessor.")
+  601:     print("No classifier, quantization, Vela, firmware, or flash actions performed.")
+  602:     return 0
+  603: 
+  604: 
+  605: if __name__ == "__main__":
+  606:     try:
+  607:         raise SystemExit(main())
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_static_qdq.py:60
+   56:     "x_values",
+   57:     "missing_mask",
+   58:     "x_mark",
+   59:     "worker_features_18",
+   60:     "compact_values",
+   61: ]
+   62: 
+   63: 
+   64: def sha256(path):
+   65:     h = hashlib.sha256()
+   66:     with path.open("rb") as f:
+   67:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_static_qdq.py:161
+  157:             "x_values": sanitized,
+  158:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  159:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  160:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  161:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  162:         }
+  163: 
+  164:         expected_shapes = {
+  165:             "x_values": (1, 900, 6),
+  166:             "missing_mask": (1, 900, 6),
+  167:             "x_mark": (1, 900, 3),
+  168:             "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_static_qdq.py:169
+  165:             "x_values": (1, 900, 6),
+  166:             "missing_mask": (1, 900, 6),
+  167:             "x_mark": (1, 900, 3),
+  168:             "worker_features_18": (1, 18),
+  169:             "compact_values": (1, 1800, 6),
+  170:         }
+  171: 
+  172:         for name, shape in expected_shapes.items():
+  173:             if feed[name].shape != shape:
+  174:                 raise RuntimeError(
+  175:                     f"Sample {index}, {name}: "
+  176:                     f"expected {shape}, got {feed[name].shape}"
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_gemm_only_20261121_184158.py:60
+   56:     "x_values",
+   57:     "missing_mask",
+   58:     "x_mark",
+   59:     "worker_features_18",
+   60:     "compact_values",
+   61: ]
+   62: 
+   63: 
+   64: def sha256(path):
+   65:     h = hashlib.sha256()
+   66:     with path.open("rb") as f:
+   67:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_gemm_only_20261121_184158.py:161
+  157:             "x_values": sanitized,
+  158:             "missing_mask": mask.cpu().numpy().astype(np.bool_),
+  159:             "x_mark": mark.cpu().numpy().astype(np.float32),
+  160:             "worker_features_18": worker.cpu().numpy().astype(np.float32),
+  161:             "compact_values": compact.cpu().numpy().astype(np.float32),
+  162:         }
+  163: 
+  164:         expected_shapes = {
+  165:             "x_values": (1, 900, 6),
+  166:             "missing_mask": (1, 900, 6),
+  167:             "x_mark": (1, 900, 3),
+  168:             "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/quantize_tcn_fold2_v6_gemm_only_20261121_184158.py:169
+  165:             "x_values": (1, 900, 6),
+  166:             "missing_mask": (1, 900, 6),
+  167:             "x_mark": (1, 900, 3),
+  168:             "worker_features_18": (1, 18),
+  169:             "compact_values": (1, 1800, 6),
+  170:         }
+  171: 
+  172:         for name, shape in expected_shapes.items():
+  173:             if feed[name].shape != shape:
+  174:                 raise RuntimeError(
+  175:                     f"Sample {index}, {name}: "
+  176:                     f"expected {shape}, got {feed[name].shape}"
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:58
+   54:     "x_values",
+   55:     "missing_mask",
+   56:     "x_mark",
+   57:     "worker_features_18",
+   58:     "compact_values",
+   59: ]
+   60: 
+   61: EXPECTED_SHAPES = {
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+
+/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/experiments/tcn_reg_20261120/diagnose_tcn_qdqpair_dup_sample164_runtime_20261123_095651.py:66
+   62:     "x_values": (1, 900, 6),
+   63:     "missing_mask": (1, 900, 6),
+   64:     "x_mark": (1, 900, 3),
+   65:     "worker_features_18": (1, 18),
+   66:     "compact_values": (1, 1800, 6),
+   67: }
+   68: 
+   69: 
+   70: def sha256(path):
+   71:     h = hashlib.sha256()
+   72:     with open(path, "rb") as f:
+   73:         for chunk in iter(lambda: f.read(1024 * 1024), b""):
+
+COMPACT_VALUES_MATCHES_SHOWN=100
+
+==============================================================================
+6. REGRESSION MODEL WORKER-FEATURE SLICE
+==============================================================================
+MODEL_SOURCE_EXISTS=True
+MODEL_SOURCE_SHA256=e773a6a0e60d2fce9903cd2c38103a29b11b2a48a147ab89b5f479f1bf4b8cdb
+
+--- /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py lines 1-65 ---
+    1: #!/usr/bin/env python3
+    2: """
+    3: Prepare the Heat Stress Reg_Model + Cla_Model for fixed-shape export.
+    4: 
+    5: Requirements:
+    6:   - Keep this file beside the original run.py.
+    7:   - run.py must define Reg_Model and Cla_Model.
+    8:   - Checkpoints:
+    9:       models/trained_by_data_split_byid/reg_model.pth
+   10:       models/trained_by_data_split_byid/rpe_psi_cla_model.pth
+   11: 
+   12: Inputs to the prepared model:
+   13:   x_values:       float32 [1, 900, 6], missing positions replaced by 0
+   14:   missing_mask:   float32/bool [1, 900, 6], 1/True means missing
+   15:   x_mark:         float32 [1, 900, 3]
+   16:   worker_features:float32 [1, 30]
+   17: 
+   18: Outputs:
+   19:   rpe_logits: [1, 4]
+   20:   psi_logits: [1, 4]
+   21: 
+   22: The fixed-size masked compaction below reproduces the original operation:
+   23:   select observed values in chronological order, then adaptive_avg_pool1d
+   24:   from the observed count to 1800 samples.
+   25: It uses fixed tensor dimensions, sorting/gathering, and prefix sums instead
+   26: of boolean indexing and variable-length tensors.
+   27: 
+   28: Note:
+   29:   ONNX exportability does not guarantee that every operator is supported by
+   30:   TFLite Micro or mapped to Ethos-U55. In particular, SORT/TopK and LSTM
+   31:   support must be checked in the actual ONNX->TFLite->Vela toolchain.
+   32: """
+   33: 
+   34: import argparse
+   35: from pathlib import Path
+   36: 
+   37: import torch
+   38: import torch.nn as nn
+   39: 
+   40: # Import the exact trained architectures from the supplied original run.py.
+   41: from run import Reg_Model, Cla_Model
+   42: 
+   43: 
+   44: SEQ_LEN = 900
+   45: SEQ_FEATURES = 6
+   46: TIME_FEATURES = 3
+   47: REG_WORKER_FEATURES = 18
+   48: CLA_WORKER_FEATURES = 30
+   49: COMPACT_SEQ_LEN = SEQ_LEN * 2
+   50: 
+   51: 
+   52: def load_state_dict_compat(path: Path):
+   53:     """Load either a raw state_dict or a common wrapped checkpoint."""
+   54:     try:
+   55:         obj = torch.load(path, map_location="cpu", weights_only=True)
+   56:     except TypeError:
+   57:         obj = torch.load(path, map_location="cpu")
+   58: 
+   59:     if isinstance(obj, dict):
+   60:         if "model_state_dict" in obj:
+   61:             obj = obj["model_state_dict"]
+   62:         elif "state_dict" in obj:
+   63:             obj = obj["state_dict"]
+   64: 
+   65:     if not isinstance(obj, dict):
+
+--- /home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/a_prepare_static_model.py lines 135-250 ---
+  135:         )
+  136: 
+  137:         bin_size = torch.clamp(end - start, min=1).to(x.dtype)
+  138:         pooled = (end_sum - start_sum) / bin_size
+  139: 
+  140:         # The original implementation returns zeros for an all-missing channel.
+  141:         pooled = torch.where(
+  142:             (count > 0).unsqueeze(1),
+  143:             pooled,
+  144:             torch.zeros_like(pooled),
+  145:         )
+  146:         return pooled
+  147: 
+  148:     def forward(self, x, missing_mask, x_mark, worker_features):
+  149:         """
+  150:         Fixed deployment signature:
+  151:           x:               [1, 900, 6], missing positions set to zero
+  152:           missing_mask:    [1, 900, 6], True/1 means missing
+  153:           x_mark:          [1, 900, 3]
+  154:           worker_features: [1, 18]
+  155:         """
+  156:         missing_mask = missing_mask > 0.5
+  157:         valid = ~missing_mask
+  158:         batch = x.shape[0]
+  159: 
+  160:         # Non-sequential worker features: [B,18] -> [B,900,1].
+  161:         non_seq_enc_out = self.non_seq_enc(worker_features)
+  162:         time_and_worker = torch.cat(
+  163:             (x_mark, non_seq_enc_out.reshape(batch, SEQ_LEN, 1)),
+  164:             dim=2,
+  165:         )
+  166: 
+  167:         # Single-variate feature branch. This reproduces the original
+  168:         # valid-value compaction + adaptive_avg_pool1d(..., 1800) operation.
+  169:         compacted_pool = self.masked_compact_adaptive_pool(
+  170:             x, valid, COMPACT_SEQ_LEN
+  171:         )
+  172: 
+  173:         svf_out = []
+  174:         for feature_index, linear in enumerate(self.svf):
+  175:             svf_out.append(linear(compacted_pool[:, :, feature_index]))
+  176: 
+  177:         svf_enc = torch.stack(svf_out, dim=2)            # [B,900,6]
+  178:         svf_enc = torch.where(
+  179:             missing_mask, svf_enc, torch.zeros_like(svf_enc)
+  180:         )
+  181: 
+  182:         # Cross-variate branch. Replace missing samples with the mean of
+  183:         # observed samples in that channel. All-missing channels become zero.
+  184:         valid_float = valid.to(x.dtype)
+  185:         channel_count = valid_float.sum(dim=1, keepdim=True)
+  186:         channel_sum = (x * valid_float).sum(dim=1, keepdim=True)
+  187:         channel_mean = channel_sum / torch.clamp(channel_count, min=1.0)
+  188:         filled = torch.where(missing_mask, channel_mean.expand_as(x), x)
+  189: 
+  190:         cvf_enc = self.cvf(filled.permute(0, 2, 1)).permute(0, 2, 1)
+  191:         cvf_enc = torch.where(
+  192:             missing_mask, cvf_enc, torch.zeros_like(cvf_enc)
+  193:         )
+  194: 
+  195:         # Original observed values are zeroed in this branch; reconstructed
+  196:         # features are used only at missing positions.
+  197:         observed_zeroed = torch.where(missing_mask, torch.zeros_like(x), x)
+  198:         embedding = torch.cat(
+  199:             ((svf_enc + cvf_enc) / 2.0, observed_zeroed),
+  200:             dim=2,
+  201:         )
+  202:         embedding = torch.cat((embedding, time_and_worker), dim=2)
+  203: 
+  204:         encoded, _ = self.rnn(embedding)
+  205: 
+  206:         projected = []
+  207:         for projector in self.proj:
+  208:             projected.append(projector(encoded).reshape(batch, SEQ_LEN))
+  209:         return torch.stack(projected, dim=2)             # [B,900,6]
+  210: 
+  211: 
+  212: class StaticCombinedModel(nn.Module):
+  213:     """One end-to-end model: static regression -> restore -> classification."""
+  214: 
+  215:     def __init__(self, reg_model, cla_model):
+  216:         super().__init__()
+  217:         self.reg_model = reg_model
+  218:         self.cla_model = cla_model
+  219: 
+  220:     def forward(self, x_values, missing_mask, x_mark, worker_features):
+  221:         # The input x_values must contain zero at missing positions. The
+  222:         # separate mask carries missingness, avoiding -999x values in INT8.
+  223:         mask = missing_mask > 0.5
+  224: 
+  225:         reg_prediction = self.reg_model(
+  226:             x_values,
+  227:             mask,
+  228:             x_mark,
+  229:             worker_features[:, :REG_WORKER_FEATURES],
+  230:         )
+  231: 
+  232:         restored_sequence = torch.where(mask, reg_prediction, x_values)
+  233: 
+  234:         rpe_logits, psi_logits = self.cla_model(
+  235:             restored_sequence,
+  236:             x_mark_enc=None,  # Cla_Model's original forward does not use it.
+  237:             one_hot_x=worker_features[:, :CLA_WORKER_FEATURES],
+  238:             device=x_values.device,
+  239:         )
+  240:         return rpe_logits, psi_logits
+  241: 
+  242: 
+  243: def make_synthetic_test_inputs(device="cpu"):
+  244:     """Shape/functional smoke-test data; not suitable for quantization calibration."""
+  245:     torch.manual_seed(1234)
+  246:     x = torch.randn(1, SEQ_LEN, SEQ_FEATURES, device=device)
+  247:     mask = (torch.rand(1, SEQ_LEN, SEQ_FEATURES, device=device) < 0.30)
+  248:     x = torch.where(mask, torch.zeros_like(x), x)
+  249:     x_mark = torch.randn(1, SEQ_LEN, TIME_FEATURES, device=device)
+  250:     worker = torch.randn(1, CLA_WORKER_FEATURES, device=device)
+
+==============================================================================
+7. FIRMWARE INPUT POPULATION AND REPEAT LOOP
+==============================================================================
+MAINLOOP_EXISTS=True
+MAINLOOP_SHA256=79ef36745cf7515aa8bbfd94b30f22c3ece7970b824bd23603bbaf25a03c7b39
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc lines 450-610 ---
+  450:         k_sleep(K_MSEC(35));
+  451:     }
+  452: }
+  453: #include "BufAttributes.hpp"
+  454: #include "TcnV6Model.hpp"
+  455: #include "sample317_tcn_v6_vectors.hpp"
+  456: 
+  457: #include <zephyr/kernel.h>
+  458: #include <zephyr/sys/printk.h>
+  459: 
+  460: #include <cmath>
+  461: #include <cstddef>
+  462: #include <cstdint>
+  463: #include <cstring>
+  464: 
+  465: #include "tensorflow/lite/c/common.h"
+  466: extern "C" void tcn_v6_repeat_emit_summary(void);
+  467: extern "C" void tcn_v6_repeat_emit_second_summary(void);
+  468: extern "C" void tcn_v6_repeat_emit_third_summary(void);
+  469: extern "C" void tcn_v6_wrap_capture_emit_summary(void);
+  470: 
+  471: 
+  472: namespace arm::app::polyu_heatstroke {
+  473: extern const uint8_t* GetModelPointer();
+  474: extern size_t GetModelLen();
+  475: }
+  476: 
+  477: namespace {
+  478: 
+  479: static uint8_t activationBuf[ACTIVATION_BUF_SZ] ACTIVATION_BUF_ATTRIBUTE;
+  480: 
+  481: constexpr size_t kInputCount = 5;
+  482: constexpr size_t kOutputElements = 900U * 6U;
+  483: 
+  484: const int kExpectedRanks[kInputCount] = {3, 3, 3, 2, 3};
+  485: 
+  486: const int kExpectedDimensions[kInputCount][3] = {
+  487:     {1,  900,    6},
+  488:     {1,  900,    6},
+  489:     {1,  900,    3},
+  490:     {1,   18,    0},
+  491:     {1, 1800,    6}
+  492: };
+  493: 
+  494: const TfLiteType kExpectedTypes[kInputCount] = {
+  495:     kTfLiteFloat32,
+  496:     kTfLiteInt8,
+  497:     kTfLiteFloat32,
+  498:     kTfLiteFloat32,
+  499:     kTfLiteFloat32
+  500: };
+  501: 
+  502: bool ValidateAndPopulateInputs(tflite::MicroInterpreter* interpreter)
+  503: {
+  504:     using namespace sample317_vectors;
+  505: 
+  506:     if (interpreter == nullptr) {
+  507:         printk("TCN_V6_ERROR: null interpreter\n");
+  508:         return false;
+  509:     }
+  510: 
+  511:     const void* source_data[kInputCount] = {
+  512:         kXValues,
+  513:         kMissingMask,
+  514:         kXMark,
+  515:         kWorkerFeatures18,
+  516:         kCompactValues
+  517:     };
+  518: 
+  519:     const size_t expected_bytes[kInputCount] = {
+  520:         sizeof(kXValues),
+  521:         sizeof(kMissingMask),
+  522:         sizeof(kXMark),
+  523:         sizeof(kWorkerFeatures18),
+  524:         sizeof(kCompactValues)
+  525:     };
+  526: 
+  527:     for (size_t i = 0; i < kInputCount; ++i) {
+  528:         TfLiteTensor* tensor = interpreter->input(i);
+  529: 
+  530:         if (tensor == nullptr || tensor->dims == nullptr ||
+  531:             tensor->data.raw == nullptr) {
+  532:             printk("TCN_V6_ERROR: sample317 input %u missing tensor data\n",
+  533:                    static_cast<unsigned int>(i));
+  534:             return false;
+  535:         }
+  536: 
+  537:         if (tensor->type != kExpectedTypes[i]) {
+  538:             printk("TCN_V6_ERROR: sample317 input %u type=%d expected=%d\n",
+  539:                    static_cast<unsigned int>(i),
+  540:                    static_cast<int>(tensor->type),
+  541:                    static_cast<int>(kExpectedTypes[i]));
+  542:             return false;
+  543:         }
+  544: 
+  545:         if (tensor->dims->size != kExpectedRanks[i]) {
+  546:             printk("TCN_V6_ERROR: sample317 input %u rank mismatch\n",
+  547:                    static_cast<unsigned int>(i));
+  548:             return false;
+  549:         }
+  550: 
+  551:         for (int d = 0; d < kExpectedRanks[i]; ++d) {
+  552:             if (tensor->dims->data[d] != kExpectedDimensions[i][d]) {
+  553:                 printk("TCN_V6_ERROR: sample317 input %u dim%u mismatch\n",
+  554:                        static_cast<unsigned int>(i),
+  555:                        static_cast<unsigned int>(d));
+  556:                 return false;
+  557:             }
+  558:         }
+  559: 
+  560:         if (tensor->bytes != expected_bytes[i]) {
+  561:             printk("TCN_V6_ERROR: sample317 input %u bytes=%u expected=%u\n",
+  562:                    static_cast<unsigned int>(i),
+  563:                    static_cast<unsigned int>(tensor->bytes),
+  564:                    static_cast<unsigned int>(expected_bytes[i]));
+  565:             return false;
+  566:         }
+  567: 
+  568:         std::memcpy(tensor->data.raw, source_data[i], expected_bytes[i]);
+  569: 
+  570:         printk("TCN_V6_SAMPLE317_INPUT_%u: type=%d bytes=%u populated=1\n",
+  571:                static_cast<unsigned int>(i),
+  572:                static_cast<int>(tensor->type),
+  573:                static_cast<unsigned int>(tensor->bytes));
+  574:     }
+  575: 
+  576:     printk("TCN_V6_SAMPLE317_INPUTS: PASS (all five genuine tensors copied)\n");
+  577:     return true;
+  578: }
+  579: 
+  580: bool ValidateOutput(tflite::MicroInterpreter* interpreter)
+  581: {
+  582:     if (interpreter == nullptr) {
+  583:         return false;
+  584:     }
+  585: 
+  586:     TfLiteTensor* output = interpreter->output(0);
+  587: 
+  588:     if (output == nullptr || output->dims == nullptr ||
+  589:         output->type != kTfLiteFloat32 ||
+  590:         output->dims->size != 3 ||
+  591:         output->dims->data[0] != 1 ||
+  592:         output->dims->data[1] != 900 ||
+  593:         output->dims->data[2] != 6 ||
+  594:         output->bytes != kOutputElements * sizeof(float) ||
+  595:         output->data.raw == nullptr) {
+  596:         printk("TCN_V6_ERROR: output metadata mismatch\n");
+  597:         return false;
+  598:     }
+  599: 
+  600:     printk("TCN_V6_OUTPUT: type=FP32 shape=[1,900,6] bytes=%u\n",
+  601:            static_cast<unsigned int>(output->bytes));
+  602:     return true;
+  603: }
+  604: 
+  605: void ReportOutput(tflite::MicroInterpreter* interpreter)
+  606: {
+  607:     using namespace sample317_vectors;
+  608: 
+  609:     TfLiteTensor* output = interpreter->output(0);
+  610:     const float* values = reinterpret_cast<const float*>(output->data.raw);
+
+--- /home/user/sdk-alif/beeinventor/heatstroke_tcn_v6_cvf1_gather_repeat15_regor_ignore_mirrorpad_ordinal6_capture_20261205_143237/src/MainLoop.cc lines 780-915 ---
+  780:         printk("TCN_V6_ERROR: model interface count mismatch inputs=%u outputs=%u\n",
+  781:                static_cast<unsigned int>(model.GetNumInputs()),
+  782:                static_cast<unsigned int>(model.GetNumOutputs()));
+  783:         return;
+  784:     }
+  785: 
+  786:     auto* interpreter = model.GetBackendData().m_pInterpreter.get();
+  787: 
+  788:     if (!ValidateAndPopulateInputs(interpreter) ||
+  789:         !ValidateOutput(interpreter)) {
+  790:         printk("TCN_V6_ERROR: tensor interface validation failed\n");
+  791:         return;
+  792:     }
+  793: 
+  794:     printk("TCN_V6_ETHOSU: model_contains_ethosu=%u\n",
+  795:            model.ContainsEthosUOperator() ? 1U : 0U);
+  796: 
+  797:     printk("TCN_V6_ARENA: used=%u capacity=%u bytes\n",
+  798:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  799:            static_cast<unsigned int>(sizeof(activationBuf)));
+  800: 
+  801: 
+  802:     constexpr uint32_t kTcnV6RepeatRuns = 3U;
+  803: 
+  804:     printk("TCN_V6_REPEAT_TEST: same_interpreter=1 "
+  805:            "same_arena=1 repopulate_all_five_inputs=1 runs=%u\n",
+  806:            kTcnV6RepeatRuns);
+  807: 
+  808:     auto tcn_v6_crc32 = [](const uint8_t* data, uint32_t bytes) -> uint32_t {
+  809:         uint32_t crc = 0xFFFFFFFFU;
+  810: 
+  811:         for (uint32_t i = 0U; i < bytes; ++i) {
+  812:             crc ^= static_cast<uint32_t>(data[i]);
+  813: 
+  814:             for (uint32_t bit = 0U; bit < 8U; ++bit) {
+  815:                 const uint32_t mask =
+  816:                     0U - static_cast<uint32_t>(crc & 1U);
+  817:                 crc = (crc >> 1U) ^ (0xEDB88320U & mask);
+  818:             }
+  819:         }
+  820: 
+  821:         return ~crc;
+  822:     };
+  823: 
+  824:     uint32_t completed_runs = 0U;
+  825: 
+  826:     for (uint32_t pass = 0U; pass < kTcnV6RepeatRuns; ++pass) {
+  827:         const uint32_t run_number = pass + 1U;
+  828: 
+  829:         printk("TCN_V6_REPEAT_RUN_BEGIN: run=%u expected_first_npu_idx=%u\n",
+  830:                run_number, 1U + (pass * 16U));
+  831: 
+  832:         // Restore every original input tensor before each Invoke().
+  833:         if (!ValidateAndPopulateInputs(interpreter)) {
+  834:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=input_restore\n",
+  835:                    run_number);
+  836:             return;
+  837:         }
+  838: 
+  839:         const uint64_t start_cycles = k_cycle_get_64();
+  840:         const bool inference_ok = model.RunInference();
+  841:         const uint64_t elapsed_cycles = k_cycle_get_64() - start_cycles;
+  842:         const uint64_t elapsed_us = k_cyc_to_us_floor64(elapsed_cycles);
+  843: 
+  844:         printk("TCN_V6_REPEAT_INFERENCE: run=%u success=%u "
+  845:                "cycles=%llu elapsed_us=%llu\n",
+  846:                run_number,
+  847:                inference_ok ? 1U : 0U,
+  848:                static_cast<unsigned long long>(elapsed_cycles),
+  849:                static_cast<unsigned long long>(elapsed_us));
+  850: 
+  851:         if (!inference_ok) {
+  852:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=invoke_failed\n",
+  853:                    run_number);
+  854:             return;
+  855:         }
+  856: 
+  857:         if (!ValidateOutput(interpreter)) {
+  858:             printk("TCN_V6_REPEAT_RUN_ABORT: run=%u reason=output_metadata\n",
+  859:                    run_number);
+  860:             return;
+  861:         }
+  862: 
+  863:         TfLiteTensor* repeat_output = interpreter->output(0);
+  864:         const uint32_t output_crc = tcn_v6_crc32(
+  865:             reinterpret_cast<const uint8_t*>(repeat_output->data.raw),
+  866:             static_cast<uint32_t>(repeat_output->bytes));
+  867: 
+  868:         printk("TCN_V6_REPEAT_FULL_OUTPUT: run=%u bytes=%u crc=%08x\n",
+  869:                run_number,
+  870:                static_cast<unsigned int>(repeat_output->bytes),
+  871:                static_cast<unsigned int>(output_crc));
+  872: 
+  873:         ++completed_runs;
+  874: 
+  875:         printk("TCN_V6_REPEAT_RUN_END: run=%u completed=%u\n",
+  876:                run_number, completed_runs);
+  877: 
+  878:         // Allow deferred UART/log output to drain between runs.
+  879:         k_sleep(K_MSEC(120));
+  880:     }
+  881: 
+  882:     printk("TCN_V6_REPEAT_RUNS_COMPLETE: count=%u\n", completed_runs);
+  883:     k_sleep(K_MSEC(500));
+  884:     tcn_v6_wrap_capture_emit_summary();
+  885:     k_sleep(K_MSEC(300));
+  886: 
+  887: 
+  888:     if (completed_runs != kTcnV6RepeatRuns) {
+  889:         printk("TCN_V6_REPEAT_TEST_FAILED\n");
+  890:         return;
+  891:     }
+  892: 
+  893:     // Preserve the existing detailed numerical comparison for the final run.
+  894:     ReportOutput(interpreter);
+  895: 
+  896: 
+  897:     printk("TCN_V6_ARENA_FINAL: used=%u capacity=%u bytes\n",
+  898:            static_cast<unsigned int>(interpreter->arena_used_bytes()),
+  899:            static_cast<unsigned int>(sizeof(activationBuf)));
+  900: 
+  901:     printk("TCN_V6_SAMPLE317_RUN: FINISHED (inspect numerical comparison metrics)\n");
+  902: }
+  903: 
+  904: 
+  905: namespace {
+  906: 
+  907: struct TcnV6RepeatTensorStats {
+  908:   uint32_t seen;
+  909:   uint32_t bytes;
+  910:   uint32_t crc;
+  911:   uint32_t ref_crc;
+  912:   uint32_t ref_mismatches;
+  913:   int32_t min_value;
+  914:   int32_t max_value;
+  915: };
+
+==============================================================================
+8. CURRENT sample317 VECTOR DECLARATIONS
+==============================================================================
+VECTOR_HEADER_EXISTS=True
+VECTOR_HEADER_SIZE=481339
+VECTOR_HEADER_SHA256=2a6427b55a688dfdcd4bcdd6a0ab55fa93aeefacc1f15a507ec91bc03c4ef1a8
+    1: #pragma once
+    2: #include <cstdint>
+    3: 
+    4: namespace sample317_vectors {
+    5: 
+    6: alignas(16) static const float kXValues[5400] = {
+    7:     -9.569285437e-03f, -9.998000000e+03f, 3.637775481e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+    8:     -9.569285437e-03f, -9.998000000e+03f, 3.654552996e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+    9:     -8.653381839e-03f, -9.998000000e+03f, 3.671330512e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   10:     -7.737477776e-03f, -1.025105000e+00f, 3.688108325e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   11:     -6.821573712e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   12:     -5.905669648e-03f, -1.025105000e+00f, 3.721663356e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   13:     -4.989765584e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   14:     -4.073861521e-03f, -1.025105000e+00f, 3.755218685e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   15:     -3.157957457e-03f, -9.998000000e+03f, 3.771996200e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   16:     -2.242053393e-03f, -1.025105000e+00f, 3.788774014e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   17:     -1.326149446e-03f, -1.025105000e+00f, 3.805551529e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   18:     -4.102454404e-04f, -1.025105000e+00f, 3.822329044e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   19:     5.056586233e-04f, -1.025105000e+00f, 3.839106858e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   20:     1.421562629e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   21:     2.337466693e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   22:     3.253370756e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   23:     4.169274587e-03f, -9.998000000e+03f, 3.906217217e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   24:     5.085178651e-03f, -1.025105000e+00f, 3.922994733e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   25:     6.001082715e-03f, -1.025105000e+00f, 3.939772546e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   26:     6.916986778e-03f, -1.025105000e+00f, 3.956550062e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   27:     7.832890376e-03f, -1.025105000e+00f, 3.973327577e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   28:     8.748794906e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   29:     8.748794906e-03f, -1.025105000e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   30:     8.748794906e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   31:     8.748794906e-03f, -9.998000000e+03f, 4.040438235e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   32:     8.748794906e-03f, -9.998000000e+03f, 4.057215750e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   33:     8.748794906e-03f, -1.025026798e+00f, 4.072651267e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   34:     8.748794906e-03f, -1.024870276e+00f, 4.086744487e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   35:     8.748794906e-03f, -1.024635434e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   36:     8.748794906e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   37:     8.748794906e-03f, -1.023931146e+00f, 4.120970666e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   38:     8.748794906e-03f, -1.023461580e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   39:     8.748794906e-03f, -1.022913694e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   40:     8.748794906e-03f, -9.998000000e+03f, 4.143117070e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   41:     8.748794906e-03f, -9.998000000e+03f, 4.147814810e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   42:     8.748794906e-03f, -9.998000000e+03f, 4.151170254e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   43:     8.748794906e-03f, -9.998000000e+03f, 4.153183699e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   44:     8.748794906e-03f, -9.998000000e+03f, 4.153854847e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   45:     8.748794906e-03f, -1.017983198e+00f, 4.153183699e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   46:     8.748794906e-03f, -1.016887546e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   47:     8.748794906e-03f, -1.015713573e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   48:     8.748794906e-03f, -1.014461398e+00f, 4.143117070e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   49:     8.748794906e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   50:     8.748794906e-03f, -1.011722207e+00f, 4.129694998e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   51:     8.748794906e-03f, -1.010235310e+00f, 4.120970666e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   52:     8.748794906e-03f, -1.008670092e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   53:     8.748794906e-03f, -9.998000000e+03f, 4.100837409e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   54:     8.748794906e-03f, -1.005539536e+00f, 4.090771079e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   55:     8.748794906e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   56:     8.748794906e-03f, -1.002409101e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   57:     8.748794906e-03f, -1.000843883e+00f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   58:     8.748794906e-03f, -9.992786050e-01f, 4.050504565e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   59:     8.748794906e-03f, -9.977133870e-01f, 4.040438235e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   60:     8.748794906e-03f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   61:     8.748794906e-03f, -9.945828915e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   62:     8.748794906e-03f, -9.930176735e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   63:     8.748794906e-03f, -9.914524555e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   64:     8.748794906e-03f, -9.898871779e-01f, 3.990105391e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   65:     8.748794906e-03f, -9.998000000e+03f, 3.980038762e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   66:     8.748794906e-03f, -9.867567420e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   67:     8.748794906e-03f, -9.851914644e-01f, 3.959905505e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   68:     8.748794906e-03f, -9.836262465e-01f, 3.949838877e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   69:     1.027530152e-02f, -9.820610285e-01f, 3.939772546e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   70:     1.180180814e-02f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   71:     1.332831476e-02f, -9.789305329e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,Traceback (most recent call last):
+  File "<stdin>", line 239, in <module>
+  File "/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py", line 368, in __init__
+    self.__read_data__()
+  File "/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/run.py", line 371, in __read_data__
+    df_seq = pd.read_feather(self.data_root_path + f'{self.flag}_seq.feather')
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/onnx2tflite_env/lib/python3.12/site-packages/pandas/io/feather_format.py", line 169, in read_feather
+    with get_handle(
+         ^^^^^^^^^^^
+  File "/home/user/onnx2tflite_env/lib/python3.12/site-packages/pandas/io/common.py", line 948, in get_handle
+    handle = open(handle, ioargs.mode)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/data/split_byidtest_seq.feather'
+
+   72:     1.485482138e-02f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   73:     1.638132893e-02f, -9.758000970e-01f, 3.899506032e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   74:     1.790783554e-02f, -9.742348194e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   75:     1.943434216e-02f, -9.998000000e+03f, 3.879373074e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   76:     2.096084878e-02f, -9.711043835e-01f, 3.869306445e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   77:     2.248735540e-02f, -9.695391059e-01f, 3.859239817e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   78:     2.401386201e-02f, -9.679738879e-01f, 3.849173486e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   79:     2.554036863e-02f, -9.664086699e-01f, 3.839106858e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   80:     2.706687525e-02f, -9.648433924e-01f, 3.829040229e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   81:     2.859338187e-02f, -9.998000000e+03f, 3.818973601e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   82:     3.011988848e-02f, -9.617129564e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   83:     3.164639696e-02f, -9.601476789e-01f, 3.798840642e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   84:     3.317290172e-02f, -9.998000000e+03f, 3.788774014e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   85:     3.469941020e-02f, -9.570172429e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   86:     3.622591496e-02f, -9.554519653e-01f, 3.768640757e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   87:     3.775242344e-02f, -9.538867474e-01f, 3.758574128e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   88:     3.927892819e-02f, -9.523215294e-01f, 3.748507798e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   89:     3.927892819e-02f, -9.507562518e-01f, 3.738441169e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   90:     3.927892819e-02f, -9.491910338e-01f, 3.728374541e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   91:     3.927892819e-02f, -9.476258159e-01f, 3.718307912e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   92:     3.927892819e-02f, -9.998000000e+03f, 3.708241284e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   93:     3.927892819e-02f, -9.998000000e+03f, 3.697913885e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   94:     3.927892819e-02f, -9.431648850e-01f, 3.687325418e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   95:     3.927892819e-02f, -9.998000000e+03f, 3.676475883e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   96:     3.927892819e-02f, -9.405822158e-01f, 3.665365279e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   97:     3.927892819e-02f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   98:     3.927892819e-02f, -9.383126497e-01f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+   99:     3.927892819e-02f, -9.998000000e+03f, -9.998000000e+03f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+  100:     3.927892819e-02f, -9.363560677e-01f, 3.618313372e-01f, -9.999000000e+03f, -9.999000000e+03f, -9.999000000e+03f,
+
+VECTOR DECLARATIONS:
+    6: alignas(16) static const float kXValues[5400] = {
+  910: alignas(16) static const int8_t kMissingMask[5400] = {
+ 1214: alignas(16) static const float kXMark[2700] = {
+ 1668: alignas(16) static const float kWorkerFeatures18[18] = {
+ 1675: alignas(16) static const float kCompactValues[10800] = {
+ 3479: alignas(16) static const float kReferenceOutput[5400] = {
+
+==============================================================================
+9. IMPORT AND INSTANTIATE THE REAL TEST DATASET
+==============================================================================
+NUMPY_VERSION=2.5.4
+PANDAS_VERSION=3.1.0
+DATASET_CLASS=<class 'heat_stress_run_audit.Heat_Stress_Dataset'>
+DATASET_ROOT=/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/data/split_byid
+[DATASET_RUNTIME_INSPECTION_FAILED]
+FileNotFoundError [Errno 2] No such file or directory: '/home/user/sdk-alif/beeinventor/PolyU/Heat_Stress_Model_1_v20260514/data/split_byidtest_seq.feather'
+
+==============================================================================
+11. FINAL AUDIT SUMMARY
+==============================================================================
+RUN_PY_EXISTS=True
+CALIBRATION_SCRIPT_EXISTS=True
+MODEL_SOURCE_EXISTS=True
+MAINLOOP_EXISTS=True
+VECTOR_HEADER_EXISTS=True
+TCN_EXPORT_FILES=5
+
+[IMPORTANT]
+No input headers have been generated.
+No source, model, or dataset files have been modified.
+The result is intended to establish the exact five-input mapping.
+
+AUDIT FINISHED
